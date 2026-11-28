@@ -55,8 +55,9 @@ export const BARE_LEFT = 2
 // Not in the spec: how well off a home is. A poor one is bunks and a fridge, as many as will fit; a
 // middling one gives up beds for a table and a sofa; a rich one sleeps few among all the furniture.
 export const WEALTH = { Poor: 0, Middle: 1, Rich: 2 } as const
-// The share of homes that are poor, and poor or middling.
-export const WEALTH_SHARE = [0.3, 0.75] as const
+// The share of a zone's homes that are poor, and poor or middling: downtown is mostly poor, the
+// suburbs mostly comfortable, the country in between. By zone (Z): downtown, suburb, rural.
+export const WEALTH_SHARE = [[0.6, 0.92], [0.1, 0.55], [0.35, 0.85]] as const
 const WEALTH_SALT = 9
 const HOME_BEDS = [FAMILY_MAX, 5, 4] as const
 const HOME_THINGS: readonly number[][] = [[], [O.Table, O.Sofa], [O.Table, O.Sofa, O.Tv, O.Wardrobe, O.Plant]]
@@ -529,8 +530,10 @@ function furnish(city: City): void {
     let { one, many } = FURNISH[r.kind]
     let things: readonly number[] = []
     if (r.kind === K.Home) {
-      const roll = hash(city.seed, ri, WEALTH_SALT)
-      const wealth = city.wealth[ri] = roll < WEALTH_SHARE[0] ? WEALTH.Poor : roll < WEALTH_SHARE[1] ? WEALTH.Middle : WEALTH.Rich
+      const roll = hash(city.seed, r.building, WEALTH_SALT)
+      // A house is all of a kind: its rooms draw together, by the building, and the odds are the zone's.
+      const share = WEALTH_SHARE[city.buildings[r.building].zone]
+      const wealth = city.wealth[ri] = roll < share[0] ? WEALTH.Poor : roll < share[1] ? WEALTH.Middle : WEALTH.Rich
       many = [{ obj: O.Bed, on: SPARSE, beds: () => HOME_BEDS[wealth] }]
       things = HOME_THINGS[wealth]
     }
