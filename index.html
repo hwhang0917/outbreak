@@ -177,6 +177,10 @@
     #counts .well:first-child { grid-row: span 2; }
     @media (max-width: 560px) { #counts, #makeup { grid-template-columns: 1fr; } #ring { margin: auto; } #tiles { grid-template-columns: 1fr 1fr; } }
     #stock { width: 250px; }
+    #options { width: min(420px, 92vw); font-size: 15px; }
+    #options .body { padding: 16px; gap: 12px; }
+    #options .well { padding: 12px 14px; }
+    #options h3 { margin-bottom: 8px; font-size: 12px; }
     #seed-label { opacity: 0.6; font-size: 11px; text-align: right; }
     #legend { columns: 2; column-gap: 16px; font-size: 12px; line-height: 1.7; }
     #legend i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; }
@@ -413,9 +417,12 @@
   <dialog id="options" class="win raised">
     <div class="title"><span data-i18n>Options</span><button type="button" data-close aria-label="Close">✕</button></div>
     <div class="body">
-      <label><input id="opt-labels" type="checkbox"> <span data-i18n>Name the buildings on the map</span></label>
-      <label><input id="opt-roofs" type="checkbox"> <span data-i18n>Roof the buildings when zoomed out</span></label>
-      <label><span data-i18n>Language</span> <select id="opt-language"><option value="en">English</option><option value="ko">한국어</option></select></label>
+      <section class="well"><h3 data-i18n>Performance</h3>
+        <label><input id="opt-roofs" type="checkbox"> <span data-i18n>Roof the buildings when zoomed out</span></label></section>
+      <section class="well"><h3 data-i18n>HUD</h3>
+        <label><input id="opt-labels" type="checkbox"> <span data-i18n>Name the buildings on the map</span></label></section>
+      <section class="well"><h3 data-i18n>Language</h3>
+        <label><select id="opt-language" aria-label="Language"><option value="en">English</option><option value="ko">한국어</option></select></label></section>
     </div>
   </dialog>
   <dialog id="stock" class="win raised">
