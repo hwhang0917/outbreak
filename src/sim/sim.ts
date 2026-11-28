@@ -588,7 +588,7 @@ function poll(sim: Sim, i: number): void {
     if (working && here === home && coffeeRun(sim, i)) return
     // A cook's place is at a stove; a waiter's on the floor; the rest by the kind of room.
     const seat = rooms[want].kind === K.Restaurant ? (isCook(sim, i) ? O.Stove : O.None) : SEAT[rooms[want].kind] ?? O.None
-    go(sim, i, spot(sim, want, working ? seat : night ? O.Bed : O.None))
+    go(sim, i, spot(sim, want, working ? seat : night ? O.Bed : O.Sofa))
     return
   }
   if (state !== S.Idle) return

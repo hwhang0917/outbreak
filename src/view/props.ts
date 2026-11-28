@@ -4,14 +4,18 @@
 
 import { Group, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, type BufferGeometry } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { H, O, W, type City } from '../sim/city.ts'
+import { H, K, O, W, type City } from '../sim/city.ts'
 
 const urls = import.meta.glob<string>('../../assets/*.glb', { query: '?url', import: 'default', eager: true })
 
 const MODEL_OF: Record<number, string> = {
   [O.Bed]: 'prop-bed', [O.Fridge]: 'prop-fridge', [O.Desk]: 'prop-desk', [O.Counter]: 'prop-counter',
   [O.Shelf]: 'prop-shelf', [O.Ward]: 'prop-ward', [O.Table]: 'prop-table', [O.Stove]: 'prop-stove', [O.Rack]: 'prop-rack',
+  [O.Sofa]: 'prop-sofa', [O.Tv]: 'prop-tv', [O.Wardrobe]: 'prop-wardrobe', [O.Plant]: 'prop-plant',
+  [O.Copier]: 'prop-copier', [O.Vending]: 'prop-vending', [O.Cooler]: 'prop-cooler',
 }
+// A home's beds by how well off it is: bunks in a poor one, a plain bed, a divan in a rich one.
+const BED_OF = ['prop-bunk', 'prop-bed', 'prop-divan'] as const
 const LAMP_MODEL = 'street-lamp'
 const CELL_BARS = 'cell-bars'
 // The model's bars run along the north edge of its cell; so many quarter turns bring them to each other edge.
@@ -51,8 +55,10 @@ export async function props(city: City): Promise<{ furniture: Group; lamps: Inst
     const o = city.obj[c]
     // A holding cell is not a thing a cell: its bars are drawn round the block of them, below.
     if (o === O.None || o === O.Cell) continue
-    const variants = names.filter(name => name.startsWith(`${MODEL_OF[o]}-`))
-    if (!variants.length) throw new Error(`assets/${MODEL_OF[o]}-*.glb is missing: run blender/make_assets.py`)
+    const room = city.rooms[city.id[c]]
+    const stem = o === O.Bed && room?.kind === K.Home ? BED_OF[city.wealth[city.id[c]]] : MODEL_OF[o]
+    const variants = names.filter(name => name.startsWith(`${stem}-`))
+    if (!variants.length) throw new Error(`assets/${stem}-*.glb is missing: run blender/make_assets.py`)
     // The cell picks its variant: scattered, but the same on every visit.
     const name = variants[(Math.imul(c, VARIANT_MIX) >>> VARIANT_SHIFT) % variants.length]
     if (!byModel.has(name)) byModel.set(name, [])

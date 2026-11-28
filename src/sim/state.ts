@@ -81,7 +81,7 @@ export const S = {
 export const CAUSE = { None: 0, Shot: 1, ZombieStarved: 2, Sedated: 3, Starved: 4, Heart: 5, Murdered: 6, Eaten: 7, Burned: 8, Executed: 9, Gunned: 10 } as const
 // What one is out for, till one gets there.
 // What one's hands are busy with, for the view to show: tending a crop, a shop's chores, a phone held up at a scene.
-export const ACT = { None: 0, Seed: 1, Water: 2, Harvest: 3, Restock: 4, Clean: 5, Watch: 6, Cook: 7, Serve: 8, Dine: 9 } as const
+export const ACT = { None: 0, Seed: 1, Water: 2, Harvest: 3, Restock: 4, Clean: 5, Watch: 6, Cook: 7, Serve: 8, Dine: 9, Copy: 10, Vend: 11 } as const
 // A crop's stages: bare soil, seeded, sprouting, grown, ripe.
 export const CROP_RIPE = 4
 export const TRIP = { None: 0, Browse: 1, Stroll: 2, Food: 3, Deliver: 4, Gawk: 5, Coffee: 6, Dine: 7 } as const

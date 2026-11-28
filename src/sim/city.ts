@@ -11,7 +11,11 @@ export const NONE = -1
 
 export const T = { Street: 0, Ground: 1, Field: 2, Wall: 3, Floor: 4, DoorClosed: 5, DoorOpen: 6, DoorBroken: 7, Hole: 8 } as const
 export const Z = { Downtown: 0, Suburb: 1, Rural: 2 } as const
-export const O = { None: 0, Bed: 1, Fridge: 2, Desk: 3, Counter: 4, Shelf: 5, Cell: 6, Ward: 7, Rack: 8, Table: 9, Stove: 10 } as const
+export const O = {
+  None: 0, Bed: 1, Fridge: 2, Desk: 3, Counter: 4, Shelf: 5, Cell: 6, Ward: 7, Rack: 8, Table: 9, Stove: 10,
+  // Not in the spec: what makes a home a home, and an office an office.
+  Sofa: 11, Tv: 12, Wardrobe: 13, Plant: 14, Copier: 15, Vending: 16, Cooler: 17,
+} as const
 export const K = { Home: 0, Office: 1, Shop: 2, Farm: 3, Station: 4, Hospital: 5, College: 6, Senior: 7, Prison: 8, FireStation: 9, Park: 10, Hall: 11, Cafe: 12, Restaurant: 13 } as const
 // A farm and a park are open lots: no walls, one room that is the whole lot, entered from the street beside it.
 export const isOpenLot = (kind: number): boolean => kind === K.Farm || kind === K.Park
@@ -47,6 +51,20 @@ export const FAMILY_MAX = 6
 export const SENIOR_FILL = 0.3
 // A bedroom keeps this many cells bare, to stand on and to walk by.
 export const BARE_LEFT = 2
+
+// Not in the spec: how well off a home is. A poor one is bunks and a fridge, as many as will fit; a
+// middling one gives up beds for a table and a sofa; a rich one sleeps few among all the furniture.
+export const WEALTH = { Poor: 0, Middle: 1, Rich: 2 } as const
+// The share of homes that are poor, and poor or middling.
+export const WEALTH_SHARE = [0.3, 0.75] as const
+const WEALTH_SALT = 9
+const HOME_BEDS = [FAMILY_MAX, 5, 4] as const
+const HOME_THINGS: readonly number[][] = [[], [O.Table, O.Sofa], [O.Table, O.Sofa, O.Tv, O.Wardrobe, O.Plant]]
+// A home keeps this share of its floor bare whatever it owns.
+const HOME_BARE = 0.34
+// An office this big has a copier and a water cooler, and one this big a vending machine as well.
+const OFFICE_MACHINES = 20
+const OFFICE_VENDING = 36
 
 // How furniture is laid over a room, by a cell's offset from the room's corner.
 const SPARSE = (dx: number, dy: number): boolean => dx % 2 === 0 && dy % 2 === 0
@@ -135,6 +153,8 @@ export type City = {
   obj: Uint8Array
   // Which wall cells are windows: 0 none, 1 one in a wall running east and west, 2 north and south.
   window: Uint8Array
+  // Per room: how well off a home is (WEALTH); nothing for a room that is no home.
+  wealth: Uint8Array
   segs: Rect[]
   buildings: Building[]
   rooms: Room[]
@@ -176,7 +196,7 @@ export function generate(seed: number, people: number = PEOPLE): City {
     tile: new Uint8Array(W * H).fill(T.Ground),
     base: new Uint32Array(W * H),
     id: new Int32Array(W * H).fill(NONE),
-    obj: new Uint8Array(W * H), window: new Uint8Array(W * H),
+    obj: new Uint8Array(W * H), window: new Uint8Array(W * H), wealth: new Uint8Array(0),
     segs: [], buildings: [], rooms: [], lamps: new Int32Array(0),
   }
 
@@ -190,6 +210,7 @@ export function generate(seed: number, people: number = PEOPLE): City {
   const plans = plan(city, rng, blocks)
   civic(plans)
   for (const p of plans) build(city, rng, p)
+  city.wealth = new Uint8Array(city.rooms.length)
   furnish(city)
   glaze(city)
 
@@ -506,6 +527,14 @@ function furnish(city: City): void {
   }
   city.rooms.forEach((r, ri) => {
     let { one, many } = FURNISH[r.kind]
+    let things: readonly number[] = []
+    if (r.kind === K.Home) {
+      const roll = hash(city.seed, ri, WEALTH_SALT)
+      const wealth = city.wealth[ri] = roll < WEALTH_SHARE[0] ? WEALTH.Poor : roll < WEALTH_SHARE[1] ? WEALTH.Middle : WEALTH.Rich
+      many = [{ obj: O.Bed, on: SPARSE, beds: () => HOME_BEDS[wealth] }]
+      things = HOME_THINGS[wealth]
+    }
+    if (r.kind === K.Office && r.cells >= OFFICE_MACHINES) one = r.cells >= OFFICE_VENDING ? [O.Copier, O.Cooler, O.Vending] : [O.Copier, O.Cooler]
     // A restaurant's smallest room is its kitchen, with the stoves; the rest is tables. One room
     // alone has its tables on one side and its stoves down the other.
     if (r.kind === K.Restaurant) {
@@ -548,6 +577,13 @@ function furnish(city: City): void {
         const between = cells.filter(c => obj[c] === O.None).sort((a, b) => +!STAGGERED(a % W - r.x, Math.floor(a / W) - r.y) - +!STAGGERED(b % W - r.x, Math.floor(b / W) - r.y))
         for (let k = 0; placed < most && k < between.length - BARE_LEFT; k++) { obj[between[k]] = lay.obj; placed++ }
       }
+    }
+    // What else a home owns goes where the beds have left room, the floor never less than part bare.
+    for (const o of things) {
+      const cells = free(r)
+      if (cells.length <= Math.max(BARE_LEFT, r.cells * HOME_BARE)) break
+      // Against a wall for choice: the last of the free cells are the far wall's.
+      obj[cells[cells.length - 1]] = o
     }
   })
   const station = city.buildings.find(b => b.kind === K.Station)

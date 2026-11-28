@@ -20,6 +20,8 @@ export const WAGE = [0, 12, 10, 10, 0, 0, 5, 10, 0, 0, 0, 0, 10, 10] as const
 export const PENSION = 4
 export const DOLE = 3
 export const START_MONEY = [10, 40] as const
+// Not in the spec: how much of that a poor, a middling and a rich home's people start with.
+export const WEALTH_MONEY = [0.5, 1, 2] as const
 export const FARM_YIELD = 40
 export const MEALS_A_HEAD = 2
 export const CROOK_P = 0.1
@@ -51,7 +53,8 @@ export function provision(sim: Sim): void {
     sim.heads[sim.home[i]]++
     sim.food[i] = int(sim.rng, [HUNGRY, FOOD_FULL])
     if (inCare(sim, i)) continue
-    sim.money[i] = int(sim.rng, START_MONEY)
+    // A purse to match the home: thin in a poor one, fat in a rich one.
+    sim.money[i] = Math.round(int(sim.rng, START_MONEY) * (sim.home[i] === NONE ? 1 : WEALTH_MONEY[sim.city.wealth[sim.home[i]]]))
     if (!isOld(sim.age[i]) && hash(sim.city.seed, i, BORN_CROOK_SALT) < BORN_CROOK_P) sim.crook[i] = 2
   }
   rooms.forEach((room, r) => {
@@ -282,6 +285,10 @@ export const isCropCell = (c: number): boolean => c % W % 2 === 0
 // A farm hand looks this far for the next plant to tend; a shop hand moves on to another chore this often a poll.
 export const TEND_R = 4
 export const CHORE_P = 0.15
+// Not in the spec: the odds a poll that a clerk gets up for the copier or a drink, and that one there goes back; and how long the cup lasts.
+export const BREAK_P = 0.03
+export const BREAK_END_P = 0.25
+export const BREAK_CUP = 200
 // How readily a shop hand picks the shelves over the broom: tried at each of a few draws for a shelf.
 export const RESTOCK_P = 0.9
 const TEND_TRIES = 6
@@ -375,6 +382,31 @@ export function chores(sim: Sim, i: number): boolean {
     go(sim, i, spot(sim, work, O.None))
     sim.act[i] = ACT.Clean
     return true
+  }
+  if (room.kind === K.Office) {
+    // At a machine: back to the desk before long.
+    if (sim.act[i] === ACT.Copy || sim.act[i] === ACT.Vend) {
+      if (sim.rng() >= BREAK_END_P) return false
+      go(sim, i, spot(sim, work, O.Desk))
+      return true
+    }
+    if (sim.rng() >= BREAK_P) return false
+    // Up from the desk now and then: to the copier with a sheaf, or to the cooler or the vending machine for a drink.
+    let machine = NONE, found = 0
+    for (let y = room.y; y < room.y + room.h; y++) for (let x = room.x; x < room.x + room.w; x++) {
+      const n = y * W + x
+      if ((obj[n] === O.Copier || obj[n] === O.Cooler || obj[n] === O.Vending) && sim.rng() * ++found < 1) machine = n
+    }
+    if (machine === NONE) return false
+    for (const side of [1, -1, W, -W]) {
+      const n = machine + side
+      if (tile[n] !== T.Floor || id[n] !== work || obj[n] !== O.None || sim.crowd[n]) continue
+      go(sim, i, n)
+      if (obj[machine] === O.Copier) sim.act[i] = ACT.Copy
+      else { sim.act[i] = ACT.Vend; sim.cup[i] = BREAK_CUP }
+      return true
+    }
+    return false
   }
   if (room.kind !== K.Farm || tile[c] !== T.Field || id[c] !== work) return false
   if (isCropCell(c) && sim.act[i] === ACT.None) {

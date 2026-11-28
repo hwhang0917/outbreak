@@ -236,6 +236,8 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
           oz = Math.floor(c / W) + 0.5 - BEHIND
           yaw[i] = 0
         }
+        // On the sofa: in the middle of it, facing out from its back.
+        if (!moving && obj[c] === O.Sofa) { ox = c % W + 0.5; oz = Math.floor(c / W) + 0.5; yaw[i] = 0 }
         const state = sim.state[i], zombie = kind === A.Zombie
         if (state === S.Hold && kind === A.Police && sim.line[c]) {
           // Behind the barricade, on the side that is open ground, facing out.
@@ -352,6 +354,9 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
           }
           // A meal at table: fork to mouth. At the stove: stirring.
           else if (act === ACT.Dine) { right = -1.9 + beat * 0.4; nod = 0.25 + beat * 0.1; lean = 0.1 }
+          // At the copier: a sheet fed in, the lid pressed down. At the cooler or the vending machine: a button held, a wait.
+          else if (act === ACT.Copy) { right = -1.3 + beat * 0.35; left = -0.5 - beat * 0.2; nod = 0.35; lean = 0.12 }
+          else if (act === ACT.Vend) { right = beat > 0.3 ? -1.7 : -0.9; nod = 0.2; sway = Math.cos(t * 0.3 + i) * 0.02 }
           else if (act === ACT.Cook) { right = -1.0 + beat * 0.25; left = -0.3; sway = Math.cos(t * 0.5 + i) * 0.03; nod = 0.3 }
           // The phone held up; a picture now and then.
           else if (act === ACT.Watch) {
@@ -361,6 +366,12 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
               flashAt.setXYZ(lit++, ox + s1 * 0.22, 0.72, oz + c1 * 0.22)
             }
           }
+        }
+        else if (!moving && obj[c] === O.Sofa && state === S.Idle && !zombie && !lying) {
+          // Sat on the sofa: legs out in front, hands in the lap, the head turning now and then.
+          legs = other = -1.45
+          left = right = -0.35
+          look = Math.sin(t * 0.04 + i) * 0.3
         }
         else if (!moving && (obj[c] === O.Desk || obj[c] === O.Counter)) {
           // At a desk or a counter: hands busy on it, a glance up now and then.
