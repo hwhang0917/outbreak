@@ -1,0 +1,92 @@
+// What stands on open ground, all of it made in Blender: the crops in the fields, at the
+// stage the sim has each, grass on the lawns, trees and benches in the parks, and the
+// barricade on a door the police hold.
+
+import { Group, InstancedMesh, MeshLambertMaterial, Object3D } from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { H, K, T, W, Z, zoneAt } from '../sim/city.ts'
+import { A, CROP_RIPE, S, type Sim } from '../sim/sim.ts'
+import { scatter } from './buildings.ts'
+import { model } from './props.ts'
+
+// One lawn cell in so many bears a tuft; one park cell in so many a tree, or a bench.
+const GRASS_EVERY = 3
+const TREE_EVERY = 9
+const BENCH_EVERY = 31
+const MIX = 0x9e3779b1
+const BARRICADES_MAX = 256
+// The stages' models, from seeded to ripe (bare soil has none).
+const CROP_MODELS = ['crop-seed', 'crop-sprout', 'crop-grown', 'crop-ripe'] as const
+
+export async function land(sim: Sim): Promise<{ group: Group; update(near: boolean): void }> {
+  const { city } = sim
+  const loader = new GLTFLoader()
+  const material = new MeshLambertMaterial({ vertexColors: true })
+  const group = new Group(), small = new Group()
+  const at = new Object3D()
+  const stir = (c: number): number => Math.imul(c, MIX) >>> 8
+  const stand = (c: number, turned: boolean): Object3D => {
+    at.position.set(c % W + 0.5, 0, Math.floor(c / W) + 0.5)
+    // Turned a quarter this way or that by the cell, so a lawn is not a grid of the same tuft.
+    at.rotation.set(0, turned ? stir(c) % 4 * Math.PI / 2 : 0, 0)
+    at.updateMatrix()
+    return at
+  }
+  const fixed = async (name: string, cells: number[]): Promise<InstancedMesh> => {
+    const mesh = new InstancedMesh(await model(loader, name), material, cells.length)
+    cells.forEach((c, k) => mesh.setMatrixAt(k, stand(c, true).matrix))
+    mesh.frustumCulled = false
+    return mesh
+  }
+
+  const lawn: number[] = [], trees: number[] = [], benches: number[] = []
+  for (let c = 0; c < W * H; c++) {
+    const park = city.tile[c] === T.Field && city.rooms[city.id[c]].kind === K.Park
+    if (park && stir(c) % TREE_EVERY === 0) trees.push(c)
+    else if (park && stir(c) % BENCH_EVERY === 0) benches.push(c)
+    else if ((park || (city.tile[c] === T.Ground && zoneAt(city, c % W, Math.floor(c / W)) !== Z.Downtown)) && stir(c) % GRASS_EVERY === 0) lawn.push(c)
+  }
+  small.add(await fixed('grass', lawn))
+  group.add(await fixed('tree', trees), await fixed('bench', benches), small)
+
+  // The crops: each field cell's plant sits in the mesh of its stage, and moves when it grows or is picked.
+  const stages = await Promise.all(CROP_MODELS.map(async name => scatter(await model(loader, name), material, sim.fields.length)))
+  for (const stage of stages) small.add(stage.mesh)
+  const shown = new Uint8Array(W * H)
+  const crops = (): void => {
+    for (const c of sim.fields) {
+      const now = sim.crop[c]
+      if (shown[c] === now) continue
+      if (shown[c]) stages[shown[c] - 1].drop(c)
+      if (now) stages[Math.min(now, CROP_RIPE) - 1].put(c, stand(c, false).matrix)
+      shown[c] = now
+    }
+  }
+  crops()
+
+  const barricades = new InstancedMesh(await model(loader, 'barricade'), material, BARRICADES_MAX)
+  barricades.frustumCulled = false
+  group.add(barricades)
+
+  return {
+    group,
+    // `near` is whether the view is close enough for grass and crops to be worth drawing.
+    update(near) {
+      small.visible = near
+      crops()
+      // A barricade across every door an officer holds, along the wall it is in.
+      let count = 0
+      for (let i = 0; i < sim.n && count < BARRICADES_MAX; i++) {
+        const c = sim.pos[i]
+        if (sim.kind[i] !== A.Police || sim.state[i] !== S.Hold || !sim.line[c]) continue
+        const alongX = [c - 1, c + 1].some(n => city.tile[n] === T.Wall || city.tile[n] === T.Hole)
+        at.position.set(c % W + 0.5, 0, Math.floor(c / W) + 0.5)
+        at.rotation.set(0, alongX ? 0 : Math.PI / 2, 0)
+        at.updateMatrix()
+        barricades.setMatrixAt(count++, at.matrix)
+      }
+      barricades.count = count
+      barricades.instanceMatrix.needsUpdate = true
+    },
+  }
+}

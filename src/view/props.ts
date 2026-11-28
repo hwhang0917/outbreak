@@ -1,5 +1,6 @@
 // Furniture and street lamps: one instanced mesh a model, the models made in Blender
-// (blender/make_assets.py) and coloured by their vertices.
+// (blender/make_assets.py) and coloured by their vertices. Furniture comes in variants
+// (prop-bed-a, -b, ...); each cell takes one, the same every time for that cell.
 
 import { Group, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, type BufferGeometry } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -9,9 +10,15 @@ const urls = import.meta.glob<string>('../../assets/*.glb', { query: '?url', imp
 
 const MODEL_OF: Record<number, string> = {
   [O.Bed]: 'prop-bed', [O.Fridge]: 'prop-fridge', [O.Desk]: 'prop-desk', [O.Counter]: 'prop-counter',
-  [O.Shelf]: 'prop-shelf', [O.Cell]: 'prop-cell', [O.Ward]: 'prop-ward', [O.Rack]: 'prop-rack',
+  [O.Shelf]: 'prop-shelf', [O.Ward]: 'prop-ward', [O.Table]: 'prop-table', [O.Stove]: 'prop-stove', [O.Rack]: 'prop-rack',
 }
 const LAMP_MODEL = 'street-lamp'
+const CELL_BARS = 'cell-bars'
+// The model's bars run along the north edge of its cell; so many quarter turns bring them to each other edge.
+const BAR_SIDES = [[-W, 0], [-1, 1], [W, 2], [1, 3]] as const
+// A cell's number, stirred, picks which variant of a piece of furniture stands on it.
+const VARIANT_MIX = 0x9e3779b1
+const VARIANT_SHIFT = 16
 
 export async function model(loader: GLTFLoader, name: string): Promise<BufferGeometry> {
   const url = urls[`../../assets/${name}.glb`]
@@ -38,14 +45,35 @@ export async function props(city: City): Promise<{ furniture: Group; lamps: Inst
     return mesh
   }
 
-  const byObject = new Map<number, number[]>()
+  const names = Object.keys(urls).map(path => path.slice(path.lastIndexOf('/') + 1, -'.glb'.length))
+  const byModel = new Map<string, number[]>()
   for (let c = 0; c < W * H; c++) {
     const o = city.obj[c]
-    if (o === O.None) continue
-    if (!byObject.has(o)) byObject.set(o, [])
-    byObject.get(o)!.push(c)
+    // A holding cell is not a thing a cell: its bars are drawn round the block of them, below.
+    if (o === O.None || o === O.Cell) continue
+    const variants = names.filter(name => name.startsWith(`${MODEL_OF[o]}-`))
+    if (!variants.length) throw new Error(`assets/${MODEL_OF[o]}-*.glb is missing: run blender/make_assets.py`)
+    // The cell picks its variant: scattered, but the same on every visit.
+    const name = variants[(Math.imul(c, VARIANT_MIX) >>> VARIANT_SHIFT) % variants.length]
+    if (!byModel.has(name)) byModel.set(name, [])
+    byModel.get(name)!.push(c)
   }
   const furniture = new Group()
-  for (const [o, cells] of byObject) furniture.add(place(await model(loader, MODEL_OF[o]), cells))
+  for (const [name, cells] of byModel) furniture.add(place(await model(loader, name), cells))
+  // The bars of the holding cells: a length of them on every edge of a cell that is the block's edge.
+  const edges: [number, number][] = []
+  for (let c = 0; c < W * H; c++) {
+    if (city.obj[c] !== O.Cell) continue
+    BAR_SIDES.forEach(([side, turn]) => { if (city.obj[c + side] !== O.Cell) edges.push([c, turn]) })
+  }
+  const bars = new InstancedMesh(await model(loader, CELL_BARS), material, edges.length)
+  edges.forEach(([c, turn], k) => {
+    at.position.set(c % W + 0.5, 0, Math.floor(c / W) + 0.5)
+    at.rotation.set(0, turn * Math.PI / 2, 0)
+    at.updateMatrix()
+    bars.setMatrixAt(k, at.matrix)
+  })
+  at.rotation.set(0, 0, 0)
+  furniture.add(bars)
   return { furniture, lamps: place(await model(loader, LAMP_MODEL), city.lamps) }
 }

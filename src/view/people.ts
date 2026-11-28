@@ -1,62 +1,448 @@
-// The people: one instanced figure (made in Blender, white, tinted here), moved to
-// its person's cell and coloured by what they are each paint.
+// The people, drawn from parts made in Blender (rounded, with eyes, a belt, hands and
+// shoes): legs, torso, head, hair or hat, arms, and a mark of blood and a thing carried. Skin stays skin; who someone is shows in what they wear, what they
+// hold and how they stand. Each part is one instanced box, posed here every paint.
 
-import { Color, InstancedMesh, MeshLambertMaterial } from 'three'
+import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Group, InstancedMesh, MeshLambertMaterial, Points, PointsMaterial } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { PALETTE, W } from '../sim/city.ts'
-import { A, S, type Sim } from '../sim/sim.ts'
 import { model } from './props.ts'
+import { O, PALETTE, T, W, isDoor } from '../sim/city.ts'
+import { ARMY_COOL, CONVOY_N, VEHICLE } from '../sim/army.ts'
+import { CIV_SHOT_COOL } from '../sim/life.ts'
+import { SHOT_COOL } from '../sim/police.ts'
+import { A, ACT, CAUSE, FOOD_FULL, S, asleep, type Sim } from '../sim/sim.ts'
+import { BITE_COOL } from '../sim/zombie.ts'
 
-const FIGURE_MODEL = 'figure'
 // People who share a cell stand apart on a 3 by 3 of places this far from each other.
 const SPREAD = 0.28
 const PLACES = 3
 const MATRIX = 16
-const TINT = {
-  person: new Color(PALETTE.person), scared: new Color(PALETTE.scared), bitten: new Color(PALETTE.bitten),
-  zombie: new Color(PALETTE.zombie), runner: new Color(PALETTE.runner), instant: new Color(PALETTE.instant),
-  swarm: new Color(PALETTE.swarm), police: new Color(PALETTE.police), line: new Color(PALETTE.line),
-  criminal: new Color(PALETTE.criminal), medic: new Color(PALETTE.medic), guard: new Color(PALETTE.guard),
-}
+// Below this zoom a figure is legs, torso and head, standing still: the rest is too small to see.
+const DETAIL_ZOOM = 2.5
+const POOLS_MAX = 8000
+// A shot or a bite shows in the pose for this many ticks after it.
+const POSE_TICKS = 8
+const HALF_PI = Math.PI / 2
+// Sweeping: how fast the strokes come (radians a tick), and where the broom's top is held.
+const SWEEP = 0.45
+// Chest high: held any lower the bristles are under the floor, and only a stick shows.
+const BROOM_AT = [0.03, 0.8, 0.2] as const
+// A squad let down from a helicopter comes down its ropes from this height over this many ticks.
+export const CHOPPER_Y = 6
+export const DROP_TICKS = 45
+// How fast a standing zombie sways (radians a tick); and from what fright, and under what belly, it shows in how one stands.
+const ZOMBIE_SWAY = 0.09
+const FRIGHT_SHOWS = 128
+// Someone standing about changes what they do with their hands every so many ticks.
+const IDLE_TURN = 110
+// Someone who has just eaten is shown eating for this many ticks.
+const EATING_TICKS = 60
+// At a desk or a counter one stands behind it, this far from its middle, not in it.
+const BEHIND = 0.42
+const HUNGER_SHOWS = 3600
+// How fast the limbs swing (radians a tick) and how far (radians), walking and running.
+const WALK = [0.9, 0.6] as const
+const RUN = [1.4, 1.0] as const
+// Heights a lying figure lies at: on the ground, on a bed, over a shoulder.
+const LIE = { ground: 0.06, bed: 0.34, carried: 0.74 } as const
 
-function tint(sim: Sim, i: number): Color {
-  if (sim.kind[i] === A.Zombie) return sim.runner ? TINT.runner : sim.instant ? TINT.instant : sim.swarm ? TINT.swarm : TINT.zombie
-  if (sim.infect[i] > 0) return TINT.bitten
-  if (sim.kind[i] === A.Police) return sim.state[i] === S.Hold ? TINT.line : TINT.police
-  if (sim.kind[i] === A.Medic) return TINT.medic
-  if (sim.kind[i] === A.Guard) return TINT.guard
-  // Whoever carries loot is a criminal till the bag is put away at home.
-  if (sim.loot[i] > 0) return TINT.criminal
-  return sim.aware[i] > 0 ? TINT.scared : TINT.person
-}
+// Each part: its size, and the pivot it turns about, from the feet (x right, y up, z forward).
+const SIZE = {
+  leg: [0.1, 0.3, 0.1], torso: [0.26, 0.3, 0.15], head: [0.17, 0.17, 0.17], hair: [0.19, 0.06, 0.19], arm: [0.07, 0.27, 0.07],
+  blood: [0.2, 0.2, 0.03], wound: [0.1, 0.08, 0.03], pack: [0.2, 0.22, 0.12],
+} as const
+const PIVOT = {
+  legL: [-0.06, 0.3, 0], legR: [0.06, 0.3, 0], torso: [0, 0.3, 0], head: [0, 0.6, 0], hair: [0, 0.76, 0], armL: [-0.17, 0.59, 0], armR: [0.17, 0.59, 0],
+  blood: [0, 0.42, 0.085], wound: [0.07, 0.5, 0.085], rifle: [0.19, 0.5, 0.05], pack: [0, 0.6, -0.14],
+} as const
 
-export async function people(sim: Sim): Promise<{ mesh: InstancedMesh; update(): void }> {
+const rgb = (hex: string): [number, number, number] => { const c = new Color(hex); return [c.r, c.g, c.b] }
+const SKIN = ['#f1c9a5', '#e0ac7e', '#c68e63', '#a06a42', '#6e4428'].map(rgb)
+const HAIR = ['#2b1d12', '#5a3a1e', '#a8763a', '#d9c07a', '#8a8a8a'].map(rgb)
+const SHIRT = ['#d9d4c7', '#b5483c', '#3c6fb5', '#4f9a5a', '#c9a23a', '#7a4fa0', '#d77a2f', '#4aa5a5', '#8a8f99', '#c46a92'].map(rgb)
+const TROUSERS = ['#2f3a55', '#3b3b3b', '#6b5a42', '#1f2a2a', '#55606e'].map(rgb)
+// What the force wears: shirt, trousers and hat.
+const UNIFORM: Partial<Record<number, [number, number, number][]>> = {
+  [A.Police]: [PALETTE.police, '#1c2a55', '#1c2a55'].map(rgb),
+  [A.Medic]: ['#f2f2f2', PALETTE.medic, '#f2f2f2'].map(rgb),
+  [A.Guard]: [PALETTE.guard, '#22302e', PALETTE.guard].map(rgb),
+  [A.Fire]: [PALETTE.firefighter, '#7a2a22', '#e8c547'].map(rgb),
+  [A.Soldier]: [PALETTE.soldier, '#4a5a2a', '#3d4a22'].map(rgb),
+}
+const WHOLE = [1, 1, 1] as const, WHITE = rgb('#ffffff')
+const BLOOD = rgb('#8f0f0f'), CHARCOAL = rgb(PALETTE.char), SACK = rgb(PALETTE.criminal), TANK = rgb('#e8c547'), HARD_HAT = rgb('#f2c200')
+// A cup of coffee is held like a tool, though having one is no work; and where it is lifted to for a sip.
+const CUP = 100
+const SIP_Y = 0.3
+// What a working hand holds, by what it is doing: its size, where it hangs from, and its colour.
+const TOOL: Partial<Record<number, [readonly number[], readonly number[], [number, number, number]]>> = {
+  [ACT.Water]: [[0.14, 0.14, 0.1], [0.2, 0.42, 0.16], rgb('#5f8fb5')],
+  [ACT.Watch]: [[0.07, 0.11, 0.02], [0.15, 0.7, 0.2], rgb('#15151a')],
+  [ACT.Serve]: [[0.26, 0.025, 0.2], [-0.17, 0.5, 0.26], rgb('#c9ccd2')],
+  [CUP]: [[0.055, 0.085, 0.055], [0.17, 0.4, 0.24], rgb('#f4f1e6')],
+}
+// Someone watching takes a picture now and then: how often (a share of the time), and how big the flash.
+const FLASH_SHARE = 0.03
+const FLASH_RATE = 0.04
+// The flash's picture is this many texels across, and is drawn this many pixels wide a unit of zoom, up to a most.
+const FLASH_TEXELS = 64
+const FLASH_PX = 7
+const FLASH_PX_MAX = 90
+const FLASHES_MAX = 256
+// An officer holding a line stands this far out from the door, behind the barricade.
+const BEHIND_LINE = 0.75
+const STRAIN = { runner: rgb(PALETTE.runner), instant: rgb(PALETTE.instant), swarm: rgb(PALETTE.swarm) }
+
+type Part = { mesh: InstancedMesh; m: Float32Array; c: Float32Array }
+
+// `where` is where a slot's figure was last drawn (x, z on the ground): the ring and the camera go by it.
+export async function people(sim: Sim): Promise<{ group: Group; update(alpha: number, zoom: number): void; where(slot: number): [number, number] }> {
   const slots = sim.kind.length
-  const mesh = new InstancedMesh(await model(new GLTFLoader(), FIGURE_MODEL), new MeshLambertMaterial({ vertexColors: true }), slots)
-  // The figures move, and the bounds three.js would cull by are taken once.
-  mesh.frustumCulled = false
-  mesh.setColorAt(0, TINT.person)
-  const matrices = mesh.instanceMatrix.array, colours = mesh.instanceColor!.array
-  for (let i = 0; i < slots; i++) matrices[i * MATRIX + 15] = 1
+  const { tile, obj } = sim.city
+  // A box hanging from its pivot (a limb) and one standing on it (a torso, a head).
+  const hang = new BoxGeometry(1, 1, 1).translate(0, -0.5, 0), stand = new BoxGeometry(1, 1, 1).translate(0, 0.5, 0)
+  const loader = new GLTFLoader()
+  const [limb, trunk, skull, crown, rifle, besom] = await Promise.all(['part-limb', 'part-torso', 'part-head', 'part-hair', 'rifle', 'broom'].map(name => model(loader, name)))
+  // The Blender parts carry their own light and dark (eyes, belt, shoes), which the tint multiplies.
+  const shaded = new MeshLambertMaterial({ vertexColors: true }), plain = new MeshLambertMaterial()
+  const group = new Group()
+  const part = (geometry: BufferGeometry): Part => {
+    const mesh = new InstancedMesh(geometry, geometry.hasAttribute('color') ? shaded : plain, slots)
+    // The figures move, and the bounds three.js would cull by are taken once.
+    mesh.frustumCulled = false
+    mesh.setColorAt(0, new Color())
+    group.add(mesh)
+    return { mesh, m: mesh.instanceMatrix.array as Float32Array, c: mesh.instanceColor!.array as Float32Array }
+  }
+  const legL = part(limb), legR = part(limb), torso = part(trunk), head = part(skull)
+  const hair = part(crown), armL = part(limb), armR = part(limb), mark = part(stand), item = part(hang), gun = part(rifle), broom = part(besom)
+  const coarse = [legL, legR, torso, head], fine = [hair, armL, armR, mark, item, gun, broom]
+  const pools = new InstancedMesh(new CylinderGeometry(0.46, 0.46, 0.02, 10), new MeshLambertMaterial({ color: '#6b0c0c' }), POOLS_MAX)
+  pools.frustumCulled = false
+  // A phone's flash: a point of light drawn as a soft burst with four rays, always facing
+  // the view, adding its light to whatever is behind it.
+  const burst = document.createElement('canvas')
+  burst.width = burst.height = FLASH_TEXELS
+  const pen = burst.getContext('2d')!, mid = FLASH_TEXELS / 2
+  const glow = pen.createRadialGradient(mid, mid, 0, mid, mid, mid)
+  glow.addColorStop(0, 'rgba(255,255,255,1)')
+  glow.addColorStop(0.18, 'rgba(255,255,240,0.85)')
+  glow.addColorStop(0.5, 'rgba(200,225,255,0.25)')
+  glow.addColorStop(1, 'rgba(180,210,255,0)')
+  pen.fillStyle = glow
+  pen.fillRect(0, 0, FLASH_TEXELS, FLASH_TEXELS)
+  pen.strokeStyle = 'rgba(255,255,255,0.9)'
+  pen.lineWidth = 2
+  pen.beginPath()
+  pen.moveTo(2, mid); pen.lineTo(FLASH_TEXELS - 2, mid)
+  pen.moveTo(mid, 2); pen.lineTo(mid, FLASH_TEXELS - 2)
+  pen.stroke()
+  const flashAt = new BufferAttribute(new Float32Array(FLASHES_MAX * 3), 3)
+  const flashLight = new PointsMaterial({ map: new CanvasTexture(burst), sizeAttenuation: false, transparent: true, blending: AdditiveBlending, depthWrite: false, depthTest: false })
+  const flashes = new Points(new BufferGeometry().setAttribute('position', flashAt), flashLight)
+  flashes.frustumCulled = false
+  group.add(pools, flashes)
+
+  // Where each stood a tick ago and stands now, to glide between; and the way each faces.
+  const from = new Int32Array(slots).fill(-1), to = new Int32Array(slots).fill(-1), yaw = new Float32Array(slots)
+  let seen = -1
+  const drawnX = new Float32Array(slots), drawnZ = new Float32Array(slots)
+
+  // The pose of the figure being drawn: where its feet are, the way it faces, how far it leans.
+  let ox = 0, oy = 0, oz = 0, c1 = 1, s1 = 0, lean = 0, cb = 1, sb = 0
+  const put = (p: Part, i: number, pivot: readonly number[], size: readonly number[], pitch: number): void => {
+    const { m } = p, o = i * MATRIX
+    const [px, py, pz] = pivot, [sx, sy, sz] = size
+    const qy = py * cb - pz * sb, qz = py * sb + pz * cb
+    const ca = Math.cos(lean + pitch), sa = Math.sin(lean + pitch)
+    m[o] = c1 * sx; m[o + 1] = 0; m[o + 2] = -s1 * sx
+    m[o + 4] = s1 * sa * sy; m[o + 5] = ca * sy; m[o + 6] = c1 * sa * sy
+    m[o + 8] = s1 * ca * sz; m[o + 9] = -sa * sz; m[o + 10] = c1 * ca * sz
+    m[o + 12] = ox + c1 * px + s1 * qz; m[o + 13] = oy + qy; m[o + 14] = oz - s1 * px + c1 * qz; m[o + 15] = 1
+  }
+  const hide = (p: Part, i: number): void => { p.m.fill(0, i * MATRIX, i * MATRIX + 11) }
+  const paint = (p: Part, i: number, colour: readonly number[]): void => { p.c[i * 3] = colour[0]; p.c[i * 3 + 1] = colour[1]; p.c[i * 3 + 2] = colour[2] }
+
   return {
-    mesh,
-    // ponytail: figures jump a cell a tick; ease between cells if the walk looks jerky up close.
-    update() {
-      mesh.count = sim.n
-      for (let i = 0; i < sim.n; i++) {
-        // A body, or a slot not in use, is no figure: scaled to nothing.
-        const size = sim.kind[i] === A.None ? 0 : 1
-        const c = sim.pos[i], m = i * MATRIX
-        matrices[m] = matrices[m + 5] = matrices[m + 10] = size
-        matrices[m + 12] = c % W + 0.5 + (i % PLACES - 1) * SPREAD
-        matrices[m + 14] = Math.floor(c / W) + 0.5 + (Math.floor(i / PLACES) % PLACES - 1) * SPREAD
-        const { r, g, b } = tint(sim, i)
-        colours[i * 3] = r
-        colours[i * 3 + 1] = g
-        colours[i * 3 + 2] = b
+    group,
+    where: slot => [drawnX[slot], drawnZ[slot]],
+    update(alpha, zoom) {
+      const n = sim.n, detail = zoom >= DETAIL_ZOOM
+      if (sim.tick !== seen) {
+        seen = sim.tick
+        for (let i = 0; i < n; i++) { from[i] = to[i] < 0 ? sim.pos[i] : to[i]; to[i] = sim.pos[i] }
       }
-      mesh.instanceMatrix.needsUpdate = true
-      mesh.instanceColor!.needsUpdate = true
+      for (const p of coarse) p.mesh.count = n
+      for (const p of fine) { p.mesh.count = n; p.mesh.visible = detail }
+      const t = sim.tick + alpha
+      let lit = 0
+      // The squads that came by helicopter, and when each was let down.
+      const dropped = new Map<number, number>()
+      for (let v = 0; v < sim.convoy.length; v += CONVOY_N) if (sim.convoy[v] === VEHICLE.Chopper && sim.convoy[v + 6]) dropped.set(sim.convoy[v + 5] + 1, sim.convoy[v + 4])
+      const strain = sim.runner ? STRAIN.runner : sim.instant ? STRAIN.instant : sim.swarm ? STRAIN.swarm : BLOOD
+
+      for (let i = 0; i < n; i++) {
+        const kind = sim.kind[i], c = to[i]
+        const body = kind === A.None && sim.body[c] === i + 1
+        if (kind === A.None && !body) {
+          for (const p of coarse) hide(p, i)
+          if (detail) for (const p of fine) hide(p, i)
+          continue
+        }
+        // Gliding from the last cell to this one, when they are neighbours.
+        const a = from[i]
+        const dx = c % W - a % W, dz = Math.floor(c / W) - Math.floor(a / W)
+        const moving = a !== c && Math.abs(dx) + Math.abs(dz) <= 2
+        const glide = moving ? alpha - 1 : 0
+        if (moving) yaw[i] = Math.atan2(dx, dz)
+        ox = c % W + 0.5 + (i % PLACES - 1) * SPREAD + dx * glide
+        oz = Math.floor(c / W) + 0.5 + (Math.floor(i / PLACES) % PLACES - 1) * SPREAD + dz * glide
+        oy = 0
+        if (!moving && (obj[c] === O.Desk || obj[c] === O.Counter || obj[c] === O.Table || obj[c] === O.Stove)) {
+          // Behind the desk (or the counter, the table, the stove), facing it across the top.
+          ox = c % W + 0.5
+          oz = Math.floor(c / W) + 0.5 - BEHIND
+          yaw[i] = 0
+        }
+        const state = sim.state[i], zombie = kind === A.Zombie
+        if (state === S.Hold && kind === A.Police && sim.line[c]) {
+          // Behind the barricade, on the side that is open ground, facing out.
+          for (const [sx, sz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const side = tile[c + sx + sz * W]
+            if (side !== T.Street && side !== T.Ground) continue
+            ox = c % W + 0.5 + sx * BEHIND_LINE
+            oz = Math.floor(c / W) + 0.5 + sz * BEHIND_LINE
+            yaw[i] = Math.atan2(sx, sz)
+            break
+          }
+        }
+        if (!moving && state === S.Idle && sim.act[i] === ACT.Watch && sim.zpos[i] !== c) {
+          // Watching, one faces what is being watched: the scene of the call, or the fire.
+          const at = sim.zpos[i]
+          yaw[i] = Math.atan2(at % W + 0.5 - ox, Math.floor(at / W) + 0.5 - oz)
+        }
+        c1 = Math.cos(yaw[i]); s1 = Math.sin(yaw[i])
+
+        const role = zombie || body ? sim.was[i] : kind
+        const armed = !zombie && !body && (sim.armed[i] > 0 || role === A.Police || role === A.Guard || role === A.Soldier)
+        const cool = sim.cool[i]
+        const shooting = armed && cool > (role === A.Soldier ? ARMY_COOL : role === A.Civ ? CIV_SHOT_COOL : SHOT_COOL) - POSE_TICKS
+        const running = moving && (state === S.Flee || state === S.Frenzy || state === S.Respond || (zombie && sim.runner))
+        const panic = !zombie && (sim.burn[i] > 0 || (role === A.Civ && sim.aware[i] > 0 && moving))
+        const [rate, reach] = running ? RUN : WALK
+        const swing = moving ? Math.sin(t * rate + i) * reach : 0
+        let legs = swing, other = -swing, left = -swing * 0.7, right = swing * 0.7, lying = false
+        // The head may nod or turn apart from the body; the whole figure may sway or sink.
+        let nod = 0, look = 0, sway = 0, sink = 0
+        // The tool in hand, if the work has one, and how it is held.
+        let tool = ACT.None as number, wield = 0, twist = 0
+        lean = running ? 0.25 : 0
+
+        if (body) { lying = true; oy = LIE.ground }
+        else if (state === S.Carried) { lying = true; oy = LIE.carried }
+        else if (state === S.Down) { lying = true; oy = LIE.ground }
+        else if (!moving && (obj[c] === O.Bed || obj[c] === O.Ward) && (state === S.Idle || state === S.Quarantine || state === S.Restrained || state === S.Hide)) { lying = true; oy = LIE.bed }
+        // Asleep with no bed to lie on: on the floor at home.
+        else if (!moving && !zombie && asleep(sim, i)) { lying = true; oy = LIE.ground }
+        // Lying still, but for the breath.
+        if (lying) { lean = -HALF_PI; legs = other = left = right = 0; if (!body) oy += Math.sin(t * 0.1 + i) * 0.008 }
+        else if (zombie) {
+          const slow = t * ZOMBIE_SWAY + i * 1.3
+          // A twitch now and then: a sharp jerk of the head and an arm, and still again.
+          const twitch = Math.max(0, Math.sin(t * 0.11 + i * 2.7)) ** 24
+          if (cool > BITE_COOL - POSE_TICKS) {
+            // The bite: a lunge, both arms out, the head down into it.
+            lean = 0.75
+            left = right = -1.5
+            nod = 0.5
+          } else if (moving) {
+            // A lurching walk: one leg dragged stiff behind the other, the body rocking, one arm reaching.
+            other = -swing * 0.25
+            lean = 0.22 + Math.sin(t * rate + i) * 0.1
+            sway = Math.sin(t * rate * 0.5 + i) * 0.05
+            left = -1.35 + Math.sin(slow) * 0.15
+            right = -0.5 + swing * 0.4
+            nod = 0.35
+          } else {
+            // Standing: swaying on its feet, slumped, arms hanging, the head lolling to one side and round.
+            lean = 0.18 + Math.sin(slow) * 0.09
+            sway = Math.sin(slow * 0.7) * 0.06
+            left = -0.25 + Math.sin(slow * 1.3) * 0.2 - twitch * 0.9
+            right = 0.1 + Math.sin(slow * 0.9 + 1) * 0.12
+            nod = 0.45 + Math.sin(slow * 0.6) * 0.15 - twitch * 0.5
+            look = Math.sin(slow * 0.4) * 0.6 + twitch * 0.8
+            legs = Math.sin(slow * 0.7) * 0.08
+            other = -legs
+          }
+        } else if (shooting) { right = -HALF_PI; left = -1.2 }
+        else if (panic) { left = Math.PI + Math.sin(t * 2 + i) * 0.3; right = Math.PI - Math.sin(t * 2 + i) * 0.3 }
+        else if (state === S.Hide) {
+          // Cowering: down low, arms over the head, trembling.
+          sink = 0.12
+          lean = 0.55
+          left = right = -2.6
+          nod = 0.5
+          sway = Math.sin(t * 3 + i) * 0.012
+        } else if (state === S.Carry) { left = right = -2.4; lean = 0.12 }
+        else if (state === S.Hold) { right = -1.3 }
+        else if (state === S.Douse) { right = -1.3; left = -0.3 }
+        else if (state === S.Build && sim.mark[i]) right = -1.2 + Math.sin(t * 0.8) * 0.6
+        else if (state === S.Collect || state === S.Respond) lean = moving ? 0.3 : 0
+        // A hand out to the door; a hand to the mouth at the fridge, and a nod with each bite.
+        else if (isDoor(tile[c])) right = -1.4
+        else if (!moving && role === A.Civ && sim.food[i] > FOOD_FULL - EATING_TICKS) { right = -2.2 + Math.sin(t * 0.6 + i) * 0.5; nod = 0.15 + Math.sin(t * 0.6 + i) * 0.15 }
+        else if (!moving && state === S.Idle && sim.act[i] && !lying) {
+          const act = sim.act[i], beat = Math.sin(t * 0.5 + i)
+          tool = act
+          if (act === ACT.Seed) { lean = 0.9; right = -0.5 + beat * 0.35; nod = 0.4 }
+          else if (act === ACT.Harvest) { lean = 0.8; left = -0.5 + beat * 0.5; right = -0.5 - beat * 0.5; nod = 0.3 }
+          // The can tipped over the plant.
+          else if (act === ACT.Water) { right = -1.1; wield = -0.9 + beat * 0.15; lean = 0.15 }
+          // Reaching up to the shelf with one hand, then the other.
+          else if (act === ACT.Restock) { left = beat > 0 ? -2.5 : 0; right = beat > 0 ? 0 : -2.5; look = beat * 0.2 }
+          // Sweeping: bent to it, both hands on the broom out in front, the head of it drawn across the
+          // floor and pushed away again, the body turning with each stroke and the feet shifting.
+          else if (act === ACT.Clean) {
+            const stroke = Math.sin(t * SWEEP + i)
+            left = -0.55 - stroke * 0.2
+            right = -0.75 - stroke * 0.25
+            wield = -(0.55 + stroke * 0.2)
+            twist = stroke * 0.4
+            lean = 0.3
+            nod = 0.35
+            legs = stroke * 0.12
+            other = -legs
+          }
+          // A meal at table: fork to mouth. At the stove: stirring.
+          else if (act === ACT.Dine) { right = -1.9 + beat * 0.4; nod = 0.25 + beat * 0.1; lean = 0.1 }
+          else if (act === ACT.Cook) { right = -1.0 + beat * 0.25; left = -0.3; sway = Math.cos(t * 0.5 + i) * 0.03; nod = 0.3 }
+          // The phone held up; a picture now and then.
+          else if (act === ACT.Watch) {
+            right = -2.0
+            look = Math.sin(t * 0.05 + i) * 0.3
+            if (detail && lit < FLASHES_MAX && (t * FLASH_RATE + i * 0.37) % 1 < FLASH_SHARE) {
+              flashAt.setXYZ(lit++, ox + s1 * 0.22, 0.72, oz + c1 * 0.22)
+            }
+          }
+        }
+        else if (!moving && (obj[c] === O.Desk || obj[c] === O.Counter)) {
+          // At a desk or a counter: hands busy on it, a glance up now and then.
+          left = -0.5 + Math.sin(t * 0.5 + i) * 0.12
+          right = -0.6 + Math.sin(t * 0.5 + i + 2) * 0.12
+          nod = 0.3
+          look = Math.max(0, Math.sin(t * 0.03 + i)) ** 6 * 0.9
+        } else if (!moving) {
+          // Standing about is never standing still: breathing, shifting the weight, and every
+          // few seconds something else to do with the hands, each person in their own turn.
+          const slow = t * 0.08 + i
+          sway = Math.sin(t * 0.05 + i * 2) * 0.025
+          sink = Math.sin(slow * 1.3) * 0.006
+          look = Math.sin(t * 0.04 + i * 1.7) * 0.7
+          const habit = (Math.floor(t / IDLE_TURN) + i) % 6
+          // With straight arms, two held out in front read as a zombie's: the living keep theirs
+          // down, or use one at a time.
+          if (habit === 0) { left = right = Math.sin(slow) * 0.08 }                                // hands at the sides
+          else if (habit === 1) { right = -1.0 + Math.sin(slow * 2) * 0.06; nod = 0.45; look = 0 } // looking at a phone
+          else if (habit === 2) { left = 0.35; right = 0.35; lean = -0.06 }                        // hands behind the back, rocking
+          else if (habit === 3) { right = -2.8 + Math.sin(slow * 3) * 0.2; nod = -0.1 }            // scratching the head
+          else if (habit === 4) { right = -0.45 + Math.sin(slow * 2.5) * 0.3; look = Math.sin(slow * 0.7) * 0.4 } // talking with a hand
+          else { left = right = Math.sin(slow) * 0.12; legs = Math.sin(slow * 0.8) * 0.1; other = -legs } // shifting from foot to foot
+          // Frightened but with nowhere to run: hugging themselves, glancing about fast.
+          if (sim.fright[i] > FRIGHT_SHOWS) { left = right = 0.3; lean = 0.15; look = Math.sin(t * 0.5 + i) * 0.9; sway = Math.sin(t * 2.5 + i) * 0.01 }
+        } else if (role === A.Civ && sim.food[i] < HUNGER_SHOWS) {
+          // Starving: a slow, bent walk, an arm across the belly.
+          lean = 0.3
+          left = -0.8
+          nod = 0.3
+        }
+        // A waiter carries a tray wherever they go; anyone with a coffee holds it, and sips it now and then, standing or walking.
+        let lift = 0
+        if (!lying && !zombie && !panic && !shooting && !body) {
+          if (sim.act[i] === ACT.Serve) { left = -1.5; tool = ACT.Serve }
+          else if (sim.cup[i] > 0 && !tool) {
+            const sip = (t * 0.04 + i * 0.3) % 1 < 0.22
+            right = sip ? -2.2 : -0.7
+            if (sip) { nod = -0.15; lift = SIP_Y }
+            tool = CUP
+          }
+        }
+        // The body turned at the waist, for a stroke of the broom.
+        if (twist) { c1 = Math.cos(yaw[i] + twist); s1 = Math.sin(yaw[i] + twist) }
+        ox += c1 * sway
+        oz -= s1 * sway
+        oy -= sink
+        drawnX[i] = ox
+        drawnZ[i] = oz
+        if (kind === A.Soldier && dropped.has(sim.squad[i])) {
+          // Down the rope, hand over hand.
+          const fallen = (t - dropped.get(sim.squad[i])!) / DROP_TICKS
+          if (fallen < 1) { oy += CHOPPER_Y * (1 - fallen); left = Math.PI - 0.2; right = Math.PI + 0.2; legs = other = 0.2 }
+        }
+        cb = Math.cos(lean); sb = Math.sin(lean)
+
+        const burnt = body && sim.cause[i] === CAUSE.Burned
+        const uniform = UNIFORM[role]
+        const shirt = burnt ? CHARCOAL : uniform ? uniform[0] : SHIRT[i * 7 % SHIRT.length]
+        const skin = burnt ? CHARCOAL : SKIN[i % SKIN.length]
+        put(legL, i, PIVOT.legL, SIZE.leg, legs)
+        put(legR, i, PIVOT.legR, SIZE.leg, other)
+        put(torso, i, PIVOT.torso, SIZE.torso, 0)
+        // The head turns on the neck apart from the body, and nods.
+        const bodyC = c1, bodyS = s1
+        if (look) { c1 = Math.cos(yaw[i] + look); s1 = Math.sin(yaw[i] + look) }
+        put(head, i, PIVOT.head, SIZE.head, nod)
+        if (detail) put(hair, i, nod ? [0, PIVOT.head[1] + SIZE.head[1] * Math.cos(nod), SIZE.head[1] * Math.sin(nod)] : PIVOT.hair, SIZE.hair, nod)
+        c1 = bodyC; s1 = bodyS
+        const trousers = burnt ? CHARCOAL : uniform ? uniform[1] : TROUSERS[i * 3 % TROUSERS.length]
+        paint(legL, i, trousers)
+        paint(legR, i, trousers)
+        paint(torso, i, shirt)
+        paint(head, i, skin)
+        if (!detail) continue
+
+        paint(hair, i, burnt ? CHARCOAL : state === S.Build && !zombie ? HARD_HAT : sim.act[i] === ACT.Cook && !zombie && !body ? WHITE : uniform ? uniform[2] : HAIR[(i >> 2) % HAIR.length])
+        put(armL, i, PIVOT.armL, SIZE.arm, left)
+        put(armR, i, PIVOT.armR, SIZE.arm, right)
+        // Sleeves on the force, bare arms on the rest.
+        paint(armL, i, uniform && !burnt ? shirt : skin)
+        paint(armR, i, uniform && !burnt ? shirt : skin)
+        // Blood: down the front of a zombie (in its strain's colour) and of the dead, a wound on the bitten.
+        if (zombie || (body && !burnt)) { put(mark, i, PIVOT.blood, SIZE.blood, 0); paint(mark, i, zombie ? strain : BLOOD) }
+        else if (sim.infect[i] > 0) { put(mark, i, PIVOT.wound, SIZE.wound, 0); paint(mark, i, BLOOD) }
+        else hide(mark, i)
+        // What is carried: a rifle, a looter's sack, a firefighter's tank.
+        // The broom is a model of its own too, held out in front and worked across the floor.
+        if (tool === ACT.Clean) put(broom, i, BROOM_AT, WHOLE, wield)
+        else hide(broom, i)
+        paint(broom, i, WHITE)
+        // The rifle is a model of its own, at its own size: levelled to shoot, slung down otherwise.
+        if (armed) { put(gun, i, PIVOT.rifle, WHOLE, shooting ? -HALF_PI : 0.5); paint(gun, i, WHITE); hide(item, i); continue }
+        hide(gun, i)
+        if (sim.loot[i] > 0 && !zombie && !body) { put(item, i, PIVOT.pack, SIZE.pack, 0); paint(item, i, SACK) }
+        else if (role === A.Fire && !zombie && !body) { put(item, i, PIVOT.pack, SIZE.pack, 0); paint(item, i, TANK) }
+        else if (TOOL[tool]) { const [size, pivot, colour] = TOOL[tool]!; put(item, i, lift ? [pivot[0], pivot[1] + lift, pivot[2]] : pivot, size, wield); paint(item, i, colour) }
+        else hide(item, i)
+      }
+      for (const p of coarse) { p.mesh.instanceMatrix.needsUpdate = true; p.mesh.instanceColor!.needsUpdate = true }
+      if (detail) for (const p of fine) { p.mesh.instanceMatrix.needsUpdate = true; p.mesh.instanceColor!.needsUpdate = true }
+
+      // A pool of blood under every body.
+      const pm = pools.instanceMatrix.array as Float32Array
+      let count = 0
+      for (const b of sim.bodies) {
+        if (count === POOLS_MAX) break
+        if (sim.kind[b] !== A.None || sim.body[sim.pos[b]] !== b + 1 || sim.cause[b] === CAUSE.Burned || tile[sim.pos[b]] === T.DoorOpen) continue
+        const o = count++ * MATRIX
+        pm.fill(0, o, o + MATRIX)
+        pm[o] = pm[o + 5] = pm[o + 10] = pm[o + 15] = 1
+        pm[o + 12] = sim.pos[b] % W + 0.5
+        pm[o + 13] = 0.02
+        pm[o + 14] = Math.floor(sim.pos[b] / W) + 0.5
+      }
+      pools.count = count
+      flashes.geometry.setDrawRange(0, lit)
+      flashAt.needsUpdate = true
+      flashLight.size = Math.min(FLASH_PX_MAX, FLASH_PX * zoom + 14)
+      pools.instanceMatrix.needsUpdate = true
     },
   }
 }

@@ -1,20 +1,25 @@
 // The Three.js scene: the ground as one textured quad, the buildings and their
 // furniture standing on it, under an isometric camera.
 
-import { BufferAttribute, BufferGeometry, DataTexture, DirectionalLight, HemisphereLight, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, NearestFilter, OrthographicCamera, RGBAFormat, SRGBColorSpace, Scene, WebGLRenderer } from 'three'
-import { H, PALETTE, W, type City } from '../sim/city.ts'
+import { AdditiveBlending, BoxGeometry, CanvasTexture, CircleGeometry, ConeGeometry, IcosahedronGeometry, PlaneGeometry, BufferAttribute, BufferGeometry, DataTexture, DirectionalLight, HemisphereLight, InstancedMesh, Color, LineBasicMaterial, LineSegments, Mesh, MeshLambertMaterial, Object3D, Points, PointsMaterial, RingGeometry, Vector3, MeshBasicMaterial, LinearFilter, NearestFilter, OrthographicCamera, RGBAFormat, SRGBColorSpace, Scene, WebGLRenderer } from 'three'
+import { H, PALETTE, T, W, isDoor, isOpenLot, type City } from '../sim/city.ts'
+import { CONVOY_N, VEHICLE } from '../sim/army.ts'
 import { hourOf, lightLevel, type Sim } from '../sim/sim.ts'
 import { TILE, cameraSide, type View } from './iso.ts'
 import { buildings } from './buildings.ts'
 import { props } from './props.ts'
-import { people } from './people.ts'
+import { CHOPPER_Y, DROP_TICKS, people } from './people.ts'
+import { model } from './props.ts'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { CHOPPER_TICKS, entries } from '../sim/army.ts'
+import { land as openLand } from './land.ts'
 
 // The camera stands this far out along (1, 1, 1): past anything the city will ever hold.
 const CAMERA_OUT = W + H
 const MAX_PIXEL_RATIO = 2
 const BACKGROUND = '#0c0c10'
 // Below this zoom a building is a roof; from it on, low walls and the furniture inside.
-const ROOF_ZOOM = 1.5
+export const ROOF_ZOOM = 1.5
 const SKY_LIGHT = 1.6
 const SUN_LIGHT = 1.8
 // The sun stands still over the city, so the shading turns with the view.
@@ -25,8 +30,72 @@ const NIGHT_WASH = [0, 0.25, 0.55, 0.7] as const
 // Shots drawn at once at most, and how high over the ground their lines run.
 const SHOTS_MAX = 64
 const SHOT_Y = 0.6
+// Burning cells (and people) drawn at once at most; past it the rest burn unseen.
+const FLAMES_MAX = 1500
+// A fire is layered tongues, from a wide dark red one to a thin white-hot core: each its
+// colour, its width and its height, licking at its own pace (radians a tick).
+const FLAME_COLOURS = ['#c2260a', '#ff5a12', '#ffb01f', '#fff2b0'] as const
+const FLAME_WIDE = [1, 0.78, 0.52, 0.26] as const
+const FLAME_TALL = [0.75, 1.05, 1.3, 0.85] as const
+const TONGUES = FLAME_COLOURS.length
+const FLAME = [0.46, 1.15] as const
+const FLICKER = 1.1
+// The light a fire throws on the ground round it, and the sparks that fly up from it.
+const FIRE_GLOW_R = 2.6
+const FIRE_GLOW = '#ff7a22'
+const EMBERS = 2
+const EMBER_RISE = 2.6
+const EMBER_SIZE = 0.07
+// An extinguisher's jet is a run of white puffs from the firefighter to the fire, swelling as they go.
+const MIST_PUFFS = 6
+const MIST_MAX = 64
+const MIST_SIZE = [0.18, 0.75] as const
+// Smoke: so many puffs a fire, each climbing SMOKE_HEIGHT cells in SMOKE_RISE ticks a cell,
+// swelling and drifting with the wind as it goes. Past SMOKE_MAX fires only one in so many smokes.
+const PUFFS = 4
+const SMOKE_HEIGHT = 5
+const SMOKE_RISE = 30
+const SMOKE_DRIFT = 1.5
+const SMOKE_MAX = 250
+const SMOKE_SIZE = [0.55, 1.9] as const
+// Night: a lamp lights the ground this far round it, in the spec's lamp colour; lit rooms glow a cool white.
+const LAMP_R = 7
+const LAMP_LIGHT = 'rgb(255,196,110)'
+const LAMP_GLOW = [0, 0.35, 0.6, 0.7] as const
+// How fast the lamplight falls off towards its edge: 1 is straight, more is a tighter pool.
+const LAMP_FALL = 1.5
+// The lit head of a lamp post: where it hangs on the model, and how big.
+const LAMP_HEAD = [0, 1.68, 0.32, 0.2] as const
+const ROOM_LIGHT = '#cfe0ff'
+const ROOM_GLOW = [0, 0, 0.22, 0.28] as const
+const GLOW_PX = 64
+// The height a building's name floats at: just over its roof.
+const ROOF_Y = 1.4
+// How much lighter or darker than its colour a ground cell may be drawn, and the number that scatters it.
+const GRAIN = 0.14
+const GRAIN_MIX = 0x9e3779b1
+// The convoy: so many vehicles drawn at most, and how fast a rotor turns (radians a tick).
+const VEHICLES_MAX = 64
+const ROTOR_SPIN = 1.3
+const ROTOR_Y = 1.24
+// A shot shows for this many ticks: a line from the gun, and a burst of flame at its muzzle.
+const SHOT_TICKS = 2
+const MUZZLE_OUT = 0.5
+const MUZZLE_PX = 5
+const MUZZLE_PX_MAX = 70
+// The chosen person's ring, lying just over the ground.
+const RING = [0.45, 0.62, 0.06] as const
 
-export type CityView = { resize(width: number, height: number): void; render(view: View): void }
+// `alpha` is how far the clock is from the last tick to the next, to glide the figures by.
+export type CityView = {
+  resize(width: number, height: number): void
+  // `mark` is a cell to ring when nobody is chosen (a rack, a fridge, a shelf looked at), or -1.
+  render(view: View, chosen: number, alpha: number, mark: number): void
+  // Where a slot's figure was last drawn, on the ground.
+  where(slot: number): [number, number]
+  // Where a point on the roofs (x, z on the ground) falls on the page, in CSS pixels, as of the last paint.
+  toScreen(x: number, z: number): [number, number]
+}
 
 export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<CityView> {
   const { city } = sim
@@ -34,18 +103,137 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
   renderer.setPixelRatio(Math.min(devicePixelRatio, MAX_PIXEL_RATIO))
   renderer.setClearColor(BACKGROUND)
   const scene = new Scene()
+  const spot = new Vector3()
   const camera = new OrthographicCamera(-1, 1, 1, -1, 1, 4 * CAMERA_OUT)
   const sun = new DirectionalLight('#ffffff', SUN_LIGHT)
   sun.position.set(...SUN_FROM)
   const sky = new HemisphereLight('#ffffff', '#404048', SKY_LIGHT)
   const land = ground(city)
-  const { walls, doors, roofs, setCell } = buildings(city)
+  const { walls, windows, doors, roofs, rubble, wrecks, setCell, swing } = await buildings(city)
   const { furniture, lamps } = await props(city)
   const folk = await people(sim)
-  const shotAt = new BufferAttribute(new Float32Array(SHOTS_MAX * 6), 3)
-  const shots = new LineSegments(new BufferGeometry().setAttribute('position', shotAt), new LineBasicMaterial({ color: PALETTE.flash }))
-  shots.frustumCulled = false
-  scene.add(land, sky, sun, walls, doors, roofs, furniture, lamps, folk.mesh, shots)
+  const outdoors = await openLand(sim)
+  // Shots and extinguisher jets: lines from one cell to another, a few ticks each.
+  const lines = (colour: string): { mesh: LineSegments; draw(list: number[]): void } => {
+    const at = new BufferAttribute(new Float32Array(SHOTS_MAX * 6), 3)
+    const mesh = new LineSegments(new BufferGeometry().setAttribute('position', at), new LineBasicMaterial({ color: colour }))
+    mesh.frustumCulled = false
+    return {
+      mesh,
+      draw(list) {
+        const count = Math.min(list.length / 3, SHOTS_MAX)
+        for (let k = 0; k < count; k++) {
+          const from = list[k * 3], to = list[k * 3 + 1]
+          at.setXYZ(k * 2, from % W + 0.5, SHOT_Y, Math.floor(from / W) + 0.5)
+          at.setXYZ(k * 2 + 1, to % W + 0.5, SHOT_Y, Math.floor(to / W) + 0.5)
+        }
+        at.needsUpdate = true
+        mesh.geometry.setDrawRange(0, count * 2)
+      },
+    }
+  }
+  const shots = lines(PALETTE.flash)
+  const box = new BoxGeometry(1, 1, 1).translate(0, 0.5, 0)
+  const at = new Object3D()
+  // Fire: tongues of flame that add their light to what is behind them, and grey smoke above.
+  const flames = new InstancedMesh(new ConeGeometry(0.5, 1, 6).translate(0, 0.5, 0),
+    new MeshBasicMaterial({ transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false }), FLAMES_MAX * TONGUES)
+  const tongue = FLAME_COLOURS.map(c => new Color(c))
+  for (let k = 0; k < FLAMES_MAX * TONGUES; k++) flames.setColorAt(k, tongue[k % TONGUES])
+  const smoke = new InstancedMesh(new IcosahedronGeometry(0.5, 1), new MeshBasicMaterial({ color: '#2f2f33', transparent: true, opacity: 0.38, depthWrite: false }), SMOKE_MAX * PUFFS)
+  const embers = new InstancedMesh(box, new MeshBasicMaterial({ color: '#ffd76a', transparent: true, blending: AdditiveBlending, depthWrite: false }), FLAMES_MAX * EMBERS)
+  const mist = new InstancedMesh(new IcosahedronGeometry(0.5, 1), new MeshBasicMaterial({ color: '#f4fbff', transparent: true, opacity: 0.5, depthWrite: false }), MIST_MAX * MIST_PUFFS)
+  smoke.frustumCulled = embers.frustumCulled = mist.frustumCulled = false
+  // Night: a pool of lamplight on the ground under every lamp, its head lit, and the floors of lit rooms.
+  const glow = document.createElement('canvas')
+  glow.width = glow.height = GLOW_PX
+  const pen = glow.getContext('2d')!
+  const fade = pen.createRadialGradient(GLOW_PX / 2, GLOW_PX / 2, 0, GLOW_PX / 2, GLOW_PX / 2, GLOW_PX / 2)
+  fade.addColorStop(0, '#ffffff')
+  fade.addColorStop(1, '#000000')
+  pen.fillStyle = fade
+  pen.fillRect(0, 0, GLOW_PX, GLOW_PX)
+  const glowMap = new CanvasTexture(glow)
+  // The lamplight is one sheet over the map, lit cell by cell: it cannot leave the map or pass a wall.
+  const lampLight = new MeshBasicMaterial({ map: lamplight(city), color: LAMP_LIGHT, transparent: true, blending: AdditiveBlending, depthWrite: false })
+  const pools = new Mesh(land.geometry, lampLight)
+  pools.position.y = 0.03
+  const fireLight = new MeshBasicMaterial({ map: glowMap, color: FIRE_GLOW, transparent: true, opacity: 0.55, blending: AdditiveBlending, depthWrite: false })
+  const fireGlow = new InstancedMesh(new CircleGeometry(FIRE_GLOW_R, 20).rotateX(-Math.PI / 2), fireLight, FLAMES_MAX)
+  fireGlow.frustumCulled = false
+  const heads = new InstancedMesh(box, new MeshBasicMaterial({ color: LAMP_LIGHT }), city.lamps.length)
+  city.lamps.forEach((c, k) => {
+    at.position.set(c % W + 0.5 + LAMP_HEAD[0], LAMP_HEAD[1], Math.floor(c / W) + 0.5 + LAMP_HEAD[2])
+    at.scale.setScalar(LAMP_HEAD[3])
+    at.updateMatrix()
+    heads.setMatrixAt(k, at.matrix)
+  })
+  const lit = city.rooms.flatMap((r, k) => isOpenLot(r.kind) ? [] : [k])
+  const roomLight = new MeshBasicMaterial({ color: ROOM_LIGHT, transparent: true, blending: AdditiveBlending, depthWrite: false })
+  const rooms = new InstancedMesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), roomLight, lit.length)
+  const light = (k: number, on: boolean): void => {
+    const r = city.rooms[lit[k]]
+    at.position.set(r.x + r.w / 2, 0.04, r.y + r.h / 2)
+    at.scale.set(on ? r.w : 0, 1, r.h)
+    at.updateMatrix()
+    rooms.setMatrixAt(k, at.matrix)
+    rooms.instanceMatrix.needsUpdate = true
+  }
+  lit.forEach((_, k) => light(k, true))
+  // A ruined building (a hole, a broken door, a burnt floor) is dark, till its walls and floors are mended.
+  const dark = new Uint8Array(city.buildings.length)
+  const litAt = new Map(lit.map((r, k) => [r, k]))
+  const buildingAt = (c: number): number => city.tile[c] === T.Floor ? city.rooms[city.id[c]].building : city.tile[c] === T.Wall || city.tile[c] === T.Hole || isDoor(city.tile[c]) ? city.id[c] : -1
+  const ruinedAt = (c: number): boolean => city.tile[c] === T.Hole || city.tile[c] === T.DoorBroken || sim.charred[c] === 1
+  const relight = (c: number): void => {
+    const b = buildingAt(c)
+    if (b < 0) return
+    let ruined = ruinedAt(c)
+    // A mend may be the last one: look the whole building over.
+    if (!ruined && dark[b] && city.tile[c] !== T.DoorOpen && city.tile[c] !== T.DoorClosed) {
+      const { x, y, w, h } = city.buildings[b]
+      for (let cy = y; cy < y + h && !ruined; cy++) for (let cx = x; cx < x + w; cx++) if (ruinedAt(cy * W + cx)) { ruined = true; break }
+    } else if (!ruined) return
+    if (+ruined === dark[b]) return
+    dark[b] = +ruined
+    for (const r of city.buildings[b].rooms) if (litAt.has(r)) light(litAt.get(r)!, !ruined)
+  }
+  // The army's vehicles, from Blender: trucks that drive the ring and park, a tank by each
+  // parked truck, helicopters with turning rotors, and barbed wire round the map.
+  const fleet = new GLTFLoader()
+  const shaded = new MeshLambertMaterial({ vertexColors: true })
+  const fleetMesh = async (name: string, count: number): Promise<InstancedMesh> => {
+    const mesh = new InstancedMesh(await model(fleet, name), shaded, count)
+    mesh.count = 0
+    mesh.frustumCulled = false
+    return mesh
+  }
+  const trucks = await fleetMesh('truck', VEHICLES_MAX), tanks = await fleetMesh('tank', VEHICLES_MAX)
+  const choppers = await fleetMesh('chopper', VEHICLES_MAX), rotors = await fleetMesh('rotor', VEHICLES_MAX)
+  const gates = entries()
+  // The muzzle flash: a burst of flame at the gun, always facing the view.
+  const muzzleAt = new BufferAttribute(new Float32Array(SHOTS_MAX * 3), 3)
+  const muzzleLight = new PointsMaterial({ map: glowMap, color: '#ffb44a', sizeAttenuation: false, transparent: true, blending: AdditiveBlending, depthWrite: false })
+  const muzzles = new Points(new BufferGeometry().setAttribute('position', muzzleAt), muzzleLight)
+  muzzles.frustumCulled = false
+  const young: number[] = []
+  flames.frustumCulled = heads.frustumCulled = rooms.frustumCulled = false
+  // The barricade: barbed wire along the ring's outer row, raised when the last vehicle has landed.
+  const border: [number, number, boolean][] = []
+  for (let x = 0; x < W; x++) border.push([x + 0.5, 0.5, true], [x + 0.5, H - 0.5, true])
+  for (let z = 1; z < H - 1; z++) border.push([0.5, z + 0.5, false], [W - 0.5, z + 0.5, false])
+  const barricade = new InstancedMesh(await model(fleet, 'wire'), shaded, border.length)
+  barricade.frustumCulled = false
+  border.forEach(([x, z, alongX], k) => {
+    at.position.set(x, 0, z)
+    at.rotation.set(0, alongX ? 0 : Math.PI / 2, 0)
+    at.scale.set(1, 1, 1)
+    at.updateMatrix()
+    barricade.setMatrixAt(k, at.matrix)
+  })
+  at.rotation.set(0, 0, 0)
+  const ring = new Mesh(new RingGeometry(RING[0], RING[1], 24).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: PALETTE.ring }))
+  scene.add(land, sky, sun, outdoors.group, walls, windows, doors, rubble, wrecks, roofs, furniture, lamps, folk.group, shots.mesh, rooms, pools, heads, fireGlow, flames, embers, smoke, mist, trucks, tanks, choppers, rotors, muzzles, barricade, ring)
 
   return {
     resize(width, height) {
@@ -55,24 +243,156 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       camera.top = height / 2 / TILE
       camera.bottom = -height / 2 / TILE
     },
-    render(view) {
+    where: slot => folk.where(slot),
+    toScreen(x, z) {
+      spot.set(x, ROOF_Y, z).project(camera)
+      return [(spot.x + 1) / 2 * canvas.clientWidth, (1 - spot.y) / 2 * canvas.clientHeight]
+    },
+    render(view, chosen, alpha, mark) {
       camera.zoom = view.zoom
       roofs.visible = view.zoom < ROOF_ZOOM
       furniture.visible = !roofs.visible
-      for (const c of sim.changed) setCell(c)
+      for (const c of sim.changed) { setCell(c); relight(c) }
+      swing()
       sim.changed.length = 0
       // A stain, a broken door or a hole is a new colour on the ground.
-      if (sim.repaint) { land.material.map!.needsUpdate = true; sim.repaint = false }
-      folk.update()
-      const count = Math.min(sim.flashes.length / 3, SHOTS_MAX)
-      for (let k = 0; k < count; k++) {
-        const from = sim.flashes[k * 3], to = sim.flashes[k * 3 + 1]
-        shotAt.setXYZ(k * 2, from % W + 0.5, SHOT_Y, Math.floor(from / W) + 0.5)
-        shotAt.setXYZ(k * 2 + 1, to % W + 0.5, SHOT_Y, Math.floor(to / W) + 0.5)
+      if (sim.repaint) {
+        grain(city, (land.material.map!.image as { data: Uint8Array }).data)
+        land.material.map!.needsUpdate = true
+        sim.repaint = false
       }
-      shotAt.needsUpdate = true
-      shots.geometry.setDrawRange(0, count * 2)
-      const day = 1 - NIGHT_WASH[lightLevel(hourOf(sim.tick))]
+      folk.update(alpha, view.zoom)
+      outdoors.update(view.zoom >= ROOF_ZOOM)
+      // A shot is a moment: its line, and the flame at the muzzle, show for a tick or two only.
+      young.length = 0
+      for (let k = 0; k < sim.flashes.length; k += 3) if (sim.tick - sim.flashes[k + 2] <= SHOT_TICKS) young.push(sim.flashes[k], sim.flashes[k + 1], sim.flashes[k + 2])
+      shots.draw(young)
+      const fired = Math.min(young.length / 3, SHOTS_MAX)
+      for (let k = 0; k < fired; k++) {
+        const from = young[k * 3], to = young[k * 3 + 1]
+        const dx = to % W - from % W, dz = Math.floor(to / W) - Math.floor(from / W), far = Math.hypot(dx, dz) || 1
+        muzzleAt.setXYZ(k, from % W + 0.5 + dx / far * MUZZLE_OUT, SHOT_Y, Math.floor(from / W) + 0.5 + dz / far * MUZZLE_OUT)
+      }
+      muzzleAt.needsUpdate = true
+      muzzles.geometry.setDrawRange(0, fired)
+      muzzleLight.size = Math.min(MUZZLE_PX_MAX, MUZZLE_PX * view.zoom + 10)
+      // Fire: two tongues on every burning cell and burning person, licking; and smoke climbing from the cells.
+      const t = sim.tick + alpha
+      let fires = 0
+      const flame = (x: number, y: number, z: number, seed: number): void => {
+        if (fires === FLAMES_MAX) return
+        for (let k = 0; k < TONGUES; k++) {
+          // Each tongue sways and stretches to its own beat, so no two fires move alike.
+          const lick = Math.sin(t * FLICKER * (1 + k * 0.23) + seed * 1.7 + k * 2.1), gust = Math.sin(t * FLICKER * 0.37 + seed * 0.9)
+          const wide = FLAME[0] * FLAME_WIDE[k] * 2 * (1 - 0.12 * lick)
+          at.position.set(x + lick * 0.09 * (k % 2 ? -1 : 1) + gust * 0.05, y, z + Math.cos(t * FLICKER * 0.7 + seed + k) * 0.07)
+          at.scale.set(wide, FLAME[1] * FLAME_TALL[k] * (0.82 + 0.22 * lick + 0.12 * gust), wide)
+          at.updateMatrix()
+          flames.setMatrixAt(fires * TONGUES + k, at.matrix)
+        }
+        // Its light on the ground, pulsing a little; and sparks climbing out of it.
+        at.position.set(x, 0.05, z)
+        at.scale.setScalar(0.85 + 0.15 * Math.sin(t * FLICKER * 0.8 + seed))
+        at.updateMatrix()
+        fireGlow.setMatrixAt(fires, at.matrix)
+        for (let k = 0; k < EMBERS; k++) {
+          const up = (t / 14 + k / EMBERS + (seed % 5) / 5) % 1
+          at.position.set(x + Math.sin(seed + k * 3 + up * 6) * 0.3, y + 0.6 + up * EMBER_RISE, z + Math.cos(seed * 2 + k + up * 5) * 0.3)
+          at.scale.setScalar(EMBER_SIZE * (1 - up))
+          at.updateMatrix()
+          embers.setMatrixAt(fires * EMBERS + k, at.matrix)
+        }
+        fires++
+      }
+      for (const c of sim.blaze) flame(c % W + 0.5, city.tile[c] === T.Wall ? 1 : 0, Math.floor(c / W) + 0.5, c)
+      for (let i = 0; i < sim.n; i++) if (sim.burn[i]) flame(sim.pos[i] % W + 0.5, 0.3, Math.floor(sim.pos[i] / W) + 0.5, i)
+      flames.count = fires * TONGUES
+      fireGlow.count = fires
+      embers.count = fires * EMBERS
+      flames.instanceMatrix.needsUpdate = fireGlow.instanceMatrix.needsUpdate = embers.instanceMatrix.needsUpdate = true
+      // The extinguishers: puffs of white mist blown from each firefighter at the fire, billowing where they land.
+      let clouds = 0
+      for (let k = 0; k < sim.sprays.length && clouds < MIST_MAX * MIST_PUFFS; k += 3) {
+        const from = sim.sprays[k], to = sim.sprays[k + 1]
+        const fx = from % W + 0.5, fz = Math.floor(from / W) + 0.5, dx = to % W + 0.5 - fx, dz = Math.floor(to / W) + 0.5 - fz
+        for (let p = 0; p < MIST_PUFFS; p++) {
+          const along = ((p + (t * 0.5) % 1) / MIST_PUFFS) % 1
+          at.position.set(fx + dx * along + Math.sin(t + p * 2 + k) * 0.08 * along, 0.5 + along * 0.25, fz + dz * along + Math.cos(t * 0.8 + p + k) * 0.08 * along)
+          at.scale.setScalar(MIST_SIZE[0] + (MIST_SIZE[1] - MIST_SIZE[0]) * along)
+          at.updateMatrix()
+          mist.setMatrixAt(clouds++, at.matrix)
+        }
+      }
+      mist.count = clouds
+      mist.instanceMatrix.needsUpdate = true
+      const every = Math.ceil(sim.blaze.length / SMOKE_MAX)
+      let puffs = 0
+      for (let k = 0; k < sim.blaze.length && puffs < SMOKE_MAX * PUFFS; k += every) {
+        const c = sim.blaze[k]
+        for (let p = 0; p < PUFFS; p++) {
+          // Each puff is somewhere on its climb, by the clock and its own place in the round.
+          const up = (t / (SMOKE_RISE * SMOKE_HEIGHT) + p / PUFFS + (c % 7) / 7) % 1
+          at.position.set(c % W + 0.5 + up * SMOKE_DRIFT, 1 + up * SMOKE_HEIGHT, Math.floor(c / W) + 0.5 - up * SMOKE_DRIFT * 0.5)
+          at.scale.setScalar(SMOKE_SIZE[0] + (SMOKE_SIZE[1] - SMOKE_SIZE[0]) * up)
+          at.updateMatrix()
+          smoke.setMatrixAt(puffs++, at.matrix)
+        }
+      }
+      smoke.count = puffs
+      smoke.instanceMatrix.needsUpdate = true
+      // The convoy. A truck drives the ring to its entry point and parks, and a tank stands
+      // by it. A helicopter flies in, hovers while its squad goes down the ropes, and flies off.
+      let nTrucks = 0, nTanks = 0, nChoppers = 0
+      const now = sim.tick + alpha
+      const park = (mesh: InstancedMesh, k: number, x: number, y: number, z: number, yaw: number): void => {
+        at.position.set(x, y, z)
+        at.rotation.set(0, yaw, 0)
+        at.scale.set(1, 1, 1)
+        at.updateMatrix()
+        mesh.setMatrixAt(k, at.matrix)
+      }
+      for (let v = 0; v < sim.convoy.length && Math.max(nTrucks, nChoppers) < VEHICLES_MAX; v += CONVOY_N) {
+        const from = sim.convoy[v + 1], to = sim.convoy[v + 2], out = sim.convoy[v + 3], lands = sim.convoy[v + 4]
+        if (now < out) continue
+        const fx = from % W + 0.5, fz = Math.floor(from / W) + 0.5, tx = to % W + 0.5, tz = Math.floor(to / W) + 0.5
+        // The models' noses point along +x; a yaw turns that to the way they are going.
+        const heading = (dx: number, dz: number): number => Math.atan2(-dz, dx)
+        if (sim.convoy[v] === VEHICLE.Truck) {
+          const way = Math.min(1, (now - out) / (lands - out))
+          park(trucks, nTrucks++, fx + (tx - fx) * way, 0, fz + (tz - fz) * way, heading(tx - fx, tz - fz))
+          // Its tank, a little inside the entry point, gun towards the middle of the city.
+          if (sim.convoy[v + 6]) {
+            const ix = Math.sign(W / 2 - tx) * 2.5, iz = Math.sign(H / 2 - tz) * 2.5
+            park(tanks, nTanks++, tx + ix, 0, tz + iz, heading(W / 2 - tx, H / 2 - tz))
+          }
+          continue
+        }
+        // In, hovering over the drop, then out the way it came; gone after that.
+        const leaves = lands + DROP_TICKS
+        if (now > leaves + CHOPPER_TICKS) continue
+        const way = now < lands ? (now - out) / (lands - out) : now < leaves ? 1 : 1 - (now - leaves) / CHOPPER_TICKS
+        const x = fx + (tx - fx) * way, z = fz + (tz - fz) * way
+        const yaw = now < leaves ? heading(tx - fx, tz - fz) : heading(fx - tx, fz - tz)
+        park(choppers, nChoppers, x, CHOPPER_Y, z, yaw)
+        park(rotors, nChoppers++, x, CHOPPER_Y + ROTOR_Y, z, now * ROTOR_SPIN)
+      }
+      at.rotation.set(0, 0, 0)
+      trucks.count = nTrucks
+      tanks.count = nTanks
+      choppers.count = rotors.count = nChoppers
+      for (const mesh of [trucks, tanks, choppers, rotors]) mesh.instanceMatrix.needsUpdate = true
+      barricade.visible = sim.army >= 2
+      ring.visible = chosen >= 0 || mark >= 0
+      if (chosen < 0 && mark >= 0) ring.position.set(mark % W + 0.5, RING[2], Math.floor(mark / W) + 0.5)
+      // The ring goes where the figure is drawn, gliding with it, not where its cell is.
+      if (chosen >= 0) { const [x, z] = folk.where(chosen); ring.position.set(x, RING[2], z) }
+      const level = lightLevel(hourOf(sim.tick))
+      pools.visible = heads.visible = level > 0
+      lampLight.opacity = LAMP_GLOW[level]
+      // Indoors the lights are on from the evening, where there is a floor to see them on.
+      rooms.visible = ROOM_GLOW[level] > 0 && !roofs.visible
+      roomLight.opacity = ROOM_GLOW[level]
+      const day = 1 - NIGHT_WASH[level]
       land.material.color.setScalar(day)
       sky.intensity = SKY_LIGHT * day
       sun.intensity = SUN_LIGHT * day
@@ -85,10 +405,53 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
   }
 }
 
+// How brightly each cell is lit by the street lamps: the light spreads from every lamp
+// over open ground (street, yard, field) out to LAMP_R cells, and stops at walls and
+// doors, so it never shines into a building; and the sheet is the map, so it never leaves it.
+function lamplight(city: City): DataTexture {
+  const light = new Uint8Array(W * H * 4)
+  const open = (c: number): boolean => city.tile[c] === T.Street || city.tile[c] === T.Ground || city.tile[c] === T.Field
+  const reached = new Int32Array(W * H).fill(-1)
+  for (let k = 0; k < city.lamps.length; k++) {
+    const lamp = city.lamps[k], lx = lamp % W, ly = Math.floor(lamp / W)
+    const queue = [lamp]
+    reached[lamp] = k
+    for (let q = 0; q < queue.length; q++) {
+      const c = queue[q], x = c % W, y = Math.floor(c / W)
+      const far = Math.hypot(x - lx, y - ly)
+      const bright = Math.round(255 * (1 - far / LAMP_R) ** LAMP_FALL)
+      for (let ch = 0; ch < 3; ch++) light[c * 4 + ch] = Math.max(light[c * 4 + ch], bright)
+      light[c * 4 + 3] = 255
+      for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+        const n = ny * W + nx
+        if (nx < 0 || nx >= W || ny < 0 || ny >= H || reached[n] === k || !open(n) || Math.hypot(nx - lx, ny - ly) >= LAMP_R) continue
+        reached[n] = k
+        queue.push(n)
+      }
+    }
+  }
+  const texture = new DataTexture(light, W, H, RGBAFormat)
+  texture.magFilter = texture.minFilter = LinearFilter
+  texture.needsUpdate = true
+  return texture
+}
+
+// The ground's colours with a little grain: each cell a touch lighter or darker than its
+// neighbours, by its place, so grass, tarmac and floors are not flat sheets of one colour.
+function grain(city: City, pixels: Uint8Array): Uint8Array {
+  const base = new Uint8Array(city.base.buffer)
+  for (let c = 0; c < W * H; c++) {
+    const by = 1 + ((Math.imul(c, GRAIN_MIX) >>> 24) / 255 - 0.5) * GRAIN
+    for (let k = 0; k < 3; k++) pixels[c * 4 + k] = Math.min(255, base[c * 4 + k] * by)
+    pixels[c * 4 + 3] = 255
+  }
+  return pixels
+}
+
 // One quad the size of the map, a texel a cell: streets, floors, walls and doors are
 // only colours for now. Texture row 0 is the map's row 0, so no flipping anywhere.
 function ground(city: City): Mesh<BufferGeometry, MeshBasicMaterial> {
-  const texture = new DataTexture(new Uint8Array(city.base.buffer), W, H, RGBAFormat)
+  const texture = new DataTexture(grain(city, new Uint8Array(W * H * 4)), W, H, RGBAFormat)
   texture.magFilter = NearestFilter
   texture.minFilter = NearestFilter
   texture.colorSpace = SRGBColorSpace
