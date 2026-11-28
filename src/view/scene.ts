@@ -1,8 +1,8 @@
 // The Three.js scene: the ground as one textured quad, the buildings and their
 // furniture standing on it, under an isometric camera.
 
-import { BufferAttribute, BufferGeometry, DataTexture, DirectionalLight, HemisphereLight, Mesh, MeshBasicMaterial, NearestFilter, OrthographicCamera, RGBAFormat, SRGBColorSpace, Scene, WebGLRenderer } from 'three'
-import { H, W, type City } from '../sim/city.ts'
+import { BufferAttribute, BufferGeometry, DataTexture, DirectionalLight, HemisphereLight, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, NearestFilter, OrthographicCamera, RGBAFormat, SRGBColorSpace, Scene, WebGLRenderer } from 'three'
+import { H, PALETTE, W, type City } from '../sim/city.ts'
 import { hourOf, lightLevel, type Sim } from '../sim/sim.ts'
 import { TILE, cameraSide, type View } from './iso.ts'
 import { buildings } from './buildings.ts'
@@ -22,6 +22,9 @@ const SUN_FROM = [0.4, 1, 0.7] as const
 // How much of the day's light the night takes away, by light level (the spec's night wash).
 // ponytail: the night only dims; lamp glows and lit windows are still to draw.
 const NIGHT_WASH = [0, 0.25, 0.55, 0.7] as const
+// Shots drawn at once at most, and how high over the ground their lines run.
+const SHOTS_MAX = 64
+const SHOT_Y = 0.6
 
 export type CityView = { resize(width: number, height: number): void; render(view: View): void }
 
@@ -36,10 +39,13 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
   sun.position.set(...SUN_FROM)
   const sky = new HemisphereLight('#ffffff', '#404048', SKY_LIGHT)
   const land = ground(city)
-  const { walls, doors, roofs, setDoor } = buildings(city)
+  const { walls, doors, roofs, setCell } = buildings(city)
   const { furniture, lamps } = await props(city)
   const folk = await people(sim)
-  scene.add(land, sky, sun, walls, doors, roofs, furniture, lamps, folk.mesh)
+  const shotAt = new BufferAttribute(new Float32Array(SHOTS_MAX * 6), 3)
+  const shots = new LineSegments(new BufferGeometry().setAttribute('position', shotAt), new LineBasicMaterial({ color: PALETTE.flash }))
+  shots.frustumCulled = false
+  scene.add(land, sky, sun, walls, doors, roofs, furniture, lamps, folk.mesh, shots)
 
   return {
     resize(width, height) {
@@ -53,9 +59,19 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       camera.zoom = view.zoom
       roofs.visible = view.zoom < ROOF_ZOOM
       furniture.visible = !roofs.visible
-      for (const c of sim.changed) setDoor(c)
+      for (const c of sim.changed) setCell(c)
       sim.changed.length = 0
+      // A stain, a broken door or a hole is a new colour on the ground.
+      if (sim.repaint) { land.material.map!.needsUpdate = true; sim.repaint = false }
       folk.update()
+      const count = Math.min(sim.flashes.length / 3, SHOTS_MAX)
+      for (let k = 0; k < count; k++) {
+        const from = sim.flashes[k * 3], to = sim.flashes[k * 3 + 1]
+        shotAt.setXYZ(k * 2, from % W + 0.5, SHOT_Y, Math.floor(from / W) + 0.5)
+        shotAt.setXYZ(k * 2 + 1, to % W + 0.5, SHOT_Y, Math.floor(to / W) + 0.5)
+      }
+      shotAt.needsUpdate = true
+      shots.geometry.setDrawRange(0, count * 2)
       const day = 1 - NIGHT_WASH[lightLevel(hourOf(sim.tick))]
       land.material.color.setScalar(day)
       sky.intensity = SKY_LIGHT * day

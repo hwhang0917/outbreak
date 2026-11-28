@@ -11,6 +11,11 @@
     #view:active { cursor: grabbing; }
     #seed-label { position: fixed; left: 8px; bottom: 8px; opacity: 0.6; pointer-events: none; }
     #clock { position: fixed; left: 8px; top: 8px; font-size: 16px; font-variant-numeric: tabular-nums; pointer-events: none; text-shadow: 0 1px 2px #000; }
+    #danger { position: fixed; left: 8px; top: 32px; pointer-events: none; text-shadow: 0 1px 2px #000; }
+    #counts { position: fixed; left: 8px; top: 54px; font-variant-numeric: tabular-nums; opacity: 0.85; pointer-events: none; text-shadow: 0 1px 2px #000; }
+    #tools { position: fixed; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 8px; background: rgb(22 22 26 / 0.8); }
+    #tools fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+    #tools legend { padding: 0; opacity: 0.6; font-size: 12px; }
     #turn { position: fixed; right: 8px; bottom: 8px; display: flex; gap: 4px; }
     #turn button { width: 36px; height: 36px; font-size: 18px; }
     #turn select { height: 36px; }
@@ -28,6 +33,21 @@
   <canvas id="view"></canvas>
   <div id="seed-label"></div>
   <div id="clock"></div>
+  <div id="danger"></div>
+  <div id="counts"></div>
+  <div id="tools">
+    <fieldset>
+      <legend>Tool</legend>
+      <label><input id="tool-hand" type="radio" name="tool" checked> Hand (1)</label>
+      <label><input id="tool-zombie" type="radio" name="tool"> Zombie (2)</label>
+    </fieldset>
+    <fieldset>
+      <legend>Strain</legend>
+      <label><input id="dna-runner" type="checkbox"> Runner</label>
+      <label><input id="dna-instant" type="checkbox"> Instant</label>
+      <label><input id="dna-swarm" type="checkbox"> Swarm</label>
+    </fieldset>
+  </div>
   <div id="turn">
     <select id="speed" title="Speed (+ and −)" aria-label="Speed"></select>
     <button id="turn-left" type="button" title="Turn the view left (Q)" aria-label="Turn the view left">⟲</button>
@@ -45,6 +65,11 @@
       <div class="row">
         <input id="pop" type="range" min="100" step="100">
         <output id="pop-out" for="pop"></output>
+      </div>
+      <label for="police">Police</label>
+      <div class="row">
+        <input id="police" type="range" min="0" step="1">
+        <output id="police-out" for="police"></output>
       </div>
       <button class="go">Build the city</button>
     </form>

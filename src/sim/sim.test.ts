@@ -14,7 +14,7 @@ const runTo = (sim: Sim, hour: number): void => {
 test('the people are housed by the spec: grown, a family a home, the old in the care home', () => {
   for (const [seed, ask] of [[1, 10000], [7, 10000], [1, 500]]) {
     const city = generate(seed, ask)
-    const sim = createSim(city)
+    const sim = createSim(city, { police: 0 })
     assert.ok(sim.n > 0 && sim.n <= ask, `${sim.n} housed of ${ask} on seed ${seed}`)
     const family = new Map<number, number>()
     for (let i = 0; i < sim.n; i++) {

@@ -134,7 +134,8 @@ export function hop(route: Route, crowd: Uint16Array, c: number, t: number): num
 
   if (isDoor(tile[c])) {
     // A door belongs to the deeper of its two rooms: through it is out, back is in.
-    const along = tile[c - 1] !== T.Wall && tile[c + 1] !== T.Wall ? 1 : W
+    // Its rooms lie along the way through it; a wall beside it may by now be a hole.
+    const along = tile[c - 1] === T.Floor || tile[c + 1] === T.Floor ? 1 : W
     const a = c - along, b = c + along
     const ra = tile[a] === T.Floor ? id[a] : NONE, rb = tile[b] === T.Floor ? id[b] : NONE
     const deepA = rb === NONE || (ra !== NONE && route.depth[ra] >= route.depth[rb])
@@ -147,7 +148,14 @@ export function hop(route: Route, crowd: Uint16Array, c: number, t: number): num
   // Out of doors. The street cell to make for (the gate), and from it the way in: the
   // cell outside the door, then the door.
   let gate = t, door = NONE, outside = NONE
-  if (to !== NONE) {
+  if (isDoor(tile[t])) {
+    // A street door as the target itself (an officer's line): to its gate, then onto it.
+    const b = buildings[id[t]], k = b.doors.indexOf(t)
+    if (k < 0) return c
+    door = t
+    gate = b.gates[k]
+    for (const n of [t - 1, t + 1, t - W, t + W]) if (tile[n] === T.Street || tile[n] === T.Ground) outside = n
+  } else if (to !== NONE) {
     const b = buildings[rooms[to].building]
     if (b.kind === K.Farm) gate = b.anchor
     else {
@@ -168,6 +176,8 @@ export function hop(route: Route, crowd: Uint16Array, c: number, t: number): num
     return c === outside ? door : toward(tile, c, outside, T.Ground)
   }
   if (tile[c] !== T.Street) return route.toStreet[c] === NONE ? c : route.toStreet[c]
+  // Only a street cell, a room or a street door can be walked to.
+  if (tile[gate] !== T.Street) return c
   const here = id[c], there = id[gate]
   if (here === there) return toward(tile, c, gate, T.Street)
   const s = segs[route.next[here * segs.length + there]]

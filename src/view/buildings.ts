@@ -16,8 +16,8 @@ export type Buildings = {
   walls: InstancedMesh
   doors: InstancedMesh
   roofs: InstancedMesh
-  // Redraws the door on a cell after the sim opened or shut it.
-  setDoor(cell: number): void
+  // Redraws the door or the wall on a cell after the sim changed its tile.
+  setCell(cell: number): void
 }
 
 export function buildings(city: City): Buildings {
@@ -57,12 +57,19 @@ export function buildings(city: City): Buildings {
   const doorCells = cells(T.DoorClosed)
   const doors = blocks(doorCells, DOOR_H, PALETTE.door)
   const doorAt = new Map(doorCells.map((c, i) => [c, i]))
-  const setDoor = (c: number): void => {
+  const wallCells = cells(T.Wall)
+  const walls = blocks(wallCells, WALL_H, WALL_3D)
+  const wallAt = new Map(wallCells.map((c, i) => [c, i]))
+  // A broken door and a wall holed through are gone: the ground's colour shows them.
+  const HEIGHT: Partial<Record<number, number>> = { [T.DoorClosed]: DOOR_H, [T.DoorOpen]: DOOR_OPEN_H, [T.Wall]: WALL_H }
+  const setCell = (c: number): void => {
+    const mesh = doorAt.has(c) ? doors : walls, i = doorAt.get(c) ?? wallAt.get(c)
+    if (i === undefined) return
     at.position.set(c % W + 0.5, 0, Math.floor(c / W) + 0.5)
-    at.scale.set(1, city.tile[c] === T.DoorClosed ? DOOR_H : DOOR_OPEN_H, 1)
+    at.scale.set(1, HEIGHT[city.tile[c]] ?? 0, 1)
     at.updateMatrix()
-    doors.setMatrixAt(doorAt.get(c)!, at.matrix)
-    doors.instanceMatrix.needsUpdate = true
+    mesh.setMatrixAt(i, at.matrix)
+    mesh.instanceMatrix.needsUpdate = true
   }
-  return { walls: blocks(cells(T.Wall), WALL_H, WALL_3D), doors, roofs, setDoor }
+  return { walls, doors, roofs, setCell }
 }
