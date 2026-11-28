@@ -357,7 +357,8 @@ async function start({ seed, people, police }: Start): Promise<void> {
     if (win.open) win.close()
     else open(win)
   }
-  $('dna-open').onclick = () => toggle('dna')
+  // The strains are for an outbreak that has begun: before the first bite there is nothing to mutate, and the button says so.
+  $('dna-open').onclick = () => { if (sim.outbreak || wins.get('dna')!.open) toggle('dna'); else toast(t('No outbreak yet: there is nothing to mutate.')) }
   $('social-open').onclick = () => toggle('social')
   $('phone-back').onclick = () => wins.get('social')!.close()
   $('phone-home').onclick = () => $('feed').scrollTo({ top: 0, behavior: 'smooth' })
@@ -463,6 +464,7 @@ async function start({ seed, people, police }: Start): Promise<void> {
     // The army can be sent once, and only when there is an outbreak to send it to.
     // Greyed out but not disabled, so a press can still say why.
     $('army-open').setAttribute('aria-disabled', String(armyBar() !== ''))
+    $('dna-open').setAttribute('aria-disabled', String(!sim.outbreak))
     say($('clock'), clock(sim.tick))
     // The phone tells the hour as phones do: the twenty-four hours, no day.
     const hour = hourOf(sim.tick)
@@ -1086,7 +1088,7 @@ async function start({ seed, people, police }: Start): Promise<void> {
     else if (key === 'q') turn(-1)
     else if (key === 'e') turn(1)
     else if (key === 'i') toggle('social')
-    else if (key === 'g') toggle('dna')
+    else if (key === 'g') $('dna-open').click()
     else if (key === 'n') toggle('newswin')
     else if (key === 'l') toggle('legendwin')
     else if (key === 'k') $('deaths-open').click()
