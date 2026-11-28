@@ -4,6 +4,7 @@
 
 import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, Group, InstancedMesh, MeshLambertMaterial, Points, PointsMaterial } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { TILE } from './iso.ts'
 import { model } from './props.ts'
 import { O, PALETTE, T, W, isDoor } from '../sim/city.ts'
 import { ARMY_COOL, CONVOY_N, VEHICLE } from '../sim/army.ts'
@@ -18,6 +19,12 @@ const PLACES = 3
 const MATRIX = 16
 // Below this zoom a figure is legs, torso and head, standing still: the rest is too small to see.
 const DETAIL_ZOOM = 2.5
+// Further out than this a figure is a few pixels across: each is drawn as one dot of its colour, with no parts to pose.
+const DOT_ZOOM = 1.2
+// A dot's width in cells, and the least it is in pixels; and how high off the ground it sits.
+const DOT_CELLS = 0.7
+const DOT_PX_MIN = 2
+const DOT_Y = 0.5
 const POOLS_MAX = 8000
 // A pool of blood is a splash, not a disc: a lobed, ragged rim with a few drops flung clear of it. One shape, turned
 // and stretched differently on every cell so no two pools match.
@@ -123,6 +130,7 @@ const FLASH_PX_MAX = 90
 const FLASHES_MAX = 256
 // An officer holding a line stands this far out from the door, behind the barricade.
 const BEHIND_LINE = 0.75
+const ZOMBIE = rgb(PALETTE.zombie)
 const STRAIN = { runner: rgb(PALETTE.runner), instant: rgb(PALETTE.instant), swarm: rgb(PALETTE.swarm) }
 
 type Part = { mesh: InstancedMesh; m: Float32Array; c: Float32Array }
@@ -171,9 +179,13 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
   pen.stroke()
   const flashAt = new BufferAttribute(new Float32Array(FLASHES_MAX * 3), 3)
   const flashLight = new PointsMaterial({ map: new CanvasTexture(burst), sizeAttenuation: false, transparent: true, blending: AdditiveBlending, depthWrite: false, depthTest: false })
+  const dotAt = new BufferAttribute(new Float32Array(slots * 3), 3), dotColour = new BufferAttribute(new Float32Array(slots * 3), 3)
+  const dotLook = new PointsMaterial({ vertexColors: true, sizeAttenuation: false })
+  const dots = new Points(new BufferGeometry().setAttribute('position', dotAt).setAttribute('color', dotColour), dotLook)
+  dots.frustumCulled = false
   const flashes = new Points(new BufferGeometry().setAttribute('position', flashAt), flashLight)
   flashes.frustumCulled = false
-  group.add(pools, flashes)
+  group.add(pools, flashes, dots)
 
   // Where each stood a tick ago and stands now, to glide between; and the way each faces.
   const from = new Int32Array(slots).fill(-1), to = new Int32Array(slots).fill(-1), yaw = new Float32Array(slots)
@@ -204,8 +216,33 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         seen = sim.tick
         for (let i = 0; i < n; i++) { from[i] = to[i] < 0 ? sim.pos[i] : to[i]; to[i] = sim.pos[i] }
       }
-      for (const p of coarse) p.mesh.count = n
+      const far = zoom < DOT_ZOOM
+      for (const p of coarse) { p.mesh.count = n; p.mesh.visible = !far }
       for (const p of fine) { p.mesh.count = n; p.mesh.visible = detail }
+      dots.visible = far
+      pools.visible = flashes.visible = !far
+      if (far) {
+        // The whole city in view: a dot each, where they are between this cell and the last.
+        const at = dotAt.array as Float32Array, tint = dotColour.array as Float32Array
+        const zed = sim.runner ? STRAIN.runner : sim.instant ? STRAIN.instant : sim.swarm ? STRAIN.swarm : ZOMBIE
+        let count = 0
+        for (let i = 0; i < n; i++) {
+          const kind = sim.kind[i]
+          if (kind === A.None) continue
+          const a = from[i], c = to[i]
+          const near = Math.abs(c % W - a % W) + Math.abs(Math.floor(c / W) - Math.floor(a / W)) <= 2, back = near ? 1 - alpha : 0
+          const x = c % W + 0.5 + (a % W - c % W) * back, z = Math.floor(c / W) + 0.5 + (Math.floor(a / W) - Math.floor(c / W)) * back
+          drawnX[i] = x; drawnZ[i] = z
+          const colour = kind === A.Zombie ? zed : UNIFORM[kind]?.[0] ?? SHIRT[i * 7 % SHIRT.length]
+          at[count * 3] = x; at[count * 3 + 1] = DOT_Y; at[count * 3 + 2] = z
+          tint[count * 3] = colour[0]; tint[count * 3 + 1] = colour[1]; tint[count * 3 + 2] = colour[2]
+          count++
+        }
+        dots.geometry.setDrawRange(0, count)
+        dotAt.needsUpdate = dotColour.needsUpdate = true
+        dotLook.size = Math.max(DOT_PX_MIN, DOT_CELLS * TILE * zoom) * devicePixelRatio
+        return
+      }
       const t = sim.tick + alpha
       let lit = 0
       // The squads that came by helicopter, and when each was let down.
