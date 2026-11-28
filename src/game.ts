@@ -1,51 +1,153 @@
-// The page: setup, the clock and its speed, the pointer and the wheel, and a paint only
-// when a tick ran or the view changed.
+// The game's page: the New Game window, the clock and its speed, the tools, the feed and the news, the person
+// card and the reports, and a paint only when a tick ran or the view changed.
 
-import { H, PEOPLE, W, generate } from './sim/city.ts'
-import { MAX_MEDICS, MAX_POLICE, MEDICS, POLICE, START_HOUR, TICK_HZ, createSim, dayOf, hourOf, step, type Sim } from './sim/sim.ts'
-import { DANGER_NAME } from './sim/police.ts'
+import { H, K, NONE, O, PALETTE, PEOPLE, T, W, generate } from './sim/city.ts'
+import {
+  A, ACT, CAUSE, DAY_TICKS, FOOD_FULL, HUNGRY, MAX_POLICE, POLICE, S, SCARE_MAX, STARVING,
+  START_HOUR, TICKS_PER_HOUR, TICK_HZ, TIRED, TIRED_MAX, asleep, createSim, dayOf, hourOf, roomAt, step, type Sim,
+} from './sim/sim.ts'
+import { MAX_SQUADS, SQUAD, SQUADS, dispatchArmy } from './sim/army.ts'
+import { MAX_POSTS, POST_EVERY, postFor, type Post } from './sim/feed.ts'
+import { ignite } from './sim/fire.ts'
+import { firstName, fullName, handle, jobTitle, sexOf } from './sim/identity.ts'
+import { FRIDGE_START, KITCHEN_LEFT, MEAL_PRICE, SHOP_CAP, staffed } from './sim/life.ts'
+import { ARMS_PER_OFFICER } from './sim/armory.ts'
+import { NEWS_EVERY, createDesk, look, type Sample } from './sim/news.ts'
+import { DANGER_NAME, MAX_CALLS } from './sim/police.ts'
 import { place, seedOutbreak } from './sim/zombie.ts'
+import { SIZE } from './sim/size.ts'
+import { DEFAULT_SIZE, MAP_SIZES, type MapSize } from './sim/sizes.ts'
+import { pendingStart, requestStart, type Start } from './store.ts'
+import { loadOptions, saveOptions } from './store.ts'
+import { getLanguage, setLanguage, t, translatePage, type Language, headlineText, postText } from './i18n.ts'
+import { BatteryMedium, ChevronLeft, ChevronRight, Circle, Signal, Wifi, CircleQuestionMark, Dna, FastForward, Ghost, Newspaper, Pause, Play, Skull, Smartphone, Star, Swords, Users, createElement, createIcons } from 'lucide'
+import boring from 'boring-avatars-vanilla'
 import { createScene } from './view/scene.ts'
 import { groundAt, pan, rotate, zoomAt, type View } from './view/iso.ts'
 
 const SEED_MAX = 1e6
 // Wheel travel that doubles or halves the zoom.
 const WHEEL_DOUBLE = 300
-// At 1x the city runs at half real time: a day in four minutes (spec, PACE).
-const PACE = 0.5
-const SPEEDS = [0, 0.5, 1, 2, 4, 8] as const
-const SPEED_START = 2
+// At 1x the city runs at a quarter of real time: a day in eight minutes. (The spec's 1x was
+// twice that; its half speed is this page's 1x, as asked for.)
+const PACE = 0.25
+const SPEEDS = [0, 1, 2, 4, 8, 16, 32] as const
+// The speeds with a button and a digit key of their own (after the pause); the rest are in the row's menu.
+const SPEEDS_SHOWN = 4
+const SPEED_START = 1
+// The keys that move the camera while held (how far across and down the screen), and how fast, in pixels a second.
+const MOVE_KEY: Record<string, readonly [number, number]> = { w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0] }
+const MOVE_SPEED = 900
+// The keys that open a modal window, and so shut it.
+const MODAL_KEY: Record<string, string> = { k: 'deaths', m: 'army' }
 const MAX_STEPS_PER_FRAME = 8
 // A press that moves less than this many pixels is a click, not a drag.
 const CLICK_SLOP = 4
+// A click picks the person nearest it within this many cells.
+const PICK_R = 1.5
+const FOLLOW_ZOOM = 4
+// The furniture a click shows the stock of; and what the stock window's bars for a till and a household are full at.
+const STOCKED = new Set<number>([O.Rack, O.Fridge, O.Shelf, O.Counter, O.Stove])
+const TILL_BAR = 500
+const HOUSEHOLD_BAR = 10
+// How long a warning stays on the screen.
+const TOAST_MS = 3000
+// The zoom a new game opens at, and the step of the population slider.
+const ZOOM_START = 2
+const POP_STEP = 100
+// What a building is called on the map, by its kind; a home has no name.
+const KIND_NAME: Partial<Record<number, string>> = {
+  [K.Office]: 'Offices', [K.Shop]: 'Shop', [K.Farm]: 'Farm', [K.Station]: 'Police station', [K.Hospital]: 'Hospital', [K.College]: 'College',
+  [K.Senior]: 'Care home', [K.Prison]: 'Prison', [K.FireStation]: 'Fire station', [K.Park]: 'Park', [K.Cafe]: 'Cafe', [K.Restaurant]: 'Restaurant',
+}
+const SIZE_NAME: Record<MapSize, string> = { small: 'Small', medium: 'Medium', large: 'Large', xlarge: 'Extra large', huge: 'Huge' }
+// A window opens this far from the screen's edges, the bars and the other windows.
+const WIN_GAP = 8
+const WIN_STEP = 12
 const STARS = 5
-const RUIN_NAME = 'ruin · every one for themselves'
+// The card's coin bar is full at this many coins.
+const COINS_FULL = 60
+// A headline is dimmed when it is this many hours old.
+const NEWS_OLD_HOURS = 3
+// What the people window's bars for the wards and the fires are full at.
+const WARD_BAR = 100
+const FIRE_BAR = 200
+const CHART = [600, 200] as const
+// The people window's history, in its own viewBox units.
+const HISTORY = [600, 120] as const
 const STRAINS = ['runner', 'instant', 'swarm'] as const
+// The dispatch dialog: how many bars show the force's strength, how tall the first is (a
+// percentage of the tallest), and what a force of up to so many squads is called.
+const FORCE_BARS = 16
+const FORCE_BAR_MIN = 12
+const FORCE_TIER: [number, string][] = [[2, 'Patrol'], [8, 'Platoon'], [20, 'Company'], [40, 'Battalion'], [MAX_SQUADS, 'Full mobilisation']]
+// The strains window: each mutation's name, what it does, the trait it raises and that trait's bar before it.
+const STRAIN_INFO = {
+  runner: { name: 'Runner', text: 'The leg muscles no longer tire. Zombies run at a person\'s pace instead of shambling.', trait: 'Speed', base: 50, colour: PALETTE.runner },
+  instant: { name: 'Instant infection', text: 'The infection takes at once. A bite turns its victim on the spot: no clock, no ward, no cure.', trait: 'Infectivity', base: 45, colour: PALETTE.instant },
+  swarm: { name: 'Swarm', text: 'One mind. The horde shares what any of it sees and roams together; the starving break away to hunt alone.', trait: 'Coordination', base: 20, colour: PALETTE.swarm },
+} as const
+// A colour a cause, for the death report's bars.
+const CAUSE_COLOUR: Record<number, string> = {
+  [CAUSE.Shot]: '#ff2a2a', [CAUSE.ZombieStarved]: '#8a2a2a', [CAUSE.Sedated]: '#3ddc6a', [CAUSE.Starved]: '#c8a06a', [CAUSE.Heart]: '#7fd0ff',
+  [CAUSE.Murdered]: '#9b5cff', [CAUSE.Eaten]: '#ff8a1f', [CAUSE.Burned]: '#ff7a1a', [CAUSE.Executed]: '#7d8f3a', [CAUSE.Gunned]: '#e8c547',
+}
+const CAUSE_NAME: Record<number, string> = {
+  [CAUSE.Shot]: 'shot as a zombie', [CAUSE.ZombieStarved]: 'starved as a zombie', [CAUSE.Sedated]: 'put down in the ward',
+  [CAUSE.Starved]: 'starved', [CAUSE.Heart]: 'a heart attack', [CAUSE.Murdered]: 'murdered', [CAUSE.Eaten]: 'eaten while carried',
+  [CAUSE.Burned]: 'burned', [CAUSE.Executed]: 'executed by the army', [CAUSE.Gunned]: 'shot by a resident',
+}
+const LEGEND: [string, string][] = [
+  [PALETTE.person, 'person'], [PALETTE.scared, 'person, scared'], [PALETTE.bitten, 'person, bitten'], [PALETTE.criminal, 'criminal, with loot'],
+  [PALETTE.zombie, 'zombie'], [PALETTE.runner, 'runner strain'], [PALETTE.instant, 'instant strain'], [PALETTE.swarm, 'swarm strain'],
+  [PALETTE.police, 'police'], [PALETTE.line, 'police line'], [PALETTE.medic, 'medic'], [PALETTE.guard, 'prison guard'],
+  [PALETTE.firefighter, 'firefighter'], [PALETTE.soldier, 'soldier'], [PALETTE.fire, 'fire, burning'], [PALETTE.char, 'burnt'],
+  [PALETTE.stain, 'dead zombie'], [PALETTE.starved, 'dead'], [PALETTE.flash, 'shot'], [PALETTE.ring, 'chosen person'],
+  [PALETTE.station, 'police station'], [PALETTE.hospital, 'hospital'], [PALETTE.senior, 'care home'], [PALETTE.prison, 'prison'],
+  [PALETTE.fireStation, 'fire station'], [PALETTE.field, 'farm'],
+]
+const DEAD_COLOUR = '#8a8a92'
+// The well are most of every chart: a quiet green, where the map's off-white would blank it out.
+const HEALTHY_COLOUR = '#4fae7c'
+const SERIES: [Exclude<keyof Sample, 'tick'>, string][] = [['alive', HEALTHY_COLOUR], ['bitten', PALETTE.bitten], ['zombies', PALETTE.zombie], ['dead', DEAD_COLOUR]]
+const FORCE_COLOUR: Partial<Record<number, string>> = {
+  [A.Police]: PALETTE.police, [A.Medic]: PALETTE.medic, [A.Guard]: PALETTE.guard, [A.Fire]: PALETTE.firefighter, [A.Soldier]: PALETTE.soldier,
+}
+// The avatar colours of the feed, by slot.
+// The size of a profile picture in the feed, in pixels.
+const AVATAR = 30
+const FACES = ['#ffd23f', '#7fd0ff', '#8ee04a', '#ff8a8a', '#c8a06a', '#d8a0ff'] as const
+const FEAR_WORD = ['calm', 'uneasy', 'shaken', 'frightened', 'terrified'] as const
 
 declare global {
-  interface Window { __sim?: Sim; __paints?: number; __step?: (ticks: number) => void }
+  interface Window { __sim?: Sim; __paints?: number; __step?: (ticks: number) => void; __look?: (x: number, z: number, zoom: number) => void }
 }
 
-const params = new URLSearchParams(location.search)
-const num = (name: string, fallback: number): number => {
-  const v = Number(params.get(name))
-  return params.has(name) && Number.isFinite(v) ? v : fallback
-}
 const $ = <E extends HTMLElement>(id: string): E => {
   const el = document.getElementById(id)
   if (!el) throw new Error(`index.html has no #${id}`)
   return el as E
 }
+// Text set only when it changes, so a selection on the page is not thrown away.
+// The page's icons: each <i data-lucide> becomes its drawing. The stars are made here, one for each rank there is.
+createIcons({ icons: { BatteryMedium, ChevronLeft, ChevronRight, Circle, Signal, Wifi, CircleQuestionMark, Dna, FastForward, Ghost, Newspaper, Pause, Play, Skull, Smartphone, Swords, Users } })
+for (let k = 0; k < STARS; k++) $('stars').append(createElement(Star))
+const say = (el: Element, text: string): void => { if (el.textContent !== text) el.textContent = text }
+// Text that depends on the language: said now, and again by `retell` when the language changes.
+// Weakly held and found by a mark, so a post that scrolls off the feed is forgotten with its element.
+const telling = new WeakMap<Element, () => string>()
+const tell = (el: HTMLElement, text: () => string): void => { telling.set(el, text); el.dataset.told = ''; say(el, text()) }
+const retell = (): void => { for (const el of document.querySelectorAll('[data-told]')) say(el, telling.get(el)!()) }
+const make = <N extends keyof HTMLElementTagNameMap>(tag: N, text = '', cls = ''): HTMLElementTagNameMap[N] => {
+  const el = document.createElement(tag)
+  el.textContent = text
+  if (cls) el.className = cls
+  return el
+}
 
 const canvas = $<HTMLCanvasElement>('view')
 const setup = $<HTMLDialogElement>('setup')
 const seedBox = $<HTMLInputElement>('seed')
-const popBox = $<HTMLInputElement>('pop')
-const popOut = $<HTMLOutputElement>('pop-out')
-const policeBox = $<HTMLInputElement>('police')
-const policeOut = $<HTMLOutputElement>('police-out')
-const medicsBox = $<HTMLInputElement>('medics')
-const medicsOut = $<HTMLOutputElement>('medics-out')
 const speedBox = $<HTMLSelectElement>('speed')
 const reroll = (): number => Math.floor(Math.random() * SEED_MAX)
 
@@ -53,89 +155,847 @@ const reroll = (): number => Math.floor(Math.random() * SEED_MAX)
 function clock(tick: number): string {
   const hour = hourOf(tick), h = Math.floor(hour)
   const minutes = String(Math.floor(hour % 1 * 60)).padStart(2, '0')
-  return `Day ${dayOf(tick)} · ${h % 12 || 12}:${minutes} ${h < 12 ? 'am' : 'pm'}`
+  const hours = `${h % 12 || 12}:${minutes}`, half = t(h < 12 ? 'am' : 'pm')
+  // Korean puts the day's count and the half of the day before the figures.
+  return getLanguage() === 'ko' ? `${dayOf(tick)}${t('Day')} · ${half} ${hours}` : `Day ${dayOf(tick)} · ${hours} ${half}`
 }
 
-if (params.has('seed')) start(num('seed', 1), num('pop', PEOPLE), num('police', POLICE), num('medics', MEDICS))
-else {
+const options = loadOptions()
+setLanguage(options.language)
+translatePage()
+
+// A warning comes up as a toast and goes away by itself.
+let toastTimer = 0
+function toast(text: string): void {
+  const box = $('toast')
+  box.textContent = text
+  box.classList.add('show')
+  clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(() => box.classList.remove('show'), TOAST_MS)
+}
+
+// A choice of a few things is shown as a row of buttons, not a drop-down: the select stays
+// in the page, hidden, as the thing the rest of the script reads and sets; its buttons
+// are drawn from its options, and drawn again when those or its choice change.
+const segments = new Map<HTMLSelectElement, () => void>()
+function segment(select: HTMLSelectElement): void {
+  const group = make('div', '', 'seg')
+  group.setAttribute('role', 'group')
+  group.setAttribute('aria-label', select.getAttribute('aria-label') ?? select.title)
+  select.hidden = true
+  select.after(group)
+  const draw = (): void => group.replaceChildren(...[...select.options].map((option, k) => {
+    const button = make('button', option.text)
+    button.type = 'button'
+    button.setAttribute('aria-pressed', String(k === select.selectedIndex))
+    button.onclick = () => { select.selectedIndex = k; select.dispatchEvent(new Event('change')); draw() }
+    return button
+  }))
+  segments.set(select, draw)
+  draw()
+}
+const redraw = (select: HTMLSelectElement): void => segments.get(select)?.()
+
+// The New Game window: a seed, a map size, and how many people and police. The size is
+// fixed as the simulation loads, so a new game is a reload with its settings kept across it.
+let running = false
+const sizeBox = $<HTMLSelectElement>('size'), popBox = $<HTMLInputElement>('pop'), policeBox = $<HTMLInputElement>('police')
+// The most people a map of a size can be asked to hold: the spec's ten thousand, by its area.
+const peopleFor = (size: MapSize): number => {
+  const [w, h] = MAP_SIZES[size], [w0, h0] = MAP_SIZES[DEFAULT_SIZE]
+  return Math.round(PEOPLE * w * h / (w0 * h0) / POP_STEP) * POP_STEP
+}
+for (const size of Object.keys(MAP_SIZES) as MapSize[]) {
+  sizeBox.add(new Option(t(SIZE_NAME[size]), size))
+}
+// The size in cells, beside the label: the buttons carry only the names.
+const sized = (): void => { const [w, h] = MAP_SIZES[sizeBox.value as MapSize]; $('size-cells').textContent = `${w} × ${h}` }
+const slide = (box: HTMLInputElement, value: number, most: number): void => {
+  const out = $<HTMLOutputElement>(`${box.id}-out`)
+  box.max = String(most)
+  box.value = String(Math.min(value, most))
+  out.value = Number(box.value).toLocaleString()
+  box.oninput = () => { out.value = Number(box.value).toLocaleString() }
+}
+segment(sizeBox)
+segment($<HTMLSelectElement>('opt-language'))
+sizeBox.onchange = () => { sized(); slide(popBox, peopleFor(sizeBox.value as MapSize), peopleFor(sizeBox.value as MapSize)) }
+$('reroll').onclick = () => { seedBox.value = String(reroll()) }
+function newGame(): void {
   seedBox.value = String(reroll())
-  popBox.max = popBox.value = String(PEOPLE)
-  popOut.value = popBox.value
-  popBox.oninput = () => { popOut.value = popBox.value }
-  policeBox.max = String(MAX_POLICE)
-  policeBox.value = policeOut.value = String(POLICE)
-  policeBox.oninput = () => { policeOut.value = policeBox.value }
-  medicsBox.max = String(MAX_MEDICS)
-  medicsBox.value = medicsOut.value = String(MEDICS)
-  medicsBox.oninput = () => { medicsOut.value = medicsBox.value }
-  $('reroll').onclick = () => { seedBox.value = String(reroll()) }
-  setup.onclose = () => {
-    params.set('seed', seedBox.value)
-    params.set('pop', popBox.value)
-    params.set('police', policeBox.value)
-    params.set('medics', medicsBox.value)
-    history.replaceState(null, '', `?${params}`)
-    start(Number(seedBox.value), Number(popBox.value), Number(policeBox.value), Number(medicsBox.value))
-  }
+  sizeBox.value = SIZE
+  redraw(sizeBox)
+  sized()
+  slide(popBox, peopleFor(SIZE), peopleFor(SIZE))
+  slide(policeBox, POLICE, MAX_POLICE)
+  // With no game behind it there is nothing to go back to.
+  $('setup-cancel').hidden = !running
   setup.showModal()
 }
+setup.oncancel = e => { if (!running) e.preventDefault() }
+setup.onclose = () => {
+  if (setup.returnValue !== 'start') return
+  requestStart({ seed: Number(seedBox.value), size: sizeBox.value as MapSize, people: Number(popBox.value), police: Number(policeBox.value) })
+}
+// The menu: opened from its button, shut by a choice, a click elsewhere or Escape.
+const menu = $('menu'), menuButton = $('menu-open')
+const showMenu = (open: boolean): void => { menu.hidden = !open; menuButton.setAttribute('aria-expanded', String(open)) }
+menuButton.onclick = () => showMenu(menu.hasAttribute('hidden'))
+addEventListener('pointerdown', e => { if (!menu.hasAttribute('hidden') && !menu.contains(e.target as Node) && !menuButton.contains(e.target as Node)) showMenu(false) })
+addEventListener('keydown', e => { if (e.key === 'Escape') showMenu(false) })
+$('menu-new').onclick = () => { showMenu(false); newGame() }
 
-async function start(seed: number, people: number, police: number, medics: number): Promise<void> {
-  const within = (count: number, most: number): number => Math.min(Math.max(0, Math.floor(count)), most)
-  const sim = createSim(generate(seed, people), { hour: num('hour', START_HOUR), police: within(police, MAX_POLICE), medics: within(medics, MAX_MEDICS) })
-  seedOutbreak(sim, num('z', 0))
-  // The strains: boxes on the page, set from the URL's dna=runner,instant,swarm.
-  const dna = (params.get('dna') ?? '').split(',')
+const asked = pendingStart(true)
+if (asked) start(asked)
+else newGame()
+
+async function start({ seed, people, police }: Start): Promise<void> {
+  running = true
+  const sim = createSim(generate(seed, Math.max(0, Math.floor(people))), { police: Math.min(Math.max(0, Math.floor(police)), MAX_POLICE) })
+  const desk = createDesk(sim)
+  // The force as the city opened: what the people window's bars are out of.
+  const opened = { police: sim.police, medics: sim.medics, guards: sim.guards, firefighters: sim.firefighters }
+  // The lab: what each mutation does, and three traits it raises, shown as bars.
+  const traits = $('dna-traits')
+  traits.replaceChildren(...STRAINS.map(strain => {
+    const row = make('div', '', 'stat'), track = make('div', '', 'track')
+    row.style.setProperty('--c', STRAIN_INFO[strain].colour)
+    track.append(make('div', '', 'fill'))
+    row.append(make('span', t(STRAIN_INFO[strain].trait), 'name'), make('span', '', 'val'), track)
+    return row
+  }))
+  const lab = (shown: typeof STRAINS[number] | null): void => {
+    say($('dna-name'), t(shown ? STRAIN_INFO[shown].name : 'The strain'))
+    say($('dna-text'), t(shown ? STRAIN_INFO[shown].text : 'Pick a mutation to switch it on or off. It changes every zombie at once.'))
+    STRAINS.forEach((strain, k) => {
+      const row = traits.children[k] as HTMLElement
+      say(row.children[0], t(STRAIN_INFO[strain].trait))
+      say(row.children[1], t(sim[strain] ? 'mutated' : 'base'))
+      row.querySelector<HTMLElement>('.fill')!.style.width = sim[strain] ? '100%' : `${STRAIN_INFO[strain].base}%`
+    })
+  }
   for (const strain of STRAINS) {
     const box = $<HTMLInputElement>(`dna-${strain}`)
-    box.checked = sim[strain] = dna.includes(strain)
-    box.onchange = () => { sim[strain] = box.checked; paint() }
+    box.checked = sim[strain]
+    box.onchange = () => { sim[strain] = box.checked; lab(strain); paint() }
+    box.parentElement!.onpointerenter = box.onfocus = () => lab(strain)
   }
+  lab(null)
   const scene = await createScene(canvas, sim)
-  const view: View = { tx: num('cx', W / 2), tz: num('cy', H / 2), zoom: 1, turn: 0 }
-  rotate(view, num('turn', 0))
-  zoomAt(view, num('zoom', 1), 0, 0, 0, 0)
-  $('seed-label').textContent = `seed ${seed}`
-  for (const speed of SPEEDS) speedBox.add(new Option(speed ? `${speed}×` : 'paused'))
+  const view: View = { tx: W / 2, tz: H / 2, zoom: 1, turn: 0 }
+  zoomAt(view, ZOOM_START, 0, 0, 0, 0)
+  // The select holds the speed; its row is the pause button, a button for each of the first speeds, and a menu of the rest.
+  speedBox.replaceChildren(...SPEEDS.map(speed => new Option(`${speed}×`)))
   speedBox.selectedIndex = SPEED_START
+  speedBox.hidden = true
+  const moreButton = $('speed-more-open'), more = $('speed-more')
+  const showMore = (open: boolean): void => { more.hidden = !open; moreButton.setAttribute('aria-expanded', String(open)) }
+  const speedButtons = SPEEDS.map((speed, k) => {
+    const button = make('button', `${speed}×`)
+    button.type = 'button'
+    button.onclick = () => { showMore(false); speedBox.selectedIndex = k; speedBox.dispatchEvent(new Event('change')) }
+    return button
+  })
+  moreButton.before(...speedButtons.slice(1, SPEEDS_SHOWN + 1))
+  more.append(...speedButtons.slice(SPEEDS_SHOWN + 1))
+  moreButton.onclick = () => showMore(more.hasAttribute('hidden'))
+  addEventListener('pointerdown', e => { if (!more.hasAttribute('hidden') && !more.contains(e.target as Node) && !moreButton.contains(e.target as Node)) showMore(false) })
+  $('seed-label').textContent = `${t('seed')} ${seed}`
+  const legend = (): void => $('legend').replaceChildren(...LEGEND.map(([colour, name]) => {
+    const li = make('li', t(name)), dot = make('i')
+    dot.style.background = colour
+    li.prepend(dot)
+    return li
+  }))
+  legend()
+
+  // The windows: opened and shut from the bars, dragged by the title, the last touched on top.
+  let top = 10
+  const wins = new Map<string, HTMLDialogElement>()
+  for (const win of document.querySelectorAll<HTMLDialogElement>('dialog.win')) {
+    wins.set(win.id, win)
+    const raise = (): void => { win.style.zIndex = String(++top) }
+    win.addEventListener('pointerdown', raise)
+    win.querySelector('[data-close]')!.addEventListener('click', () => win.close())
+    // Dragged by its title, and the phone by its status strip as well.
+    for (const title of win.querySelectorAll<HTMLElement>('.title, .statusbar')) title.onpointerdown = e => {
+      if (e.target instanceof HTMLButtonElement) return
+      title.setPointerCapture(e.pointerId)
+      const box = win.getBoundingClientRect()
+      const dx = e.clientX - box.left, dy = e.clientY - box.top
+      title.onpointermove = m => {
+        win.style.left = `${Math.min(innerWidth - 40, Math.max(0, m.clientX - dx))}px`
+        win.style.top = `${Math.min(innerHeight - 40, Math.max(0, m.clientY - dy))}px`
+        win.style.right = win.style.bottom = 'auto'
+        // Where the user puts a window is where it stays.
+        win.dataset.moved = '1'
+      }
+      title.onpointerup = () => { title.onpointermove = null }
+    }
+  }
+  // A window opens where it covers no other: down the right edge first, then the columns
+  // leftwards. With no room anywhere it opens at the right, on top.
+  const open = (win: HTMLDialogElement): void => {
+    win.show()
+    win.style.zIndex = String(++top)
+    if (win.dataset.moved) return
+    const { width, height } = win.getBoundingClientRect()
+    // Kept clear of the other windows, and of the danger stars under the top right corner.
+    const others = [...[...wins.values()].filter(w => w.open && w !== win), $('wanted')].map(w => w.getBoundingClientRect())
+    const y0 = $('top').getBoundingClientRect().bottom + WIN_GAP, y1 = $('bottom').getBoundingClientRect().top - WIN_GAP - height
+    const clear = (x: number, y: number): boolean => others.every(o =>
+      x >= o.right + WIN_GAP || x + width + WIN_GAP <= o.left || y >= o.bottom + WIN_GAP || y + height + WIN_GAP <= o.top)
+    let px = innerWidth - width - WIN_GAP, py = y0
+    search: for (let x = px; x >= WIN_GAP; x -= WIN_STEP) {
+      for (let y = y0; y <= Math.max(y0, y1); y += WIN_STEP) if (clear(x, y)) { px = x; py = y; break search }
+    }
+    win.style.left = `${px}px`
+    win.style.top = `${py}px`
+    win.style.right = win.style.bottom = 'auto'
+  }
+  const toggle = (id: string): void => {
+    const win = wins.get(id)!
+    if (win.open) win.close()
+    else open(win)
+  }
+  $('dna-open').onclick = () => toggle('dna')
+  $('social-open').onclick = () => toggle('social')
+  $('phone-back').onclick = () => wins.get('social')!.close()
+  $('phone-home').onclick = () => $('feed').scrollTo({ top: 0, behavior: 'smooth' })
+  $('news-open').onclick = () => toggle('newswin')
+  $('legend-open').onclick = () => toggle('legendwin')
+  $('status').onclick = () => toggle('population')
+  $('menu-options').onclick = () => { showMenu(false); open(wins.get('options')!) }
+  // Pause and resume: back to the speed it ran at.
+  let resumeAt = SPEED_START
+  const pause = (): void => {
+    if (speedBox.selectedIndex) { resumeAt = speedBox.selectedIndex; speedBox.selectedIndex = 0 } else speedBox.selectedIndex = resumeAt
+    pace()
+  }
+  function pace(): void {
+    const speed = SPEEDS[speedBox.selectedIndex]
+    say($('pace'), speed ? `${speed}×` : t('paused'))
+    $('when').dataset.pace = speed > 1 ? 'fast' : speed ? 'play' : 'paused'
+    $('pause').setAttribute('aria-pressed', String(!speed))
+    speedButtons.forEach((button, k) => button.setAttribute('aria-pressed', String(k === speedBox.selectedIndex)))
+    // The menu's button shows a speed picked from it.
+    const beyond = speedBox.selectedIndex > SPEEDS_SHOWN
+    moreButton.setAttribute('aria-pressed', String(beyond))
+    say(moreButton, beyond ? `${speed}×` : '…')
+    // The button shows what pressing it will do (its two icons are switched by aria-pressed in the page's styles).
+    $('pause').title = t(speed ? 'Pause (P)' : 'Resume (P)')
+  }
+  $('pause').onclick = pause
+  speedBox.onchange = pace
+  pace()
   window.__sim = sim
   window.__paints = 0
 
-  // One paint a frame at most, and none while the clock is stopped and nothing moves.
+  // The chosen person (a slot, or NONE), and whether the view goes where they go.
+  let chosen = NONE, following = false
+  const personWin = wins.get('person')!
+  const choose = (slot: number, follow: boolean): void => {
+    chosen = slot
+    following = follow && slot !== NONE
+    if (slot === NONE) personWin.close()
+    else if (!personWin.open) open(personWin)
+    card()
+    paint()
+  }
+  // Shutting the window lets go of whoever it showed.
+  personWin.addEventListener('close', () => { chosen = NONE; following = false; paint() })
+
+  // The feed: posts wait their turn, one shown every POST_EVERY frames by the rank.
+  const waiting: Post[] = [], timeline: Post[] = []
+  let sincePost = 0
+  const feed = $('feed')
+  const show = (post: Post): void => {
+    const li = make('li'), button = make('button'), by = make('div', '', 'by'), face = make('span', '', 'face')
+    button.type = 'button'
+    // A drawn face of their own, the same every time, from their handle.
+    face.innerHTML = boring({ name: handle(sim, post.slot), variant: 'beam', size: AVATAR, colors: [...FACES] })
+    const who = make('div')
+    const when = make('div', '', 'who')
+    tell(when, () => clock(post.tick))
+    who.append(make('div', handle(sim, post.slot)), when)
+    by.append(face, who)
+    // The hearts are for show: a number of the post's own, the same each time it is drawn.
+    const words = make('div')
+    tell(words, () => postText(post))
+    button.append(by, words, make('div', `♥ ${(post.slot * 7 + post.tick) % 90 + 1}`, 'likes'))
+    // The view goes to the author once; following them is the person window's to switch on.
+    button.onclick = () => {
+      zoomAt(view, Math.max(view.zoom, FOLLOW_ZOOM), 0, 0, 0, 0)
+      goTo(post.slot)
+      choose(post.slot, false)
+    }
+    li.append(button)
+    feed.prepend(li)
+    while (feed.childElementCount > MAX_POSTS) feed.lastElementChild!.remove()
+    // With no news lately, the bottom bar shows what people are saying.
+    if (sim.tick - headlineAt > NEWS_OLD_HOURS * TICKS_PER_HOUR) { tell($('news'), () => `${handle(sim, post.slot)}: ${postText(post)}`); told = ['social', li] }
+  }
+  // What the bottom bar is showing: the window that keeps it and its line there. A click on the bar opens
+  // that window with the line in view and marked.
+  let told: [string, HTMLElement] | null = null
+  const ticker = $('ticker')
+  ticker.onclick = () => {
+    const win = wins.get(told?.[0] ?? 'newswin')!
+    if (!win.open) open(win)
+    win.style.zIndex = String(++top)
+    document.querySelector('.marked')?.classList.remove('marked')
+    if (!told?.[1].isConnected) return
+    told[1].classList.add('marked')
+    told[1].scrollIntoView({ block: 'nearest' })
+  }
+  ticker.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ticker.click() } }
+
+  let headlineAt = 0
+  const danger = (): string => {
+    if (sim.army === 3) return t('zone sterilised')
+    if (sim.army === 4) return t('quarantine · no one is coming')
+    if (sim.army) return t('quarantine')
+    return t(sim.ruin ? 'ruin · every one for themselves' : DANGER_NAME[sim.rank])
+  }
+  // Why the army cannot be sent, or nothing when it can.
+  const armyBar = (): string => sim.army ? 'The army has already been sent.' : sim.outbreak ? '' : 'There is no outbreak to send the army to yet.'
+  const hud = (): void => {
+    // The army can be sent once, and only when there is an outbreak to send it to.
+    // Greyed out but not disabled, so a press can still say why.
+    $('army-open').setAttribute('aria-disabled', String(armyBar() !== ''))
+    say($('clock'), clock(sim.tick))
+    // The phone tells the hour as phones do: the twenty-four hours, no day.
+    const hour = hourOf(sim.tick)
+    say($('phone-time'), `${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.floor(hour % 1 * 60)).padStart(2, '0')}`)
+    for (let k = 0; k < STARS; k++) $('stars').children[k].classList.toggle('on', k < sim.rank)
+    say($('danger'), danger())
+    say($('headcount'), sim.alive.toLocaleString())
+    say($('deadcount'), sim.dead.toLocaleString())
+    say($('fear'), `${Math.round(sim.fear * 100)}%`)
+    // Each a share of the city as it began, the fear of all there is to feel.
+    const whole_ = Math.max(1, sim.start)
+    $('bar-alive').style.width = `${Math.min(100, sim.alive / whole_ * 100)}%`
+    $('bar-dead').style.width = `${Math.min(100, sim.dead / whole_ * 100)}%`
+    $('bar-fear').style.width = `${Math.min(100, sim.fear * 100)}%`
+    // The detail, for the window the status opens, drawn only while it is: the make-up of the city as a ring and tiles, its history, then a figure and a bar each.
+    if (!wins.get('population')?.open) { tail(); return }
+    let hungry = 0, weary = 0
+    for (let i = 0; i < sim.n; i++) {
+      if (sim.kind[i] === A.None || sim.kind[i] === A.Zombie || sim.kind[i] === A.Soldier) continue
+      if (sim.food[i] < HUNGRY) hungry++
+      if (sim.tired[i] >= TIRED) weary++
+    }
+    const healthy = sim.alive - sim.infected, whole = Math.max(1, healthy + sim.infected + sim.zombies + sim.dead)
+    const parts: [string, number, string][] = [['healthy', healthy, HEALTHY_COLOUR], ['bitten', sim.infected, PALETTE.bitten], ['zombies', sim.zombies, PALETTE.zombie], ['dead', sim.dead, DEAD_COLOUR]]
+    let turned = 0
+    $('ring').style.background = `conic-gradient(${parts.map(([, count, colour]) => `${colour} ${(turned / whole * 100).toFixed(2)}% ${((turned += count) / whole * 100).toFixed(2)}%`).join(', ')})`
+    say($('ring-pct'), `${Math.round(sim.alive / whole * 100)}%`)
+    const tiles = $('tiles')
+    if (!tiles.childElementCount) tiles.replaceChildren(...parts.map(([name, , colour]) => {
+      const tile = make('div', '', 'tile')
+      tile.style.setProperty('--c', colour)
+      tile.append(make('i'), make('b'), make('span', t(name)))
+      return tile
+    }))
+    parts.forEach(([, count], k) => {
+      say(tiles.children[k].children[1], count.toLocaleString())
+      say(tiles.children[k].children[0], `${Math.round(count / whole * 100)}%`)
+    })
+    history()
+    const groups: [string, [string, number, number, string][]][] = [
+      ['Services', [
+        ['police', sim.police, opened.police, PALETTE.police], ['medics', sim.medics, opened.medics, PALETTE.medic],
+        ['guards', sim.guards, opened.guards, PALETTE.guard], ['firefighters', sim.firefighters, opened.firefighters, PALETTE.firefighter],
+        ['soldiers', sim.soldiers, Math.max(sim.soldiers, 1), PALETTE.soldier],
+      ]],
+      ['Right now', [
+        ['open calls', (sim.calls.length + sim.alarms.length) / 2, MAX_CALLS, PALETTE.call], ['strapped in the wards', sim.restrained.length, WARD_BAR, PALETTE.hospital],
+        ['fires burning', sim.blaze.length, FIRE_BAR, PALETTE.fire], ['hungry', hungry, sim.alive, PALETTE.fridge], ['tired', weary, sim.alive, PALETTE.senior],
+      ]],
+    ]
+    const box = $('counts')
+    if (!box.childElementCount) box.replaceChildren(...groups.map(([title, rows]) => {
+      const well = make('div', '', 'well')
+      well.append(make('h3', t(title)), ...rows.map(([name, , , colour]) => {
+        const row = make('div', '', 'stat'), track = make('div', '', 'track')
+        row.style.setProperty('--c', colour)
+        track.append(make('div', '', 'fill'))
+        row.append(make('span', t(name), 'name'), make('span', '', 'val'), track)
+        return row
+      }))
+      return well
+    }))
+    const stats = box.querySelectorAll<HTMLElement>('.stat')
+    groups.flatMap(([, rows]) => rows).forEach(([, count, of], k) => {
+      say(stats[k].querySelector('.val')!, count.toLocaleString())
+      stats[k].querySelector<HTMLElement>('.fill')!.style.width = `${Math.min(100, count / Math.max(1, of) * 100)}%`
+    })
+    tail()
+  }
+  // What the hud does last, whether or not the people window is open.
+  const tail = (): void => {
+    $('news').classList.toggle('old', sim.tick - headlineAt > NEWS_OLD_HOURS * TICKS_PER_HOUR)
+    stockCard()
+    card()
+  }
+  // The hours so far as four bands stacked to the city's first head count, redrawn when an hour is added.
+  let drawn = -1
+  const history = (): void => {
+    const { samples } = desk
+    if (samples.length === drawn) return
+    drawn = samples.length
+    const svg = $('history'), [w, h] = HISTORY, NS = 'http://www.w3.org/2000/svg'
+    const most = Math.max(1, sim.start), across = Math.max(1, samples.length - 1)
+    const base = samples.map(() => 0)
+    const bands = SERIES.map(([name, colour]) => {
+      // Those alive include the bitten, who have a band of their own.
+      const top = samples.map((s, k) => base[k] + (name === 'alive' ? s.alive - s.bitten : s[name]))
+      const line = (ys: number[], back: boolean): string[] => ys.map((y, k) => `${(k / across * w).toFixed(1)},${(h - Math.min(1, y / most) * h).toFixed(1)}`)[back ? 'reverse' : 'slice']()
+      const band = document.createElementNS(NS, 'polygon')
+      band.setAttribute('points', [...line(top, false), ...line(base, true)].join(' '))
+      band.setAttribute('fill', colour)
+      band.setAttribute('opacity', '0.85')
+      top.forEach((y, k) => { base[k] = y })
+      return band
+    })
+    // A faint line and a number where each day begins.
+    const days = samples.flatMap((s, k) => {
+      if (!k || dayOf(s.tick) === dayOf(samples[k - 1].tick)) return []
+      const x = k / across * w, rule = document.createElementNS(NS, 'line'), label = document.createElementNS(NS, 'text')
+      for (const [name, value] of [['x1', x], ['x2', x], ['y1', 0], ['y2', h]] as const) rule.setAttribute(name, String(value))
+      rule.setAttribute('stroke', 'rgb(255 255 255 / 0.25)')
+      label.setAttribute('x', String(x + 3))
+      label.setAttribute('y', '10')
+      label.textContent = `${t('day')} ${dayOf(s.tick)}`
+      return [rule, label]
+    })
+    svg.replaceChildren(...bands, ...days)
+  }
+
+  // The person card (spec §14): rows with bars, the family a click away, and what they are doing.
+  const family = $('card-family'), followButton = $<HTMLButtonElement>('card-follow')
+  const newsList = $('news-list')
+  // Two buttons on the person window: the camera to them once, or kept on them.
+  const goTo = (slot: number): void => {
+    view.tx = sim.pos[slot] % W + 0.5
+    view.tz = Math.floor(sim.pos[slot] / W) + 0.5
+    paint()
+  }
+  $('card-goto').onclick = () => { if (chosen !== NONE) goTo(chosen) }
+  followButton.onclick = () => { following = !following && chosen !== NONE; card(); paint() }
+  const colourOf = (i: number): string => {
+    if (sim.kind[i] === A.None) return PALETTE.starved
+    if (sim.kind[i] === A.Zombie) return PALETTE.zombie
+    if (sim.infect[i] > 0) return PALETTE.bitten
+    return FORCE_COLOUR[sim.kind[i]] ?? (sim.loot[i] ? PALETTE.criminal : sim.aware[i] ? PALETTE.scared : PALETTE.person)
+  }
+  const doing = (i: number): string => {
+    const state = sim.state[i]
+    if (sim.kind[i] === A.None) return `${t('Dead:')} ${t(CAUSE_NAME[sim.cause[i]] ?? 'unknown')}.`
+    if (sim.kind[i] === A.Zombie) return t(state === S.Restrained ? 'Strapped to a ward bed.' : state === S.Chase ? 'Chasing someone.' : 'Wandering.')
+    if (sim.burn[i]) return t('On fire, running.')
+    const words: Partial<Record<number, string>> = {
+      [S.Flee]: 'Running for shelter.', [S.Hide]: 'Hiding.', [S.Patrol]: 'On patrol.', [S.Engage]: 'Engaging a zombie.', [S.Standby]: 'Standing by.',
+      [S.Respond]: 'Answering a call.', [S.Collect]: 'Going to collect someone.', [S.Carry]: 'Carrying someone.', [S.Carried]: 'Being carried.',
+      [S.Quarantine]: 'In a ward bed.', [S.Hold]: 'Holding a line.', [S.Jailed]: 'In a cell.', [S.Muster]: 'Called up: going to the armory.',
+      [S.Raid]: 'Going for the armory.', [S.Down]: sim.hurt[i] ? 'Down with burns, waiting for a medic.' : 'Collapsed.', [S.Douse]: 'Fighting a fire.',
+      [S.Build]: 'Mending the damage.',
+    }
+    if (words[state]) return t(words[state])
+    if (state === S.Idle && sim.act[i] === ACT.Dine) return t('Eating out.')
+    if (state === S.Idle && sim.act[i] === ACT.Cook) return t('Cooking.')
+    if (sim.act[i] === ACT.Serve) return t('Waiting at table.')
+    if (sim.cup[i] > 0 && state === S.Idle) return t('Drinking a coffee.')
+    if (asleep(sim, i)) return t(sim.city.obj[sim.pos[i]] === O.Bed ? 'Asleep in bed.' : 'Asleep on the floor.')
+    const room = roomAt(sim.city, state === S.Going ? sim.target[i] : sim.pos[i])
+    const where = room === NONE ? 'the street' : room === sim.home[i] ? 'home' : room === sim.work[i] ? 'work'
+      : sim.city.rooms[room].kind === K.Shop ? (sim.ruin ? 'a shop to loot' : 'a shop') : 'a building'
+    return `${t(state === S.Going ? 'Off to' : 'At')} ${t(where)}.`
+  }
+  // A job title in the page's language; a zombie's is what they were.
+  const job = (i: number): string => {
+    const title = jobTitle(sim, i), was = 'zombie, was a '
+    return title.startsWith(was) ? `${t('zombie, was a')} ${t(title.slice(was.length))}${getLanguage() === 'ko' ? ')' : ''}` : t(title)
+  }
+  function card(): void {
+    if (chosen === NONE) return
+    const i = chosen, home = sim.home[i], civ = sim.kind[i] === A.Civ, resident = civ || sim.was[i] === A.Civ
+    const face = $('card-face')
+    face.style.background = colourOf(i)
+    say(face, firstName(sim, i)[0])
+    say($('card-name'), fullName(sim, i))
+    say($('card-who'), `${sim.age[i]} · ${t(sexOf(sim, i))} · ${job(i)}`)
+    say($('card-handle'), handle(sim, i))
+    say($('card-doing'), doing(i))
+    followButton.setAttribute('aria-pressed', String(following))
+
+    // The bars: a name, a word for it, and how full.
+    const bars: [string, string, number, string][] = []
+    if (sim.kind[i] === A.Zombie) bars.push(['hunger', `${Math.round(sim.food[i] / TICKS_PER_HOUR)} ${t('h to starve')}`, sim.food[i] / DAY_TICKS, PALETTE.zombie])
+    else if (civ) {
+      const care = home !== NONE && sim.city.rooms[home].kind === K.Senior
+      const coins = care ? t('none of their own') : sim.ruin ? `${sim.money[i]}, ${t('worth nothing now')}` : sim.money[i] < MEAL_PRICE ? `${sim.money[i]}, ${t('broke')}` : String(sim.money[i])
+      bars.push(['coins', coins, sim.money[i] / COINS_FULL, PALETTE.rack])
+      const belly = sim.food[i] < STARVING ? 'starving' : sim.food[i] < HUNGRY ? 'hungry' : 'fed'
+      bars.push(['belly', `${t(belly)} · ${(sim.food[i] / DAY_TICKS).toFixed(1)} ${t('days')}`, sim.food[i] / FOOD_FULL, PALETTE.stock])
+      const rest = 1 - sim.tired[i] / TIRED_MAX
+      bars.push(['rest', asleep(sim, i) ? 'asleep' : sim.tired[i] >= TIRED_MAX * 0.9 ? 'exhausted' : sim.tired[i] >= TIRED ? 'tired' : 'rested', rest, PALETTE.fridge])
+      const fear = Math.max(sim.fear, sim.fright[i] / SCARE_MAX)
+      bars.push(['fear', FEAR_WORD[Math.min(FEAR_WORD.length - 1, Math.floor(fear * FEAR_WORD.length))], fear, PALETTE.scared])
+    }
+    const barBox = $('card-bars')
+    if (barBox.childElementCount !== bars.length) barBox.replaceChildren(...bars.map(() => {
+      const row = make('div', '', 'stat'), track = make('div', '', 'track')
+      track.append(make('div', '', 'fill'))
+      row.append(make('span', '', 'name'), make('span', '', 'val'), track)
+      return row
+    }))
+    bars.forEach(([name, text, full, colour], k) => {
+      const row = barBox.children[k] as HTMLElement
+      row.style.setProperty('--c', colour)
+      say(row.children[0], t(name))
+      say(row.children[1], t(text))
+      row.querySelector<HTMLElement>('.fill')!.style.width = `${Math.min(1, Math.max(0, full)) * 100}%`
+    })
+
+    // The rest as a few short tags, only those that apply.
+    const tags: string[] = []
+    if (sim.infect[i] > 0) tags.push(`🩸 ${t('bitten ×')}${sim.bites[i]} · ${t('turns in')} ${Math.ceil(sim.infect[i] / TICK_HZ)} s`)
+    if (sim.armed[i] && sim.kind[i] !== A.None) tags.push(`🔫 ${t('armed')}`)
+    if (sim.crook[i] === 2) tags.push(t('a criminal'))
+    if (sim.crime[i]) tags.push(t('wanted'))
+    if (sim.record[i]) tags.push(`${sim.record[i]} ${t(sim.record[i] === 1 ? 'conviction' : 'convictions')}`)
+    if (sim.state[i] === S.Jailed) tags.push(`${Math.max(0, (sim.until[i] - sim.tick) / DAY_TICKS).toFixed(1)} ${t('days left')}`)
+    const tagBox = $('card-tags')
+    if (tagBox.dataset.key !== tags.join('|')) {
+      tagBox.dataset.key = tags.join('|')
+      tagBox.replaceChildren(...tags.map(tag => make('span', tag)))
+    }
+
+    // The family: those who share the home, a click away.
+    const kin: number[] = []
+    if (resident) for (let j = 0; j < sim.start; j++) if (j !== i && sim.home[j] === home && (sim.kind[j] === A.Civ || sim.was[j] === A.Civ)) kin.push(j)
+    $('card-kin').hidden = !resident || home === NONE
+    if (resident && home !== NONE) say($('card-home'), sim.city.rooms[home].kind === K.Senior ? `${t('The care home')} · ${kin.length + 1} ${t('in the room')}` : kin.length ? `${t('Family of')} ${kin.length + 1}` : t('Lives alone'))
+    const key = kin.join()
+    if (family.dataset.kin !== key) {
+      family.dataset.kin = key
+      family.replaceChildren(...kin.map(j => {
+        const li = make('li'), button = make('button')
+        button.type = 'button'
+        button.dataset.slot = String(j)
+        button.onclick = () => choose(j, following)
+        button.append(make('span', '', 'dot'), make('span', '', 'name'), make('span', '', 'job'))
+        li.append(button)
+        return li
+      }))
+    }
+    for (const button of family.querySelectorAll('button')) {
+      const j = Number(button.dataset.slot)
+      ;(button.children[0] as HTMLElement).style.background = colourOf(j)
+      say(button.children[1], `${firstName(sim, j)}, ${sim.age[j]}${sim.kind[j] === A.None ? ` ${t('(dead)')}` : ''}`)
+      say(button.children[2], job(j))
+    }
+  }
+
+  // The stock window (spec §14): a click on a rack, a fridge, a shelf or a counter shows
+  // what is left there, and rings the cell. It is kept up to date while it is open.
+  const stockWin = wins.get('stock')!
+  let stockCell = NONE
+  function stockCard(): void {
+    if (!stockWin.open || stockCell === NONE) return
+    const { city } = sim
+    const thing = city.obj[stockCell], room = city.id[stockCell], kind = city.rooms[room].kind
+    const rows: [string, string, number, string][] = []
+    if (thing === O.Rack) {
+      say($('stock-name'), t('Armory'))
+      rows.push(['weapons on the rack', sim.arms.toLocaleString(), sim.arms / Math.max(1, ARMS_PER_OFFICER * opened.police), PALETTE.rack])
+    } else if (kind === K.Cafe) {
+      say($('stock-name'), t('Cafe'))
+      rows.push(['coins in the till', sim.till[room].toLocaleString(), sim.till[room] / TILL_BAR, PALETTE.rack])
+      rows.push([staffed(sim, room) ? 'someone is at the counter' : 'shut: nobody at the counter', '', 0, PALETTE.person])
+    } else if (kind === K.Restaurant) {
+      const kitchen = sim.kitchen[city.rooms[room].building]
+      say($('stock-name'), t('Kitchen'))
+      rows.push(['meals in the larder', sim.stock[kitchen].toLocaleString(), sim.stock[kitchen] / SHOP_CAP, PALETTE.stock])
+      rows.push(['coins in the till', sim.till[kitchen].toLocaleString(), sim.till[kitchen] / TILL_BAR, PALETTE.rack])
+      rows.push([sim.tick - sim.tended[kitchen] <= KITCHEN_LEFT ? 'the cook is in' : 'no cook in the kitchen', '', 0, PALETTE.person])
+    } else if (kind === K.Shop) {
+      say($('stock-name'), t('Shop'))
+      rows.push(['meals on the shelves', sim.stock[room].toLocaleString(), sim.stock[room] / SHOP_CAP, PALETTE.stock])
+      rows.push(['coins in the till', sim.till[room].toLocaleString(), sim.till[room] / TILL_BAR, PALETTE.rack])
+      rows.push([staffed(sim, room) ? 'open: the keeper is in' : 'shut: nobody at the counter', '', 0, PALETTE.person])
+    } else {
+      say($('stock-name'), t(kind === K.Senior ? 'Care home fridge' : 'Fridge'))
+      rows.push(['meals in the fridge', sim.stock[room].toLocaleString(), sim.stock[room] / Math.max(1, sim.heads[room] * FRIDGE_START), PALETTE.fridge])
+      rows.push(['people it feeds', String(sim.heads[room]), sim.heads[room] / HOUSEHOLD_BAR, PALETTE.person])
+      if (kind === K.Senior) rows.push(['coins in the till', sim.till[room].toLocaleString(), sim.till[room] / TILL_BAR, PALETTE.rack])
+    }
+    say($('stock-where'), `${stockCell % W}, ${Math.floor(stockCell / W)}`)
+    const box = $('stock-rows')
+    if (box.childElementCount !== rows.length) box.replaceChildren(...rows.map(() => {
+      const row = make('div', '', 'stat'), track = make('div', '', 'track')
+      track.append(make('div', '', 'fill'))
+      row.append(make('span', '', 'name'), make('span', '', 'val'), track)
+      return row
+    }))
+    rows.forEach(([name, value, full, colour], k) => {
+      const row = box.children[k] as HTMLElement
+      row.style.setProperty('--c', colour)
+      say(row.children[0], t(name))
+      say(row.children[1], value)
+      row.querySelector<HTMLElement>('.fill')!.style.width = `${Math.min(1, Math.max(0, full)) * 100}%`
+    })
+  }
+  stockWin.addEventListener('close', () => { stockCell = NONE; paint() })
+  $('stock-goto').onclick = () => {
+    if (stockCell === NONE) return
+    view.tx = stockCell % W + 0.5
+    view.tz = Math.floor(stockCell / W) + 0.5
+    paint()
+  }
+
+  // The death report: the toll as one bar split by cause, a bar a cause with its share, and the force's losses.
+  function toll(box: HTMLElement): void {
+    const causes = Object.keys(CAUSE_NAME).map(Number).sort((a, b) => sim.toll[b] - sim.toll[a])
+    const total = sim.dead, most = Math.max(1, ...sim.toll)
+    const head = make('div', total.toLocaleString(), 'toll-total'), stack = make('div', '', 'stack')
+    head.append(make('small', `${t('dead of')} ${sim.start.toLocaleString()} · ${sim.zombies.toLocaleString()} ${t('turned and still walking')}`))
+    stack.setAttribute('role', 'img')
+    stack.setAttribute('aria-label', 'The dead by cause, as shares of the toll')
+    const chart = (rows: [string, number, number, string][], share: boolean): HTMLElement => {
+      const grid = make('div', '', 'chart')
+      for (const [name, count, of, colour] of rows) {
+        const track = make('div', '', 'track'), fill = make('div', '', 'fill'), figure = make('span', count.toLocaleString(), 'count')
+        fill.style.width = `${count / Math.max(1, of) * 100}%`
+        fill.style.background = colour
+        track.append(fill)
+        if (share && total) figure.append(make('small', `${Math.round(count / total * 100)}%`))
+        const label = make('span', name, count ? '' : 'none')
+        if (!count) figure.classList.add('none')
+        grid.append(label, track, figure)
+      }
+      return grid
+    }
+    for (const cause of causes) {
+      if (!sim.toll[cause]) continue
+      const part = make('div')
+      part.style.width = `${sim.toll[cause] / Math.max(1, total) * 100}%`
+      part.style.background = CAUSE_COLOUR[cause]
+      part.title = `${t(CAUSE_NAME[cause])}: ${sim.toll[cause].toLocaleString()}`
+      stack.append(part)
+    }
+    const lost = (kind: number): number => {
+      let n = 0
+      for (let i = 0; i < sim.n; i++) if (sim.was[i] === kind && sim.kind[i] !== kind) n++
+      return n
+    }
+    const force: [string, number, number, string][] = [
+      ['police', lost(A.Police), opened.police, PALETTE.police], ['medics', lost(A.Medic), opened.medics, PALETTE.medic],
+      ['guards', lost(A.Guard), opened.guards, PALETTE.guard], ['firefighters', lost(A.Fire), opened.firefighters, PALETTE.firefighter],
+    ]
+    if (sim.army) force.push(['soldiers', lost(A.Soldier), Math.max(1, lost(A.Soldier) + sim.soldiers), PALETTE.soldier])
+    box.replaceChildren(
+      head, stack, make('h3', t('By cause')), chart(causes.map(c => [t(CAUSE_NAME[c]), sim.toll[c], most, CAUSE_COLOUR[c]]), true),
+      make('h3', t('The services lost, of those they opened with')), chart(force.map(([name, ...rest]) => [t(name), ...rest]), false),
+    )
+  }
+
+  // The end (spec §17): nobody alive after an outbreak with the army not in the city, or the zone sterilised.
+  let ended = false
+  const finish = (): void => {
+    const sterile = sim.army === 3
+    if (ended || !(sterile || (sim.outbreak && sim.alive === 0 && sim.army !== 1 && sim.army !== 2))) return
+    ended = true
+    speedBox.selectedIndex = 0
+    pace()
+    say($('end-text'), t(sterile ? 'Zone sterilised' : 'No survivors'))
+    $('end').hidden = false
+  }
+  const report = (): void => {
+    const lasted = sim.tick - Math.round(START_HOUR * TICKS_PER_HOUR)
+    say($('report-title'), `${t('The city lasted')} ${Math.floor(lasted / DAY_TICKS)} ${t('days')} ${t('and')} ${Math.floor(lasted % DAY_TICKS / TICKS_PER_HOUR)} ${t('hours')}`.replace(/  +/g, ' '))
+    const { samples } = desk, chart = $('report-chart')
+    const most = Math.max(1, sim.start), across = Math.max(1, samples.length - 1)
+    chart.replaceChildren(...SERIES.map(([name, colour]) => {
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline')
+      line.setAttribute('points', samples.map((s, k) => `${(k / across * CHART[0]).toFixed(1)},${(CHART[1] - s[name] / most * CHART[1]).toFixed(1)}`).join(' '))
+      line.setAttribute('fill', 'none')
+      line.setAttribute('stroke', colour)
+      line.setAttribute('stroke-width', '2')
+      const title = document.createElementNS('http://www.w3.org/2000/svg', 'title')
+      title.textContent = name
+      line.append(title)
+      return line
+    }))
+    toll($('report-toll'))
+    // The news and the posts together, oldest first.
+    const told = [...desk.headlines.map(h => ({ tick: h.tick, text: headlineText(h), head: true })), ...timeline.map(p => ({ tick: p.tick, text: `${handle(sim, p.slot)}: ${postText(p)}`, head: false }))]
+    $('report-timeline').replaceChildren(...told.sort((a, b) => a.tick - b.tick).map(e => {
+      const li = make('li', '', e.head ? 'head' : '')
+      li.append(make('time', clock(e.tick)), e.text)
+      return li
+    }))
+    $<HTMLDialogElement>('report').showModal()
+  }
+  $('report-open').onclick = report
+  $('again').onclick = () => { $<HTMLDialogElement>('report').close(); newGame() }
+  $('deaths-open').onclick = () => { toll($('deaths-table')); $<HTMLDialogElement>('deaths').showModal() }
+  const armyBox = $<HTMLDialogElement>('army'), squadsBox = $<HTMLInputElement>('squads')
+  squadsBox.max = String(MAX_SQUADS)
+  squadsBox.value = String(SQUADS)
+  // The force's strength as bars that grow with it: each bar a few squads, taller than the last.
+  const bars = $('squads-bars')
+  bars.replaceChildren(...Array.from({ length: FORCE_BARS }, (_, k) => {
+    const bar = make('i')
+    bar.style.height = `${FORCE_BAR_MIN + (100 - FORCE_BAR_MIN) * k / (FORCE_BARS - 1)}%`
+    return bar
+  }))
+  const force = (): void => {
+    const squads = Number(squadsBox.value), share = squads / MAX_SQUADS
+    const lit = Math.ceil(share * FORCE_BARS)
+    ;[...bars.children].forEach((bar, k) => {
+      bar.classList.toggle('on', k < lit)
+      bar.classList.toggle('heavy', k >= FORCE_BARS / 2)
+      bar.classList.toggle('max', k >= FORCE_BARS * 0.8)
+    })
+    say($('squads-tier'), t(FORCE_TIER.find(([upTo]) => squads <= upTo)![1]))
+    say($('squads-count'), `${squads} ${t(squads === 1 ? 'squad' : 'squads')} · ${(squads * SQUAD).toLocaleString()} ${t('soldiers')}`)
+  }
+  squadsBox.oninput = force
+  force()
+  $('army-open').onclick = () => { if (armyBar()) toast(t(armyBar())); else armyBox.showModal() }
+  armyBox.onclose = () => {
+    if (armyBox.returnValue !== 'send' || !dispatchArmy(sim, Number(squadsBox.value) || SQUADS)) return
+    hud()
+    paint()
+  }
+
+  // Whether the next frame must paint (see the frame loop below).
   let dirty = true
   function paint(): void { dirty = true }
-  const hud = (): void => {
-    $('clock').textContent = clock(sim.tick)
-    $('danger').textContent = `${'★'.repeat(sim.rank)}${'☆'.repeat(STARS - sim.rank)} ${sim.ruin ? RUIN_NAME : DANGER_NAME[sim.rank]}`
-    const counts: [string, number][] = [
-      ['alive', sim.alive], ['bitten', sim.infected], ['zombies', sim.zombies], ['dead', sim.dead], ['police', sim.police],
-      ['medics', sim.medics], ['guards', sim.guards], ['calls', sim.calls.length / 2],
-    ]
-    $('counts').textContent = `${counts.map(([name, count]) => `${name} ${count.toLocaleString()}`).join(' · ')} · fear ${Math.round(sim.fear * 100)}%`
+
+  // The names of the buildings, floating over them at any zoom, when the option is on.
+  const labelBox = $('labels')
+  const named = sim.city.buildings.flatMap(b => KIND_NAME[b.kind] ? [{ b, el: make('span') }] : [])
+  labelBox.replaceChildren(...named.map(n => n.el))
+  const labels = (): void => {
+    const show = options.labels
+    labelBox.hidden = !show
+    if (!show) return
+    for (const { b, el } of named) {
+      const [px, py] = scene.toScreen(b.x + b.w / 2, b.y + b.h / 2)
+      const off = px < 0 || py < 0 || px > innerWidth || py > innerHeight
+      el.hidden = off
+      if (!off) el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, -50%)`
+    }
   }
+
+  // The options: kept in the browser, applied at once. A change of language redraws
+  // everything the page has written.
+  const labelsBox = $<HTMLInputElement>('opt-labels'), languageBox = $<HTMLSelectElement>('opt-language')
+  const relabel = (): void => {
+    translatePage()
+    retell()
+    legend()
+    $('counts').replaceChildren()
+    for (const { b, el } of named) el.textContent = t(KIND_NAME[b.kind]!)
+    ;[...sizeBox.options].forEach(option => { option.text = t(SIZE_NAME[option.value as MapSize]) })
+    for (const select of segments.keys()) redraw(select)
+    $('seed-label').textContent = `${t('seed')} ${seed}`
+    $('feed').dataset.empty = t('No posts yet.')
+    $('news-list').dataset.empty = t('No news yet.')
+    pace()
+    force()
+    lab(null)
+    hud()
+    paint()
+  }
+  labelsBox.checked = options.labels
+  languageBox.value = options.language
+  labelsBox.onchange = () => { options.labels = labelsBox.checked; saveOptions(options); paint() }
+  languageBox.onchange = () => {
+    options.language = languageBox.value as Language
+    saveOptions(options)
+    setLanguage(options.language)
+    relabel()
+  }
+  relabel()
+
+  // One paint a frame at most, and none while the clock is stopped and nothing moves.
   const advance = (ticks: number): void => {
-    for (let k = 0; k < ticks; k++) step(sim)
+    for (let k = 0; k < ticks; k++) {
+      step(sim)
+      if (sim.tick % NEWS_EVERY) continue
+      const headline = look(desk, sim)
+      if (!headline) continue
+      // The bottom bar flashes it, and the news window keeps it.
+      const news = $('news'), item = make('li'), told_ = desk.headlines.at(-1)!, words = make('div')
+      tell(news, () => headlineText(told_))
+      tell(words, () => headlineText(told_))
+      news.classList.remove('fresh')
+      void news.offsetWidth
+      news.classList.add('fresh')
+      headlineAt = sim.tick
+      const at = sim.tick, when = make('time')
+      tell(when, () => clock(at))
+      item.append(when, words)
+      newsList.prepend(item)
+      told = ['newswin', item]
+    }
+    // The events since the last frame, each perhaps a post.
+    for (let k = 0; k < sim.events.length; k += 2) {
+      const post = postFor(sim, sim.events[k], sim.events[k + 1], Math.random)
+      if (post) { waiting.push(post); timeline.push(post) }
+    }
+    sim.events.length = 0
+    if (waiting.length > MAX_POSTS) waiting.splice(0, waiting.length - MAX_POSTS)
+    finish()
     hud()
     paint()
   }
   window.__step = advance
+  // For looking at a place from the console: the view to a cell, at a zoom.
+  window.__look = (x, z, zoom) => { view.tx = x; view.tz = z; zoomAt(view, zoom, 0, 0, 0, 0); paint() }
   let owed = 0, last = performance.now()
+  const held = new Set<string>()
+  addEventListener('keyup', e => held.delete(e.key.toLowerCase()))
+  addEventListener('blur', () => held.clear())
   const frame = (now: number): void => {
     owed += (now - last) / 1000 * TICK_HZ * PACE * SPEEDS[speedBox.selectedIndex]
+    if (held.size) {
+      // The camera goes the way of the keys held, so the ground is dragged the other way; it lets go of whoever it followed.
+      const by = (now - last) / 1000 * MOVE_SPEED
+      let dx = 0, dy = 0
+      for (const key of held) { dx += MOVE_KEY[key][0]; dy += MOVE_KEY[key][1] }
+      pan(view, -dx * by, -dy * by)
+      if (following) { following = false; card() }
+      dirty = true
+    }
     last = now
     const ticks = Math.min(Math.floor(owed), MAX_STEPS_PER_FRAME)
     // What a slow frame cannot run is dropped, not owed: the city slows rather than stalls.
     owed = Math.min(owed - ticks, 1)
     if (ticks) advance(ticks)
-    if (dirty) {
+    if (waiting.length && ++sincePost >= POST_EVERY[sim.rank]) { sincePost = 0; show(waiting.shift()!) }
+    if (following && chosen !== NONE) {
+      // By where the figure is drawn, so the view glides with it and does not hop from cell to cell.
+      const [x, z] = scene.where(chosen)
+      if (x !== view.tx || z !== view.tz) { view.tx = x; view.tz = z; dirty = true }
+    }
+    // While the clock runs every frame is painted: people glide, flames lick, doors swing.
+    if (dirty || SPEEDS[speedBox.selectedIndex]) {
       dirty = false
-      scene.render(view)
+      // Between ticks the figures glide: how far the clock has got towards the next one.
+      scene.render(view, chosen, SPEEDS[speedBox.selectedIndex] ? owed : 1, stockWin.open ? stockCell : NONE)
+      labels()
       window.__paints!++
     }
     requestAnimationFrame(frame)
   }
   hud()
   requestAnimationFrame(frame)
+
   const resize = (): void => {
     scene.resize(canvas.clientWidth, canvas.clientHeight)
     paint()
@@ -143,36 +1003,89 @@ async function start(seed: number, people: number, police: number, medics: numbe
   addEventListener('resize', resize)
   resize()
 
-  // The tools: the hand only drags; with the zombie, a click puts one down (or turns the person clicked).
-  const hand = $<HTMLInputElement>('tool-hand'), zombieTool = $<HTMLInputElement>('tool-zombie')
+  // The tools: the hand drags and picks a person; the zombie and the fire put one down at a click.
+  const hand = $<HTMLInputElement>('tool-hand'), zombieTool = $<HTMLInputElement>('tool-zombie'), fireTool = $<HTMLInputElement>('tool-fire')
   let moved = 0
   canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); moved = 0 }
   canvas.onpointermove = e => {
     if (!canvas.hasPointerCapture(e.pointerId)) return
     moved += Math.abs(e.movementX) + Math.abs(e.movementY)
+    // Dragging the view lets go of whoever it followed.
+    if (moved > CLICK_SLOP && following) { following = false; card() }
     pan(view, e.movementX, e.movementY)
     paint()
   }
   canvas.onpointerup = e => {
-    if (!zombieTool.checked || moved > CLICK_SLOP) return
-    const [x, y] = groundAt(view, e.offsetX, e.offsetY, canvas.clientWidth, canvas.clientHeight).map(Math.floor)
+    if (moved > CLICK_SLOP || e.button !== 0) return
+    const [gx, gy] = groundAt(view, e.offsetX, e.offsetY, canvas.clientWidth, canvas.clientHeight)
+    const x = Math.floor(gx), y = Math.floor(gy)
     if (x < 0 || x >= W || y < 0 || y >= H) return
-    // ponytail: one zombie a click; the spec's held-down line of them is still to do.
-    place(sim, y * W + x)
+    const cell = y * W + x
+    if (zombieTool.checked) {
+      // ponytail: one a click; the spec's held-down line of them is still to do.
+      if (!place(sim, cell)) toast(t('No room for a zombie there.'))
+    } else if (fireTool.checked) {
+      // The clicked cell, or the nearest with fuel of the eight round it.
+      const round = [0, 1, -1, W, -W, W + 1, W - 1, -W + 1, -W - 1]
+      if (!round.some(d => ignite(sim, cell + d))) toast(t(sim.city.tile[cell] === T.Street ? 'A street will not burn.' : 'Nothing there will burn.'))
+    } else {
+      // A rack, a fridge, a shelf or a counter with nobody standing on it: its stock, not a person.
+      if (STOCKED.has(sim.city.obj[cell]) && !sim.crowd[cell]) {
+        stockCell = cell
+        if (!stockWin.open) open(stockWin)
+        stockCard()
+        choose(NONE, false)
+        return
+      }
+      let best = NONE, least = PICK_R * PICK_R
+      for (let i = 0; i < sim.n; i++) {
+        if (sim.kind[i] === A.None && sim.body[sim.pos[i]] !== i + 1) continue
+        const far = (sim.pos[i] % W + 0.5 - gx) ** 2 + (Math.floor(sim.pos[i] / W) + 0.5 - gy) ** 2
+        // The living before a body on the same cell.
+        if (far < least || (far === least && sim.kind[i] !== A.None)) { least = far; best = i }
+      }
+      // A click on another person keeps the camera's follow if it was on; on nobody, it lets go.
+      choose(best, following)
+    }
     hud()
     paint()
+  }
+  // A right click lets go of the chosen person.
+  canvas.oncontextmenu = e => {
+    e.preventDefault()
+    // First whatever is chosen is let go of (a person, or a fridge, shelf or rack); with nothing chosen, the tool goes back to the hand.
+    if (chosen !== NONE || stockWin.open) { choose(NONE, false); stockWin.close() } else hand.checked = true
   }
   // ponytail: the turn snaps; tween it if it feels abrupt.
   const turn = (by: number): void => { rotate(view, by); paint() }
   $('turn-left').onclick = () => turn(-1)
   $('turn-right').onclick = () => turn(1)
   addEventListener('keydown', e => {
-    if (e.key === 'q' || e.key === 'Q') turn(-1)
-    else if (e.key === 'e' || e.key === 'E') turn(1)
-    else if (e.key === '1') hand.checked = true
-    else if (e.key === '2') zombieTool.checked = true
-    else if (e.key === '+' || e.key === '=') speedBox.selectedIndex = Math.min(speedBox.selectedIndex + 1, SPEEDS.length - 1)
-    else if (e.key === '-') speedBox.selectedIndex = Math.max(speedBox.selectedIndex - 1, 0)
+    if (e.target instanceof HTMLInputElement && e.target.type === 'number') return
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    const key = e.key.toLowerCase()
+    // Over a modal window no key reaches the game, but the key that opened it shuts it again.
+    const modal = document.querySelector<HTMLDialogElement>('dialog:modal')
+    if (modal) { if (MODAL_KEY[key] === modal.id) modal.close(); return }
+    if (key in MOVE_KEY) held.add(key)
+    else if (key === 'q') turn(-1)
+    else if (key === 'e') turn(1)
+    else if (key === 'i') toggle('social')
+    else if (key === 'g') toggle('dna')
+    else if (key === 'n') toggle('newswin')
+    else if (key === 'l') toggle('legendwin')
+    else if (key === 'k') $('deaths-open').click()
+    else if (key === 'm') $('army-open').click()
+    else if (key === 'p') pause()
+    else if (key === 'h') hand.checked = true
+    else if (key === 'z') zombieTool.checked = true
+    else if (key === 'f') fireTool.checked = true
+    // A digit is the speed on that button of the row: 1×, 2×, 4×, 8×.
+    else if (key >= '1' && Number(key) <= SPEEDS_SHOWN) { speedBox.selectedIndex = Number(key); pace() }
+    else if (key === '+' || key === '=') { speedBox.selectedIndex = Math.min(speedBox.selectedIndex + 1, SPEEDS.length - 1); pace() }
+    else if (key === '-') { speedBox.selectedIndex = Math.max(speedBox.selectedIndex - 1, 0); pace() }
+    // Escape shuts the window last touched.
+    else if (key === 'escape') [...wins.values()].filter(w => w.open).sort((a, b) => Number(b.style.zIndex) - Number(a.style.zIndex))[0]?.close()
   })
   canvas.addEventListener('wheel', e => {
     e.preventDefault()

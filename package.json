@@ -11,6 +11,8 @@
     "test": "node --test 'src/**/*.test.ts'"
   },
   "dependencies": {
+    "boring-avatars-vanilla": "1.0.2",
+    "lucide": "1.79.0",
     "three": "0.187.0"
   },
   "devDependencies": {

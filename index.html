@@ -4,79 +4,490 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Outbreak</title>
+  <!-- The interface's typeface, from Google Fonts; system-ui stands in till it loads, or if it cannot. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400..700&display=swap">
   <style>
-    :root { color-scheme: dark; font: 14px/1.4 system-ui, sans-serif; }
-    html, body { margin: 0; height: 100%; overflow: hidden; background: #0c0c10; color: #f2efe6; }
+    /* The Korean face (도스이야기), from the noonnu font project's CDN; used when the page is in Korean. */
+    @font-face {
+      font-family: 'NeoDonggeunmo';
+      src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2001@1.3/NeoDunggeunmo.woff') format('woff');
+      font-weight: normal;
+      font-display: swap;
+    }
+    :root:lang(ko) { font-family: 'NeoDonggeunmo', 'Pixelify Sans', system-ui, sans-serif; }
+    :root {
+      color-scheme: dark; font: 14px/1.35 'Pixelify Sans', system-ui, sans-serif;
+      /* How round the HUD's corners are: panels, and the smaller things inside them. */
+      --round: 8px; --round-small: 5px;
+      --face: #5b6f73; --lit: #8fa5a8; --shade: #2e3b3e; --ink: #f4f1e6; --well: #1c2426; --hot: #ffd23f;
+    }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #0c0c10; color: var(--ink); }
+    button, select, input { font: inherit; color: inherit; }
+    /* Everything that can be pressed shows the hand; what is disabled does not. */
+    button, select, summary, label, input[type=range], input[type=checkbox], input[type=radio] { cursor: pointer; }
+    button:disabled, .btn:disabled { cursor: default; }
     #view { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
     #view:active { cursor: grabbing; }
-    #seed-label { position: fixed; left: 8px; bottom: 8px; opacity: 0.6; pointer-events: none; }
-    #clock { position: fixed; left: 8px; top: 8px; font-size: 16px; font-variant-numeric: tabular-nums; pointer-events: none; text-shadow: 0 1px 2px #000; }
-    #danger { position: fixed; left: 8px; top: 32px; pointer-events: none; text-shadow: 0 1px 2px #000; }
-    #counts { position: fixed; left: 8px; top: 54px; font-variant-numeric: tabular-nums; opacity: 0.85; pointer-events: none; text-shadow: 0 1px 2px #000; }
-    #tools { position: fixed; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 8px; background: rgb(22 22 26 / 0.8); }
-    #tools fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-    #tools legend { padding: 0; opacity: 0.6; font-size: 12px; }
-    #turn { position: fixed; right: 8px; bottom: 8px; display: flex; gap: 4px; }
-    #turn button { width: 36px; height: 36px; font-size: 18px; }
-    #turn select { height: 36px; }
-    dialog { border: 1px solid #3a3a40; border-radius: 8px; background: #16161a; color: inherit; padding: 20px; min-width: 280px; }
+
+    /* A little rounding everywhere on the HUD: bars, buttons, windows, wells and dialogs. */
+    .raised, .sunk, dialog.win, dialog:not(.win), #status, #end { border-radius: var(--round); }
+    .btn, .well, #speed, #dna-info, .win .title button, #card .camera button, dialog:not(.win) button, dialog input { border-radius: var(--round-small); }
+    dialog.win { overflow: hidden; }
+    #social, .phone { border-radius: 28px; }
+
+    /* The controls, in the game's own make: nothing is left looking like a stock web widget.
+       A choice of a few things is a row of buttons (built from a hidden select by the script);
+       a button is a raised block; a field is a sunk well; a slider a groove with a block on it. */
+    button:not(.btn):not([data-close]):not([role=menuitem]):not(#status):not(.phone *), .seg button {
+      appearance: none; background: var(--face); color: var(--ink); border: 2px solid; border-color: var(--lit) var(--shade) var(--shade) var(--lit);
+      border-radius: var(--round-small); padding: 5px 12px;
+    }
+    button:not(.btn):not([data-close]):not([role=menuitem]):not(#status):not(.phone *):hover, .seg button:hover { filter: brightness(1.15); }
+    button:not(.btn):not([data-close]):not([role=menuitem]):not(#status):not(.phone *):active, .seg button[aria-pressed=true] {
+      border-color: var(--shade) var(--lit) var(--lit) var(--shade); background: #3f5053; color: var(--hot);
+    }
+    button:focus-visible, .seg button:focus-visible { outline: 2px solid var(--hot); outline-offset: 1px; }
+    .seg { display: flex; gap: 2px; flex: 1; }
+    .seg button { flex: 1; padding: 3px 6px; white-space: nowrap; text-align: center; }
+    input[type=number] { appearance: textfield; -moz-appearance: textfield; background: var(--well); color: var(--ink); border: 2px solid; border-color: var(--shade) var(--lit) var(--lit) var(--shade); border-radius: var(--round-small); padding: 5px 8px; }
+    input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { appearance: none; margin: 0; }
+    input[type=number]:focus-visible, input[type=range]:focus-visible, input[type=checkbox]:focus-visible { outline: 2px solid var(--hot); outline-offset: 1px; }
+    input[type=range]:not(#squads) { appearance: none; height: 22px; background: transparent; }
+    input[type=range]:not(#squads)::-webkit-slider-runnable-track { height: 8px; background: var(--well); border: 2px solid; border-color: var(--shade) var(--lit) var(--lit) var(--shade); border-radius: 4px; }
+    input[type=range]:not(#squads)::-moz-range-track { height: 6px; background: var(--well); border: 2px solid; border-color: var(--shade) var(--lit) var(--lit) var(--shade); border-radius: 4px; }
+    input[type=range]:not(#squads)::-webkit-slider-thumb { appearance: none; width: 14px; height: 20px; margin-top: -8px; background: var(--face); border: 2px solid; border-color: var(--lit) var(--shade) var(--shade) var(--lit); border-radius: 3px; }
+    input[type=range]:not(#squads)::-moz-range-thumb { width: 12px; height: 18px; background: var(--face); border: 2px solid; border-color: var(--lit) var(--shade) var(--shade) var(--lit); border-radius: 3px; }
+    input[type=checkbox]:not(.hex input) { appearance: none; width: 16px; height: 16px; flex: none; background: var(--well); border: 2px solid; border-color: var(--shade) var(--lit) var(--lit) var(--shade); border-radius: 3px; display: inline-grid; place-content: center; }
+    input[type=checkbox]:not(.hex input):checked::after { content: ''; width: 8px; height: 8px; background: var(--hot); border-radius: 1px; }
+    output { font-variant-numeric: tabular-nums; min-width: 3.5em; text-align: right; }
+
+    /* The bars and windows: a raised face with a lit edge above and a shaded one below. */
+    .raised { background: var(--face); border: 2px solid; border-color: var(--lit) var(--shade) var(--shade) var(--lit); }
+    .sunk { background: var(--well); border: 2px solid; border-color: var(--shade) var(--lit) var(--lit) var(--shade); }
+    .bar { position: fixed; left: 0; right: 0; display: flex; align-items: stretch; gap: 6px; padding: 3px; z-index: 5; pointer-events: none; }
+    .bar > * { pointer-events: auto; }
+    /* Three groups: the game on the left, the tools in the middle, the windows on the right. */
+    #top { top: 0; justify-content: space-between; }
+    #bottom { bottom: 0; }
+    .group { display: flex; gap: 2px; padding: 2px; }
+    .btn { all: unset; box-sizing: border-box; min-width: 34px; height: 34px; display: grid; place-items: center; font-size: 19px; cursor: pointer; }
+    .btn:hover { filter: brightness(1.15); }
+    .btn:active, .tool input:checked + .btn, .btn[aria-pressed=true] { border-color: var(--shade) var(--lit) var(--lit) var(--shade); background: #3f5053; }
+    .btn:focus-visible, .tool input:focus-visible + .btn { outline: 2px solid var(--hot); outline-offset: -4px; }
+    .btn:disabled, .btn[aria-disabled=true] { opacity: 0.4; filter: grayscale(1); cursor: default; }
+    .tool input { position: absolute; opacity: 0; pointer-events: none; }
+    .gap { width: 8px; }
+    .btn svg.lucide { width: 20px; height: 20px; }
+    #pause svg.lucide { width: 12px; height: 12px; }
+    /* The key that presses a button, as a small badge in its corner. */
+    .btn { position: relative; }
+    .btn kbd { position: absolute; right: 1px; bottom: 0; font: inherit; font-size: 9px; line-height: 1; padding: 1px 2px; border-radius: 2px; background: rgb(0 0 0 / 0.55); color: var(--hot); }
+    /* Pause and play are drawn, both the same size; the one shown is what a press will do. */
+    #menu-open svg { fill: currentColor; }
+    /* The menu drops from its button; the names of buildings float over the map, out of the pointer's way. */
+    #menu { position: fixed; left: 3px; top: 46px; z-index: 30; display: grid; padding: 4px; min-width: 150px; }
+    #menu[hidden] { display: none; }
+    #menu button { all: unset; cursor: pointer; padding: 7px 12px; border-radius: var(--round-small); }
+    #menu button:hover, #menu button:focus-visible { background: #3f5053; color: var(--hot); }
+    #labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; }
+    #labels span { position: absolute; left: 0; top: 0; padding: 1px 6px; border-radius: var(--round-small); background: rgb(12 12 16 / 0.72); font-size: 12px; white-space: nowrap; will-change: transform; }
+    #pause svg { fill: currentColor; grid-area: 1 / 1; }
+    #pause .icon-play, #pause[aria-pressed=true] .icon-pause { display: none; }
+    #pause[aria-pressed=true] .icon-play { display: block; }
+
+    #status { box-sizing: border-box; cursor: pointer; text-align: left; background: var(--face); border: 2px solid; border-color: var(--lit) var(--shade) var(--shade) var(--lit); color: var(--ink); padding: 8px 12px; width: 230px; display: grid; gap: 7px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+    /* A row of the status: what it counts, how much of the whole as a bar, and the figure. */
+    #status .meter { display: grid; grid-template-columns: 18px 1fr 3.6em; gap: 6px; align-items: center; }
+    #status .meter svg { width: 15px; height: 15px; justify-self: center; color: var(--c); }
+    #status .meter b { text-align: right; font-weight: 400; }
+    #status .track { display: block; height: 7px; background: rgb(0 0 0 / 0.4); border-radius: 4px; overflow: hidden; box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.5); }
+    #status .fill { display: block; height: 100%; width: 0; background: var(--c); border-radius: 4px; transition: width 0.3s; }
+    /* The danger, as stars under the top right corner with its name beneath: no panel, only an outline to stand off the map. */
+    #wanted { position: fixed; right: 10px; top: 50px; z-index: 4; display: grid; justify-items: end; gap: 2px; pointer-events: none; filter: drop-shadow(0 2px 0 rgb(0 0 0 / 0.85)) drop-shadow(0 0 3px rgb(0 0 0 / 0.7)); }
+    #stars { color: var(--hot); display: flex; gap: 3px; }
+    #stars svg { width: 26px; height: 26px; color: #c9c9c9; stroke-width: 2.5; }
+    #stars svg.on { fill: var(--hot); color: var(--hot); }
+    #status:hover { filter: brightness(1.15); }
+    #status:focus-visible { outline: 2px solid var(--hot); }
+    #danger { color: var(--hot); letter-spacing: 1px; font-size: 15px; font-weight: 600; text-transform: uppercase; }
+    #ticker { flex: 1; min-width: 0; display: grid; align-content: center; padding: 2px 12px; text-align: center; overflow: hidden; }
+    #ticker { cursor: pointer; }
+    #ticker:hover { filter: brightness(1.2); }
+    #ticker:focus-visible { outline: 2px solid var(--hot); outline-offset: -4px; }
+    /* The line the bottom bar was showing when it was clicked. */
+    .marked { outline: 2px solid var(--hot); outline-offset: -2px; background: rgb(255 210 63 / 0.14); border-radius: var(--round-small); }
+    #news { color: var(--hot); font-weight: 600; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #news.old { color: var(--ink); font-weight: 400; opacity: 0.75; }
+    /* A warning: a panel that comes up in the middle, a fifth of the way down, and goes again. */
+    #toast { position: fixed; left: 50%; top: 20%; transform: translate(-50%, -50%); z-index: 25; padding: 8px 16px; color: #ffd0c8; background: #5a2a26; border-color: #c97a70 #3a1410 #3a1410 #c97a70; pointer-events: none; opacity: 0; transition: opacity 0.25s; }
+    #toast.show { opacity: 1; }
+    #when { display: grid; grid-template-columns: auto auto; gap: 6px 8px; align-items: center; align-content: center; padding: 4px 10px; font-variant-numeric: tabular-nums; }
+    #clock { font-size: 14px; }
+    #pace-box { color: var(--hot); min-width: 4.5em; display: flex; gap: 4px; align-items: center; justify-content: flex-end; }
+    /* One of the three icons, by how the clock runs. */
+    #pace-box svg { width: 14px; height: 14px; fill: currentColor; display: none; }
+    #when[data-pace=paused] .at-paused, #when[data-pace=play] .at-play, #when[data-pace=fast] .at-fast { display: block; }
+    #when .seg { grid-column: 1 / 3; }
+    #when .seg button { padding: 4px 6px; font-size: 12px; }
+    /* The faster speeds are a menu that opens upward from the last button of the row. */
+    #speeds { position: relative; }
+    #pause { display: grid; place-items: center; }
+    #speed-more { position: absolute; right: 0; bottom: calc(100% + 4px); display: grid; gap: 2px; padding: 4px; z-index: 30; }
+    #speed-more[hidden] { display: none; }
+
+    /* Windows: they float over the city, are dragged by the title, and close with the cross. */
+    dialog.win, .bar { user-select: none; -webkit-user-select: none; }
+    dialog.win { position: fixed; inset: auto; margin: 0; padding: 0; color: var(--ink); z-index: 10; min-width: 240px; max-width: 92vw; box-shadow: 0 8px 24px rgb(0 0 0 / 0.5); }
+    .win .title { display: flex; align-items: center; gap: 8px; padding: 5px 5px 5px 10px; background: linear-gradient(#4a5d61, #37474a); border-bottom: 2px solid var(--shade); cursor: move; user-select: none; font-weight: 600; letter-spacing: 0.3px; }
+    .win .title span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .win .title button { all: unset; width: 20px; height: 20px; display: grid; place-items: center; cursor: pointer; background: #8a3a34; border: 1px solid; border-color: #c97a70 #4a1c18 #4a1c18 #c97a70; font-size: 12px; }
+    .win .title button:hover { background: #a8443c; }
+    .win .title button:focus-visible { outline: 2px solid var(--hot); }
+    .win .body { padding: 12px; max-height: 70vh; overflow: auto; display: grid; gap: 10px; }
+    .win label { display: flex; gap: 8px; align-items: center; padding: 3px 0; cursor: pointer; }
+    .win ul { list-style: none; margin: 0; padding: 0; }
+    .win h3 { margin: 0 0 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; opacity: 0.7; }
+    .well { background: var(--well); border: 2px solid; border-color: var(--shade) var(--lit) var(--lit) var(--shade); padding: 8px 10px; }
+    /* A row with a bar under it: a name, a figure, and how much of the whole. */
+    .stat { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; margin-bottom: 7px; font-variant-numeric: tabular-nums; }
+    .stat:last-child { margin-bottom: 0; }
+    .stat .name::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 2px; background: var(--c, var(--ink)); }
+    .stat .track { grid-column: 1 / 3; height: 6px; background: rgb(0 0 0 / 0.35); border-radius: 3px; overflow: hidden; }
+    .stat .fill { height: 100%; width: 0; background: var(--c, var(--ink)); border-radius: 3px; transition: width 0.3s; }
+    #population { width: min(620px, 92vw); }
+    /* The people: what the city is made of as a ring, its history as stacked bands, then the bars in two columns. */
+    #makeup { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center; }
+    #ring { width: 118px; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--shade), 0 0 0 4px var(--lit); }
+    #ring div { width: 68%; aspect-ratio: 1; border-radius: 50%; background: var(--well); display: grid; place-content: center; text-align: center; line-height: 1.1; box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.5); }
+    #ring b { font-size: 22px; color: var(--hot); font-variant-numeric: tabular-nums; }
+    #ring small { font-size: 10px; opacity: 0.7; text-transform: uppercase; letter-spacing: 1px; }
+    #tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .tile { padding: 6px 8px; border-radius: var(--round-small); background: rgb(0 0 0 / 0.28); border-left: 4px solid var(--c); font-variant-numeric: tabular-nums; }
+    .tile b { display: block; font-size: 19px; line-height: 1.1; }
+    .tile span { font-size: 11px; opacity: 0.75; }
+    .tile i { float: right; font-style: normal; font-size: 11px; color: var(--c); }
+    #history { width: 100%; height: 120px; display: block; margin-top: 8px; border-radius: var(--round-small); background: rgb(0 0 0 / 0.35); }
+    #history text { fill: var(--ink); opacity: 0.55; font-size: 9px; }
+    #counts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
+    #counts .well:first-child { grid-row: span 2; }
+    @media (max-width: 560px) { #counts, #makeup { grid-template-columns: 1fr; } #ring { margin: auto; } #tiles { grid-template-columns: 1fr 1fr; } }
+    #stock { width: 250px; }
+    #seed-label { opacity: 0.6; font-size: 11px; text-align: right; }
+    #legend { columns: 2; column-gap: 16px; font-size: 12px; line-height: 1.7; }
+    #legend i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; }
+    #news-list { max-height: 60vh; overflow: auto; width: min(460px, 86vw); font-size: 16px; line-height: 1.35; }
+    #news-list li { padding: 10px 12px; border-bottom: 1px solid rgb(0 0 0 / 0.25); }
+    #news-list li:first-child { color: var(--hot); }
+    #news-list:empty::after { content: attr(data-empty); opacity: 0.6; }
+    #news-list time, .who { opacity: 0.65; font-size: 11px; }
+    #news-list time { font-size: 12px; }
+
+    /* The strains window: a dark lab, a mutation a hexagon, lit when it is on. */
+    #dna { width: 320px; background: #1a0508; border-color: #a01828 #3a0810 #3a0810 #a01828; }
+    #dna .title { background: linear-gradient(#7a1020, #3a0810); border-bottom-color: #2a0408; }
+    .lab { background: radial-gradient(circle at 50% 30%, #4a0c16, #14040a 75%); }
+    .hexes { display: flex; justify-content: center; gap: 6px; padding: 6px 0 2px; }
+    .hexes .hex { padding: 0; display: block; }
+    .hexes .hex:nth-child(2) { margin-top: 30px; }
+    .hex input { position: absolute; opacity: 0; pointer-events: none; }
+    .hex .cell { width: 86px; height: 96px; display: grid; place-content: center; justify-items: center; gap: 2px; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); background: #3a3a40; color: #9a9aa2; transition: background 0.2s, color 0.2s, transform 0.2s; }
+    .hex .cell i { font-style: normal; font-size: 26px; filter: grayscale(1) opacity(0.6); }
+    .hex .cell b { font-size: 11px; letter-spacing: 0.5px; text-transform: uppercase; }
+    .hex:hover .cell { background: #55555c; }
+    .hex input:checked + .cell { background: linear-gradient(#ff3048, #9a1024); color: #fff; transform: scale(1.04); }
+    .hex input:checked + .cell i { filter: none; }
+    .hex input:focus-visible + .cell { background: #ffd23f; color: #101014; }
+    /* A fixed height, the tallest description's: the window must not grow and shrink as mutations are hovered. */
+    #dna-info { border: 1px solid #7a1020; background: rgb(0 0 0 / 0.45); padding: 8px 10px; height: 96px; box-sizing: border-box; overflow: hidden; }
+    #dna-info h3 { color: #ff6a7a; opacity: 1; }
+    #dna-info p { margin: 0; }
+    #dna-traits .stat { margin-bottom: 6px; }
+    #dna-traits .name { text-transform: uppercase; font-size: 11px; letter-spacing: 0.5px; }
+
+    /* The person window. */
+    #person { width: 290px; }
+    #card .head { display: flex; gap: 10px; align-items: center; }
+    #card-face { width: 40px; height: 40px; border-radius: 6px; border: 2px solid var(--shade); display: grid; place-items: center; font-size: 20px; font-weight: 700; color: #101014; flex: none; }
+    #card-who { font-size: 14px; }
+    #card-doing { font-style: italic; }
+    #card-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+    #card-tags:empty, #card-bars:empty { display: none; }
+    #card-tags span { padding: 2px 8px; border-radius: 10px; background: rgb(0 0 0 / 0.3); font-size: 12px; }
+    #card-family li button { all: unset; cursor: pointer; display: flex; gap: 6px; align-items: baseline; width: 100%; padding: 3px 4px; box-sizing: border-box; }
+    #card-family li button:hover, #card-family li button:focus-visible { background: rgb(0 0 0 / 0.25); }
+    #card-family .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+    #card-family .job { opacity: 0.65; font-size: 12px; margin-left: auto; }
+    #card .camera, #stock .camera { display: flex; gap: 6px; border-top: 1px solid rgb(0 0 0 / 0.25); padding-top: 10px; }
+    #card .camera button { flex: 1; padding: 5px 8px; cursor: pointer; background: var(--face); border: 2px solid; border-color: var(--lit) var(--shade) var(--shade) var(--lit); }
+    #card .camera button:hover { filter: brightness(1.15); }
+    #card .camera button[aria-pressed=true] { border-color: var(--shade) var(--lit) var(--lit) var(--shade); background: #3f5053; color: var(--hot); }
+    #card .camera button:focus-visible { outline: 2px solid var(--hot); }
+
+    /* The death report: the toll as one bar split by cause, then a bar a cause. */
+    .toll-total { font-size: 22px; font-weight: 700; }
+    .toll-total small { font-size: 12px; font-weight: 400; opacity: 0.7; margin-left: 6px; }
+    .stack { display: flex; height: 18px; margin: 8px 0 14px; background: rgb(0 0 0 / 0.35); border-radius: 4px; overflow: hidden; }
+    .stack div { height: 100%; }
+    .chart { display: grid; grid-template-columns: max-content 1fr max-content; gap: 6px 10px; align-items: center; font-variant-numeric: tabular-nums; }
+    .chart .track { height: 12px; background: rgb(0 0 0 / 0.35); border-radius: 3px; overflow: hidden; }
+    .chart .fill { height: 100%; border-radius: 3px; }
+    .chart .count { text-align: right; }
+    .chart .count small { opacity: 0.65; margin-left: 4px; }
+    .chart .none { opacity: 0.45; }
+    #deaths { width: min(92vw, 520px); }
+    #deaths h3, #report h3 { margin: 16px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; opacity: 0.7; }
+
+    /* Zomstagram: a phone. */
+    #social { background: none; border: 0; }
+    .phone { width: 280px; height: min(540px, 80vh); display: flex; flex-direction: column; background: #101014; border: 6px solid #2a2a30; border-radius: 28px; overflow: hidden; box-shadow: 0 6px 24px rgb(0 0 0 / 0.6); }
+    /* The phone's own strip: the hour of the city on the left, the camera's dot, then signal and battery. */
+    .phone .statusbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 7px 16px 2px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: move; }
+    .phone .statusbar .notch { width: 10px; height: 10px; border-radius: 50%; background: #2a2a30; }
+    .phone .statusbar .right { display: flex; gap: 4px; justify-content: flex-end; align-items: center; }
+    .phone .statusbar svg { width: 14px; height: 14px; }
+    .phone .statusbar svg:last-child { width: 18px; height: 18px; }
+    /* The phone's own keys under the app: back shuts it, the ring goes to the newest posts. */
+    .phone .keys { display: flex; justify-content: space-around; align-items: center; padding: 4px 40px 6px; background: #08080b; }
+    .phone .keys button, .phone .keys span { all: unset; display: grid; place-items: center; width: 44px; height: 22px; opacity: 0.7; }
+    .phone .keys button { cursor: pointer; border-radius: 11px; }
+    .phone .keys button:hover, .phone .keys button:focus-visible { opacity: 1; background: #1b1b21; }
+    .phone .keys svg { width: 16px; height: 16px; }
+    .phone .title { background: #101014; padding: 6px 12px 8px; font-weight: 700; font-size: 19px; }
+    .phone .title button { background: none; border: 0; font-size: 16px; }
+    #feed { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 0; }
+    #feed li { border-bottom: 1px solid #25252b; }
+    #feed:empty::after { content: attr(data-empty); display: block; padding: 32px 16px; text-align: center; opacity: 0.55; }
+    #feed button { all: unset; display: block; box-sizing: border-box; width: 100%; padding: 10px 12px; cursor: pointer; }
+    #feed button:hover, #feed button:focus-visible { background: #1b1b21; }
+    #feed .by { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+    #feed .face { flex: none; display: grid; border-radius: 50%; overflow: hidden; }
+    #feed .likes { margin-top: 6px; opacity: 0.6; font-size: 11px; }
+    .phone .empty { padding: 24px; text-align: center; opacity: 0.6; }
+    .phone nav { display: flex; justify-content: space-around; padding: 8px 0 10px; border-top: 1px solid #25252b; font-size: 17px; }
+
+    #end { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); text-align: center; font-size: 20px; padding: 20px 28px; z-index: 20; }
+    #end button { margin-top: 10px; font-size: 14px; padding: 6px 12px; }
+    dialog:not(.win) { border: 2px solid; border-color: var(--lit) var(--shade) var(--shade) var(--lit); background: var(--face); color: inherit; padding: 20px; min-width: 280px; max-width: min(92vw, 680px); max-height: 86vh; overflow: auto; }
     dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     dialog h1 { margin: 0 0 12px; font-size: 20px; }
-    dialog label { display: block; margin: 12px 0 4px; }
+    dialog:not(.win) label { display: block; margin: 12px 0 4px; }
     dialog .row { display: flex; gap: 8px; align-items: center; }
-    dialog input[type=number], dialog input[type=range] { flex: 1; min-width: 0; }
-    dialog button { padding: 6px 12px; }
+    dialog input[type=number], dialog input[type=range], dialog .row select { flex: 1; min-width: 0; }
+
     dialog .go { margin-top: 16px; width: 100%; }
+    dialog svg { width: 100%; height: auto; background: #0c0c10; }
+    #report-timeline { padding-left: 0; list-style: none; max-height: 240px; overflow: auto; font-size: 13px; }
+    #report-timeline .head { font-weight: 600; }
+    #report-timeline time { opacity: 0.6; margin-right: 6px; }
+    /* The military dispatch: an olive order sheet, and the force's strength as bars that grow
+       with it. The range input lies over the bars, unseen but for its focus ring, and does the work. */
+    #army { background: #2f3a22; border-color: #7d8f3a #1c2414 #1c2414 #7d8f3a; width: min(92vw, 440px); }
+    #army h1 { text-transform: uppercase; letter-spacing: 3px; color: #e8e2c0; border-bottom: 2px dashed #7d8f3a; padding-bottom: 8px; }
+    #army label { text-transform: uppercase; letter-spacing: 1px; font-size: 12px; opacity: 0.8; }
+    .force { position: relative; height: 84px; margin-top: 6px; }
+    #squads-bars { position: absolute; inset: 0; display: flex; align-items: flex-end; gap: 3px; }
+    #squads-bars i { flex: 1; background: rgb(0 0 0 / 0.35); border-radius: 2px 2px 0 0; transition: background 0.12s; }
+    #squads-bars i.on { background: linear-gradient(#c8d46a, #7d8f3a); }
+    #squads-bars i.on.heavy { background: linear-gradient(#ffb04a, #c2470a); }
+    #squads-bars i.on.max { background: linear-gradient(#ff5a4a, #9a1024); }
+    #squads { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+    .force:has(#squads:focus-visible) { outline: 2px solid var(--hot); outline-offset: 4px; }
+    #squads-out { display: flex; justify-content: space-between; align-items: baseline; margin-top: 8px; font-variant-numeric: tabular-nums; }
+    #squads-tier { font-size: 20px; text-transform: uppercase; letter-spacing: 2px; color: #e8e2c0; }
+    #army button[value=send] { background: #7a2a1a; border: 2px solid; border-color: #c96a4a #3a120a #3a120a #c96a4a; color: #fff; text-transform: uppercase; letter-spacing: 1px; flex: 1; }
+    #army button[value=cancel] { background: var(--face); border: 2px solid; border-color: var(--lit) var(--shade) var(--shade) var(--lit); }
+    #army button { cursor: pointer; }
+
+    @media (prefers-reduced-motion: no-preference) { #news.fresh { animation: flash 0.6s 3; } }
+    @keyframes flash { 50% { opacity: 0.2; } }
   </style>
 </head>
 <body>
   <canvas id="view"></canvas>
-  <div id="seed-label"></div>
-  <div id="clock"></div>
-  <div id="danger"></div>
-  <div id="counts"></div>
-  <div id="tools">
-    <fieldset>
-      <legend>Tool</legend>
-      <label><input id="tool-hand" type="radio" name="tool" checked> Hand (1)</label>
-      <label><input id="tool-zombie" type="radio" name="tool"> Zombie (2)</label>
-    </fieldset>
-    <fieldset>
-      <legend>Strain</legend>
-      <label><input id="dna-runner" type="checkbox"> Runner</label>
-      <label><input id="dna-instant" type="checkbox"> Instant</label>
-      <label><input id="dna-swarm" type="checkbox"> Swarm</label>
-    </fieldset>
+  <header id="top" class="bar">
+    <div class="group raised">
+      <button id="menu-open" class="btn raised" type="button" title="Menu" aria-label="Menu" aria-haspopup="menu" aria-expanded="false" data-i18n-title>
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2" y="3" width="12" height="2"/><rect x="2" y="7" width="12" height="2"/><rect x="2" y="11" width="12" height="2"/></svg>
+      </button>
+      <button id="turn-left" class="btn raised" type="button" title="Rotate left (Q)" data-i18n-title aria-label="Rotate the view left">⟲</button>
+      <button id="turn-right" class="btn raised" type="button" title="Rotate right (E)" data-i18n-title aria-label="Rotate the view right">⟳</button>
+    </div>
+    <div class="group raised" role="radiogroup" aria-label="Tools">
+      <label class="tool" title="Hand: drag the view, click a person (H)" data-i18n-title><input id="tool-hand" type="radio" name="tool" checked aria-label="Hand tool"><span class="btn raised">✋<kbd>H</kbd></span></label>
+      <label class="tool" title="Zombie: click to place one, or to turn a person (Z)" data-i18n-title><input id="tool-zombie" type="radio" name="tool" aria-label="Zombie tool"><span class="btn raised">🧟<kbd>Z</kbd></span></label>
+      <label class="tool" title="Fire: click to light a building (F)" data-i18n-title><input id="tool-fire" type="radio" name="tool" aria-label="Fire tool"><span class="btn raised">🔥<kbd>F</kbd></span></label>
+    </div>
+    <div class="group raised">
+      <button id="dna-open" class="btn raised" type="button" title="Strains (G)" data-i18n-title aria-label="Strains"><i data-lucide="dna"></i><kbd>G</kbd></button>
+      <button id="social-open" class="btn raised" type="button" title="Zomstagram (I)" data-i18n-title aria-label="Zomstagram"><i data-lucide="smartphone"></i><kbd>I</kbd></button>
+      <button id="news-open" class="btn raised" type="button" title="News (N)" data-i18n-title aria-label="News"><i data-lucide="newspaper"></i><kbd>N</kbd></button>
+      <span class="gap"></span>
+      <button id="deaths-open" class="btn raised" type="button" title="Death report (K)" data-i18n-title aria-label="Death report"><i data-lucide="skull"></i><kbd>K</kbd></button>
+      <button id="army-open" class="btn raised" type="button" title="Send the army (M)" data-i18n-title aria-label="Send the army"><i data-lucide="swords"></i><kbd>M</kbd></button>
+      <button id="legend-open" class="btn raised" type="button" title="Legend (L)" data-i18n-title aria-label="Legend"><i data-lucide="circle-question-mark"></i><kbd>L</kbd></button>
+    </div>
+  </header>
+  <div id="wanted" role="status"><span id="stars"></span><span id="danger"></span></div>
+  <div id="menu" class="raised" role="menu" hidden>
+    <button id="menu-new" type="button" role="menuitem" data-i18n>New game</button>
+    <button id="menu-options" type="button" role="menuitem" data-i18n>Options</button>
   </div>
-  <div id="turn">
-    <select id="speed" title="Speed (+ and −)" aria-label="Speed"></select>
-    <button id="turn-left" type="button" title="Turn the view left (Q)" aria-label="Turn the view left">⟲</button>
-    <button id="turn-right" type="button" title="Turn the view right (E)" aria-label="Turn the view right">⟳</button>
+  <div id="labels" aria-hidden="true"></div>
+  <div id="toast" class="raised" role="status" aria-live="polite"></div>
+  <footer id="bottom" class="bar">
+    <button id="status" class="raised" type="button" title="The people in detail" data-i18n-title>
+      <span class="meter" style="--c: #4fae7c"><i data-lucide="users"></i><span class="track"><span id="bar-alive" class="fill"></span></span><b id="headcount"></b></span>
+      <span class="meter" style="--c: #8a8a92"><i data-lucide="skull"></i><span class="track"><span id="bar-dead" class="fill"></span></span><b id="deadcount"></b></span>
+      <span class="meter" style="--c: var(--hot)"><i data-lucide="ghost"></i><span class="track"><span id="bar-fear" class="fill"></span></span><b id="fear"></b></span>
+    </button>
+    <div id="ticker" class="sunk" role="button" tabindex="0" title="Open this in its window" data-i18n-title>
+      <div id="news" aria-live="polite"></div>
+    </div>
+    <div id="when" class="raised">
+      <span id="clock"></span><span id="pace-box"><i data-lucide="pause" class="at-paused"></i><i data-lucide="play" class="at-play"></i><i data-lucide="fast-forward" class="at-fast"></i><span id="pace"></span></span>
+      <select id="speed" title="Speed (+ and −)" data-i18n-title aria-label="Speed"></select>
+      <div id="speeds" class="seg" role="group" aria-label="Speed">
+        <button id="pause" type="button" title="Pause (P)" data-i18n-title aria-label="Pause or resume" aria-pressed="false">
+          <i data-lucide="pause" class="icon-pause"></i><i data-lucide="play" class="icon-play"></i>
+        </button>
+        <button id="speed-more-open" type="button" title="More speeds" data-i18n-title aria-haspopup="menu" aria-expanded="false">…</button>
+        <div id="speed-more" class="raised" role="menu" hidden></div>
+      </div>
+    </div>
+  </footer>
+
+  <dialog id="population" class="win raised" style="left: 8px; bottom: 72px">
+    <div class="title"><span data-i18n>The people</span><button type="button" data-close aria-label="Close">✕</button></div>
+    <div class="body">
+      <div class="well">
+        <div id="makeup"><div id="ring"><div><b id="ring-pct"></b><small data-i18n>alive</small></div></div><div id="tiles"></div></div>
+        <svg id="history" viewBox="0 0 600 120" preserveAspectRatio="none" role="img" aria-label="Alive, bitten, zombies and dead by the hour"></svg>
+      </div>
+      <div id="counts"></div><div id="seed-label"></div>
+    </div>
+  </dialog>
+  <dialog id="dna" class="win raised" style="right: 8px; top: 50px">
+    <div class="title"><span data-i18n>Strains</span><button type="button" data-close aria-label="Close">✕</button></div>
+    <div class="body lab">
+      <div class="hexes" role="group" aria-label="Mutations">
+        <label class="hex" data-strain="runner"><input id="dna-runner" type="checkbox" aria-label="Runner"><span class="cell"><i>🏃</i><b data-i18n>Runner</b></span></label>
+        <label class="hex" data-strain="instant"><input id="dna-instant" type="checkbox" aria-label="Instant"><span class="cell"><i>🩸</i><b data-i18n>Instant</b></span></label>
+        <label class="hex" data-strain="swarm"><input id="dna-swarm" type="checkbox" aria-label="Swarm"><span class="cell"><i>🧠</i><b data-i18n>Swarm</b></span></label>
+      </div>
+      <div id="dna-info"><h3 id="dna-name"></h3><p id="dna-text"></p></div>
+      <div id="dna-traits"></div>
+    </div>
+  </dialog>
+  <dialog id="newswin" class="win raised" style="right: 8px; top: 170px">
+    <div class="title"><span data-i18n>News</span><button type="button" data-close aria-label="Close">✕</button></div>
+    <div class="body"><ul id="news-list"></ul></div>
+  </dialog>
+  <dialog id="legendwin" class="win raised" style="left: 8px; top: 50px">
+    <div class="title"><span data-i18n>Legend</span><button type="button" data-close aria-label="Close">✕</button></div>
+    <div class="body"><ul id="legend"></ul></div>
+  </dialog>
+  <dialog id="person" class="win raised" style="left: 8px; top: 50px">
+    <div class="title"><span id="card-name"></span><button type="button" data-close aria-label="Close">✕</button></div>
+    <div id="card" class="body">
+      <div class="head">
+        <span id="card-face"></span>
+        <div><div id="card-who"></div><div id="card-handle" class="who"></div></div>
+      </div>
+      <div id="card-doing" class="well"></div>
+      <div id="card-bars"></div>
+      <div id="card-tags"></div>
+      <div id="card-kin"><h3 id="card-home"></h3><ul id="card-family"></ul></div>
+      <div class="camera">
+        <button id="card-goto" type="button" title="Move the camera to this person" data-i18n-title>🎯 <span data-i18n>Go to</span></button>
+        <button id="card-follow" type="button" aria-pressed="false" title="Keep the camera on this person" data-i18n-title>🎥 <span data-i18n>Follow</span></button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="options" class="win raised">
+    <div class="title"><span data-i18n>Options</span><button type="button" data-close aria-label="Close">✕</button></div>
+    <div class="body">
+      <label><input id="opt-labels" type="checkbox"> <span data-i18n>Name the buildings on the map</span></label>
+      <label><span data-i18n>Language</span> <select id="opt-language"><option value="en">English</option><option value="ko">한국어</option></select></label>
+    </div>
+  </dialog>
+  <dialog id="stock" class="win raised">
+    <div class="title"><span id="stock-name"></span><button type="button" data-close aria-label="Close">✕</button></div>
+    <div class="body"><div id="stock-where" class="who"></div><div id="stock-rows"></div>
+      <div class="camera"><button id="stock-goto" type="button" title="Move the camera here" data-i18n-title>🎯 <span data-i18n>Go to</span></button></div></div>
+  </dialog>
+  <dialog id="social" class="win" style="right: 8px; top: 50px">
+    <div class="phone">
+      <div class="statusbar" aria-hidden="true"><span id="phone-time"></span><span class="notch"></span><span class="right"><i data-lucide="signal"></i><i data-lucide="wifi"></i><i data-lucide="battery-medium"></i></span></div>
+      <div class="title"><span>Zomstagram</span><button type="button" data-close aria-label="Close">✕</button></div>
+      <ol id="feed" aria-label="Posts"></ol>
+      <nav aria-hidden="true"><span>🏠</span><span>🔍</span><span>➕</span><span>♡</span><span>👤</span></nav>
+      <div class="keys">
+        <button id="phone-back" type="button" title="Close" data-i18n-title aria-label="Close"><i data-lucide="chevron-left"></i></button>
+        <button id="phone-home" type="button" title="Newest posts" data-i18n-title aria-label="Newest posts"><i data-lucide="circle"></i></button>
+        <span aria-hidden="true"><i data-lucide="chevron-right"></i></span>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="end" class="raised" hidden>
+    <div id="end-text"></div>
+    <button id="report-open" type="button" data-i18n>See the report</button>
   </div>
   <dialog id="setup">
     <form method="dialog">
-      <h1>Outbreak</h1>
-      <label for="seed">Seed</label>
+      <h1 data-i18n>New game</h1>
+      <label for="seed" data-i18n>Seed</label>
       <div class="row">
         <input id="seed" type="number" min="0" step="1" required>
-        <button id="reroll" type="button">Reroll</button>
+        <button id="reroll" type="button" data-i18n>Reroll</button>
       </div>
-      <label for="pop">Population</label>
+      <label for="size"><span data-i18n>Map size</span> · <span id="size-cells"></span></label>
+      <div class="row"><select id="size"></select></div>
+      <label for="pop" data-i18n>Population</label>
+      <div class="row"><input id="pop" type="range" min="100" step="100"><output id="pop-out" for="pop"></output></div>
+      <label for="police" data-i18n>Police</label>
+      <div class="row"><input id="police" type="range" min="0" step="1"><output id="police-out" for="police"></output></div>
+      <div class="row" style="margin-top: 16px">
+        <button value="start" style="flex: 1" data-i18n>Start</button>
+        <button id="setup-cancel" value="cancel" formnovalidate data-i18n>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="army">
+    <form method="dialog">
+      <h1 data-i18n>Military dispatch</h1>
+      <p data-i18n>Once called, the army cannot be recalled, and the city is sealed.</p>
+      <label for="squads" data-i18n>Strength of the force</label>
+      <div class="force">
+        <div id="squads-bars" aria-hidden="true"></div>
+        <input id="squads" type="range" min="1" step="1" aria-describedby="squads-out">
+      </div>
+      <output id="squads-out" for="squads"><b id="squads-tier"></b><span id="squads-count"></span></output>
+      <div class="row" style="margin-top: 16px">
+        <button value="send" data-i18n>Send them in</button>
+        <button value="cancel" data-i18n>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="deaths">
+    <form method="dialog">
+      <h1 data-i18n>Death report</h1>
+      <div id="deaths-table"></div>
+      <button class="go" data-i18n>Close</button>
+    </form>
+  </dialog>
+  <dialog id="report">
+    <form method="dialog">
+      <h1 id="report-title"></h1>
+      <svg id="report-chart" viewBox="0 0 600 200" role="img" aria-label="Alive, bitten, zombies and dead by the hour"></svg>
+      <div id="report-toll"></div>
+      <ol id="report-timeline"></ol>
       <div class="row">
-        <input id="pop" type="range" min="100" step="100">
-        <output id="pop-out" for="pop"></output>
+        <button>Close</button>
+        <button id="again" type="button" data-i18n>Set up again</button>
       </div>
-      <label for="police">Police</label>
-      <div class="row">
-        <input id="police" type="range" min="0" step="1">
-        <output id="police-out" for="police"></output>
-      </div>
-      <label for="medics">Medics</label>
-      <div class="row">
-        <input id="medics" type="range" min="0" step="1">
-        <output id="medics-out" for="medics"></output>
-      </div>
-      <button class="go">Build the city</button>
     </form>
   </dialog>
   <script type="module" src="/src/main.ts"></script>
