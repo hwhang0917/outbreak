@@ -2,7 +2,7 @@
 
 import { BufferAttribute, BufferGeometry, DataTexture, Mesh, MeshBasicMaterial, NearestFilter, OrthographicCamera, RGBAFormat, SRGBColorSpace, Scene, WebGLRenderer } from 'three'
 import { H, W, type City } from '../sim/city.ts'
-import { TILE, type View } from './iso.ts'
+import { TILE, cameraSide, type View } from './iso.ts'
 
 // The camera stands this far out along (1, 1, 1): past anything the city will ever hold.
 const CAMERA_OUT = W + H
@@ -29,7 +29,8 @@ export function createScene(canvas: HTMLCanvasElement, city: City): CityView {
     },
     render(view) {
       camera.zoom = view.zoom
-      camera.position.set(view.tx + CAMERA_OUT, CAMERA_OUT, view.tz + CAMERA_OUT)
+      const [sx, sz] = cameraSide(view.turn)
+      camera.position.set(view.tx + sx * CAMERA_OUT, CAMERA_OUT, view.tz + sz * CAMERA_OUT)
       camera.lookAt(view.tx, 0, view.tz)
       camera.updateProjectionMatrix()
       renderer.render(scene, camera)

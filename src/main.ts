@@ -2,7 +2,7 @@
 
 import { H, PEOPLE, W, generate, type City } from './sim/city.ts'
 import { createScene } from './view/scene.ts'
-import { pan, zoomAt, type View } from './view/iso.ts'
+import { pan, rotate, zoomAt, type View } from './view/iso.ts'
 
 const SEED_MAX = 1e6
 // Wheel travel that doubles or halves the zoom.
@@ -49,7 +49,8 @@ else {
 function start(seed: number, people: number): void {
   const city = generate(seed, people)
   const scene = createScene(canvas, city)
-  const view: View = { tx: num('cx', W / 2), tz: num('cy', H / 2), zoom: 1 }
+  const view: View = { tx: num('cx', W / 2), tz: num('cy', H / 2), zoom: 1, turn: 0 }
+  rotate(view, num('turn', 0))
   zoomAt(view, num('zoom', 1), 0, 0, 0, 0)
   $('seed-label').textContent = `seed ${seed}`
   window.__city = city
@@ -79,6 +80,14 @@ function start(seed: number, people: number): void {
     pan(view, e.movementX, e.movementY)
     paint()
   }
+  // ponytail: the turn snaps; tween it if it feels abrupt.
+  const turn = (by: number): void => { rotate(view, by); paint() }
+  $('turn-left').onclick = () => turn(-1)
+  $('turn-right').onclick = () => turn(1)
+  addEventListener('keydown', e => {
+    if (e.key === 'q' || e.key === 'Q') turn(-1)
+    else if (e.key === 'e' || e.key === 'E') turn(1)
+  })
   canvas.addEventListener('wheel', e => {
     e.preventDefault()
     zoomAt(view, view.zoom * 2 ** (-e.deltaY / WHEEL_DOUBLE), e.offsetX, e.offsetY, canvas.clientWidth, canvas.clientHeight)
