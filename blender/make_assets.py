@@ -4,7 +4,9 @@
 #
 # Conventions: 1 unit = 1 cell; the origin is the bottom centre of a 1 x 1 footprint;
 # the front faces Blender -Y (+Z in Three.js); colour is a vertex colour, no textures,
-# no materials. Budget: under 150 triangles a prop (12 a box).
+# no materials. Every box has its edges bevelled, so nothing is razor sharp. Furniture
+# comes in variants (prop-bed-a, -b, ...), of which the game picks one a cell. The
+# figure's parts are unit shapes in white and grey, sized and tinted by the game.
 
 import json
 import os
@@ -29,7 +31,7 @@ RACK = '#e8c547'
 WARD = '#d8ddd0'
 MEDIC = '#3ddc6a'
 LAMP = '#ffc46e'
-# The figure is white and grey: the game tints each one by who they are.
+# The figure's parts are white and grey: the game tints each by who they are.
 WHITE = '#ffffff'
 SHADE = '#b8b8b8'
 
@@ -101,11 +103,6 @@ PROPS = {
         (-0.04, -0.06, 0.10, 0.04, 0.10, 0.85, DARK),
         (0.24, -0.06, 0.10, 0.32, 0.10, 0.85, DARK),
     ],
-    'figure': [
-        (-0.12, -0.08, 0.00, 0.12, 0.08, 0.30, SHADE),
-        (-0.16, -0.10, 0.30, 0.16, 0.10, 0.62, WHITE),
-        (-0.10, -0.10, 0.62, 0.10, 0.10, 0.82, WHITE),
-    ],
     'street-lamp': [
         (-0.10, -0.10, 0.00, 0.10, 0.10, 0.10, DARK),
         (-0.04, -0.04, 0.10, 0.04, 0.04, 1.80, DARK),
@@ -113,6 +110,163 @@ PROPS = {
         (-0.10, -0.42, 1.66, 0.10, -0.22, 1.74, LAMP),
     ],
 }
+
+# How round the edges are: a bevel this wide, or a fifth of a box's thinnest side if that is less.
+BEVEL = 0.012
+WALL = '#5a5a64'
+WALL_FOOT = '#3d3d46'
+WALL_TOP = '#74747f'
+DOOR_DEAD = '#3a2412'
+SOIL = '#5c4326'
+LEAF = '#5fae3f'
+LEAF_DARK = '#3d7d2c'
+GOLD = '#e0b83a'
+GLASS = '#9fd0e8'
+ARMY = '#6b7a3a'
+ARMY_DARK = '#4a5628'
+RED = '#b5483c'
+GREEN = '#4f9a5a'
+CREAM = '#e8e2d2'
+ORANGE = '#d77a2f'
+PAPER = '#f4f1e6'
+BOOK = '#7a4fa0'
+
+
+def recolour(boxes, swap):
+    """The same boxes with some colours changed for others."""
+    return [box[:6] + (swap.get(box[6], box[6]),) + box[7:] for box in boxes]
+
+
+def variants():
+    """Every model to build: the furniture in its variants, the lamp, and the figure's parts."""
+    base = PROPS
+    desk = base['prop-desk'][:5]
+    out = {
+        'prop-bed-a': base['prop-bed'],
+        'prop-bed-b': recolour(base['prop-bed'], {BLANKET: RED}),
+        'prop-bed-c': recolour(base['prop-bed'], {BLANKET: GREEN, WOOD: WOOD_LIGHT}) + [(-0.30, -0.10, 0.32, 0.30, 0.02, 0.34, CREAM)],
+        'prop-ward-a': base['prop-ward'],
+        'prop-ward-b': recolour(base['prop-ward'], {MEDIC: BLANKET}),
+        'prop-fridge-a': base['prop-fridge'],
+        'prop-fridge-b': recolour(base['prop-fridge'], {FRIDGE: CREAM}),
+        'prop-fridge-c': recolour(base['prop-fridge'], {FRIDGE: STEEL, STEEL: DARK}) + [(-0.24, -0.20, 0.90, 0.10, 0.10, 0.98, WOOD_LIGHT)],
+        'prop-desk-a': base['prop-desk'],
+        # A laptop and a spread of papers.
+        'prop-desk-b': desk + [(-0.30, -0.06, 0.44, 0.02, 0.18, 0.46, DARK), (-0.30, 0.16, 0.44, 0.02, 0.19, 0.64, DARK),
+                               (0.10, -0.20, 0.44, 0.34, 0.02, 0.45, PAPER), (0.16, 0.06, 0.44, 0.38, 0.24, 0.455, PAPER)],
+        # A lamp and a pile of books.
+        'prop-desk-c': desk + [(-0.34, 0.10, 0.44, -0.22, 0.22, 0.47, DARK), (-0.29, 0.15, 0.47, -0.27, 0.17, 0.70, DARK),
+                               (-0.36, 0.02, 0.68, -0.20, 0.20, 0.74, LAMP), (0.10, -0.10, 0.44, 0.34, 0.08, 0.49, BOOK),
+                               (0.12, -0.08, 0.49, 0.32, 0.06, 0.53, RED), (0.14, -0.07, 0.53, 0.30, 0.05, 0.56, GREEN)],
+        'prop-counter-a': base['prop-counter'],
+        'prop-counter-b': recolour(base['prop-counter'], {WOOD: STEEL}) + [(-0.40, -0.10, 0.52, -0.24, 0.06, 0.70, ORANGE), (-0.10, -0.08, 0.52, 0.04, 0.06, 0.60, RED)],
+        'prop-shelf-a': base['prop-shelf'],
+        'prop-shelf-b': recolour(base['prop-shelf'], {STOCK: ORANGE}),
+        'prop-shelf-c': recolour(base['prop-shelf'], {STOCK: BLANKET, STEEL: WOOD}) + [(0.12, -0.16, 0.78, 0.38, 0.16, 0.90, RED), (0.32, -0.16, 0.46, 0.38, 0.16, 0.60, CREAM)],
+        # A café's or a restaurant's table: a top on a foot, with a stool either side; and one laid for a meal.
+        'prop-table-a': [(-0.30, -0.30, 0.36, 0.30, 0.30, 0.42, WOOD_LIGHT), (-0.05, -0.05, 0.0, 0.05, 0.05, 0.36, DARK),
+                         (-0.16, -0.16, 0.0, 0.16, 0.16, 0.04, DARK), (-0.46, -0.10, 0.0, -0.34, 0.10, 0.24, WOOD),
+                         (0.34, -0.10, 0.0, 0.46, 0.10, 0.24, WOOD)],
+        'prop-table-b': [(-0.32, -0.32, 0.36, 0.32, 0.32, 0.42, CREAM), (-0.05, -0.05, 0.0, 0.05, 0.05, 0.36, DARK),
+                         (-0.16, -0.16, 0.0, 0.16, 0.16, 0.04, DARK), (-0.46, -0.10, 0.0, -0.34, 0.10, 0.24, WOOD),
+                         (0.34, -0.10, 0.0, 0.46, 0.10, 0.24, WOOD), (-0.20, -0.08, 0.42, -0.06, 0.06, 0.44, PAPER),
+                         (0.06, -0.08, 0.42, 0.20, 0.06, 0.44, PAPER), (-0.03, -0.03, 0.42, 0.03, 0.03, 0.52, RED)],
+        # A kitchen's range: a steel body, an oven door, burners, and a pot on.
+        'prop-stove-a': [(-0.42, -0.30, 0.0, 0.42, 0.30, 0.50, STEEL), (-0.34, -0.31, 0.10, 0.34, -0.29, 0.38, DARK),
+                         (-0.30, -0.14, 0.50, -0.06, 0.10, 0.52, DARK), (0.06, -0.14, 0.50, 0.30, 0.10, 0.52, DARK),
+                         (0.08, -0.12, 0.52, 0.28, 0.08, 0.68, WALL_FOOT), (-0.42, 0.24, 0.50, 0.42, 0.30, 0.72, STEEL)],
+        # A cell's length of a holding cell's bars, along the north edge of its cell: two rails and the bars between.
+        'cell-bars': [(-0.5, 0.45, 0.0, 0.5, 0.5, 0.05, DARK, 0.0), (-0.5, 0.45, 0.90, 0.5, 0.5, 0.96, DARK, 0.0)]
+        + [(x - 0.015, 0.46, 0.05, x + 0.015, 0.49, 0.90, STEEL, 0.0) for x in (-0.45, -0.27, -0.09, 0.09, 0.27, 0.45)],
+        'prop-rack-a': base['prop-rack'],
+        'street-lamp': base['street-lamp'] + [(-0.14, -0.14, 0.10, 0.14, 0.14, 0.16, DARK)],
+        # A wall block: a dark footing, the wall, a lighter coping on top. A unit cell, a unit high.
+        'wall': [(-0.5, -0.5, 0.0, 0.5, 0.5, 1.0, WALL, 0.0), (-0.52, -0.52, 0.0, 0.52, 0.52, 0.14, WALL_FOOT, 0.02),
+                 (-0.53, -0.53, 0.88, 0.53, 0.53, 1.0, WALL_TOP, 0.03), (-0.505, -0.505, 0.42, 0.505, 0.505, 0.45, WALL_FOOT, 0.0),
+                 (-0.505, -0.505, 0.66, 0.505, 0.505, 0.69, WALL_FOOT, 0.0)],
+        # A wall holed through: the footing left standing in stumps, and the rubble of the rest.
+        'wall-broken': [(-0.52, -0.52, 0.0, -0.20, 0.52, 0.16, WALL_FOOT, 0.03), (0.24, -0.52, 0.0, 0.52, 0.52, 0.22, WALL_FOOT, 0.03),
+                        (-0.50, -0.50, 0.16, -0.30, -0.10, 0.48, WALL, 0.04), (0.30, 0.10, 0.22, 0.50, 0.50, 0.40, WALL, 0.04),
+                        (-0.12, -0.30, 0.0, 0.14, -0.06, 0.16, WALL, 0.05), (-0.02, 0.12, 0.0, 0.20, 0.36, 0.11, WALL_TOP, 0.04),
+                        (-0.34, 0.20, 0.0, -0.16, 0.38, 0.09, WALL, 0.03), (0.02, -0.02, 0.0, 0.12, 0.08, 0.07, WALL_TOP, 0.02),
+                        (0.14, -0.44, 0.0, 0.22, -0.36, 0.06, WALL_FOOT, 0.02)],
+        # A door: hung at x 0, a unit wide and high; two sunk panels a side and a handle.
+        'door': [(0.0, -0.07, 0.0, 1.0, 0.07, 1.0, WOOD, 0.015), (0.10, -0.085, 0.10, 0.46, 0.085, 0.90, WOOD_LIGHT, 0.01),
+                 (0.54, -0.085, 0.10, 0.90, 0.085, 0.90, WOOD_LIGHT, 0.01), (0.80, -0.13, 0.44, 0.87, 0.13, 0.54, STEEL, 0.015)],
+        # A door pounded or burnt through: a splintered stump on its hinges and planks on the floor.
+        'door-broken': [(0.0, -0.07, 0.0, 0.22, 0.07, 0.62, DOOR_DEAD, 0.01), (0.22, -0.06, 0.0, 0.34, 0.06, 0.30, DOOR_DEAD, 0.01),
+                        (0.30, -0.42, 0.0, 0.92, -0.26, 0.05, WOOD, 0.01), (0.42, 0.14, 0.0, 0.86, 0.30, 0.05, DOOR_DEAD, 0.01),
+                        (0.60, -0.14, 0.0, 0.78, 0.06, 0.04, WOOD_LIGHT, 0.01), (0.36, -0.20, 0.05, 0.50, -0.10, 0.09, WOOD_LIGHT, 0.01)],
+        # Crops, from a seeded mound to a ripe plant. Thousands stand in the fields, so their
+        # edges are left sharp: every triangle counts.
+        'crop-seed': [(-0.22, -0.22, 0.0, 0.22, 0.22, 0.05, SOIL, 0.0), (-0.04, -0.04, 0.05, 0.04, 0.04, 0.09, LEAF, 0.0)],
+        'crop-sprout': [(-0.22, -0.22, 0.0, 0.22, 0.22, 0.05, SOIL, 0.0), (-0.03, -0.03, 0.05, 0.03, 0.03, 0.24, LEAF, 0.0),
+                        (-0.14, -0.03, 0.16, 0.14, 0.03, 0.20, LEAF, 0.0)],
+        'crop-grown': [(-0.22, -0.22, 0.0, 0.22, 0.22, 0.05, SOIL, 0.0), (-0.035, -0.035, 0.05, 0.035, 0.035, 0.52, LEAF_DARK, 0.0),
+                       (-0.22, -0.04, 0.22, 0.22, 0.04, 0.27, LEAF, 0.0), (-0.04, -0.20, 0.36, 0.04, 0.20, 0.41, LEAF, 0.0)],
+        'crop-ripe': [(-0.22, -0.22, 0.0, 0.22, 0.22, 0.05, SOIL, 0.0), (-0.035, -0.035, 0.05, 0.035, 0.035, 0.62, LEAF_DARK, 0.0),
+                      (-0.22, -0.04, 0.22, 0.22, 0.04, 0.27, LEAF, 0.0), (-0.04, -0.20, 0.38, 0.04, 0.20, 0.43, LEAF, 0.0),
+                      (-0.08, -0.08, 0.56, 0.08, 0.08, 0.84, GOLD, 0.0)],
+        # A tuft of grass: a few blades of different heights.
+        'grass': [(-0.20, -0.04, 0.0, -0.14, 0.02, 0.16, LEAF, 0.0), (-0.02, 0.10, 0.0, 0.04, 0.16, 0.22, LEAF_DARK, 0.0),
+                  (0.14, -0.14, 0.0, 0.20, -0.08, 0.13, LEAF, 0.0), (0.02, -0.02, 0.0, 0.07, 0.03, 0.10, LEAF_DARK, 0.0)],
+        # A park's tree and bench.
+        'tree': [(-0.10, -0.10, 0.0, 0.10, 0.10, 0.70, WOOD, 0.03), (-0.46, -0.46, 0.60, 0.46, 0.46, 1.20, LEAF_DARK, 0.16),
+                 (-0.34, -0.34, 1.10, 0.34, 0.34, 1.60, LEAF, 0.14), (-0.20, -0.20, 1.52, 0.20, 0.20, 1.86, LEAF, 0.1)],
+        'bench': [(-0.42, -0.14, 0.20, 0.42, 0.14, 0.25, WOOD_LIGHT), (-0.42, 0.10, 0.25, 0.42, 0.14, 0.50, WOOD_LIGHT),
+                  (-0.38, -0.12, 0.0, -0.32, 0.12, 0.20, DARK), (0.32, -0.12, 0.0, 0.38, 0.12, 0.20, DARK)],
+        # A police barricade: two feet and a striped board, a cell wide.
+        'barricade': [(-0.44, -0.16, 0.0, -0.36, 0.16, 0.08, DARK), (0.36, -0.16, 0.0, 0.44, 0.16, 0.08, DARK),
+                      (-0.42, -0.03, 0.08, -0.38, 0.03, 0.62, STEEL), (0.38, -0.03, 0.08, 0.42, 0.03, 0.62, STEEL),
+                      (-0.48, -0.035, 0.40, 0.48, 0.035, 0.60, PAPER), (-0.36, -0.04, 0.40, -0.18, 0.04, 0.60, RED),
+                      (-0.04, -0.04, 0.40, 0.14, 0.04, 0.60, RED), (0.28, -0.04, 0.40, 0.46, 0.04, 0.60, RED),
+                      (-0.48, -0.035, 0.16, 0.48, 0.035, 0.26, BLANKET)],
+        # A wall block with a window through it: the footing, a sill, glass between two posts, the coping.
+        # The glass runs along x; the game turns it to lie along its wall.
+        'wall-window': [(-0.52, -0.52, 0.0, 0.52, 0.52, 0.14, WALL_FOOT, 0.02), (-0.5, -0.5, 0.14, 0.5, 0.5, 0.40, WALL, 0.0),
+                        (-0.5, -0.5, 0.40, -0.36, 0.5, 0.88, WALL, 0.0), (0.36, -0.5, 0.40, 0.5, 0.5, 0.88, WALL, 0.0),
+                        (-0.36, -0.10, 0.40, 0.36, 0.10, 0.88, GLASS, 0.0), (-0.02, -0.14, 0.40, 0.02, 0.14, 0.88, WALL_TOP, 0.0),
+                        (-0.40, -0.16, 0.38, 0.40, 0.16, 0.42, WALL_TOP, 0.0), (-0.53, -0.53, 0.88, 0.53, 0.53, 1.0, WALL_TOP, 0.03)],
+        # A broom, hanging from the hands that hold it: a long handle, a binding, and a wide head of bristles.
+        'broom': [(-0.012, -0.012, -0.60, 0.012, 0.012, 0.0, WOOD_LIGHT, 0.004), (-0.17, -0.045, -0.62, 0.17, 0.045, -0.57, DARK, 0.008),
+                  (-0.19, -0.06, -0.76, 0.19, 0.06, -0.61, GOLD, 0.012)],
+        # A rifle, hanging from the hand that holds it: stock, body, magazine, barrel.
+        'rifle': [(-0.022, -0.03, -0.12, 0.022, 0.05, 0.0, WOOD, 0.006), (-0.02, -0.022, -0.30, 0.02, 0.03, -0.10, DARK, 0.005),
+                  (-0.014, 0.03, -0.24, 0.014, 0.085, -0.16, DARK, 0.004), (-0.01, -0.01, -0.44, 0.01, 0.012, -0.30, STEEL, 0.003),
+                  (-0.006, -0.03, -0.20, 0.006, -0.02, -0.14, STEEL, 0.0)],
+        # The army's vehicles, at their real size, nose towards +x.
+        'truck': [(-1.5, -0.62, 0.32, 1.5, 0.62, 0.52, ARMY_DARK, 0.03), (-1.45, -0.6, 0.52, 0.55, 0.6, 1.30, ARMY, 0.08),
+                  (0.62, -0.58, 0.52, 1.45, 0.58, 1.15, ARMY_DARK, 0.06), (1.0, -0.5, 0.80, 1.47, 0.5, 1.08, GLASS, 0.0),
+                  (-1.2, -0.7, 0.0, -0.8, -0.5, 0.42, DARK, 0.08), (-1.2, 0.5, 0.0, -0.8, 0.7, 0.42, DARK, 0.08),
+                  (-0.4, -0.7, 0.0, 0.0, -0.5, 0.42, DARK, 0.08), (-0.4, 0.5, 0.0, 0.0, 0.7, 0.42, DARK, 0.08),
+                  (0.85, -0.7, 0.0, 1.25, -0.5, 0.42, DARK, 0.08), (0.85, 0.5, 0.0, 1.25, 0.7, 0.42, DARK, 0.08)],
+        'tank': [(-1.5, -0.95, 0.0, 1.5, -0.55, 0.5, DARK, 0.1), (-1.5, 0.55, 0.0, 1.5, 0.95, 0.5, DARK, 0.1),
+                 (-1.35, -0.6, 0.22, 1.35, 0.6, 0.72, ARMY, 0.08), (1.1, -0.55, 0.3, 1.6, 0.55, 0.62, ARMY_DARK, 0.1),
+                 (-0.6, -0.5, 0.72, 0.5, 0.5, 1.12, ARMY_DARK, 0.1), (0.4, -0.09, 0.84, 2.1, 0.09, 1.0, ARMY_DARK, 0.03),
+                 (2.0, -0.12, 0.81, 2.2, 0.12, 1.03, DARK, 0.02), (-0.3, -0.18, 1.12, 0.05, 0.18, 1.24, ARMY, 0.03)],
+        'chopper': [(-0.9, -0.42, 0.25, 0.7, 0.42, 1.05, ARMY, 0.14), (0.6, -0.36, 0.3, 1.15, 0.36, 0.95, GLASS, 0.12),
+                    (-2.4, -0.09, 0.62, -0.85, 0.09, 0.82, ARMY_DARK, 0.03), (-2.5, -0.03, 0.6, -2.2, 0.03, 1.25, ARMY_DARK, 0.02),
+                    (-0.2, -0.12, 1.05, 0.2, 0.12, 1.22, DARK, 0.03), (-0.7, -0.55, 0.0, 0.6, -0.48, 0.06, DARK, 0.0),
+                    (-0.7, 0.48, 0.0, 0.6, 0.55, 0.06, DARK, 0.0), (-0.4, -0.5, 0.06, -0.34, -0.42, 0.28, DARK, 0.0),
+                    (0.3, -0.5, 0.06, 0.36, -0.42, 0.28, DARK, 0.0), (-0.4, 0.42, 0.06, -0.34, 0.5, 0.28, DARK, 0.0),
+                    (0.3, 0.42, 0.06, 0.36, 0.5, 0.28, DARK, 0.0)],
+        # The rotor, apart, to be spun: two blades across each other.
+        'rotor': [(-2.0, -0.09, 0.0, 2.0, 0.09, 0.04, DARK, 0.0), (-0.09, -2.0, 0.0, 0.09, 2.0, 0.04, DARK, 0.0)],
+        # A cell's length of barbed wire: two crossed posts and three strands with barbs on them.
+        'wire': [(-0.46, -0.03, 0.0, -0.40, 0.03, 0.72, WOOD, 0.0), (0.40, -0.03, 0.0, 0.46, 0.03, 0.72, WOOD, 0.0),
+                 (-0.5, -0.012, 0.18, 0.5, 0.012, 0.21, STEEL, 0.0), (-0.5, -0.012, 0.40, 0.5, 0.012, 0.43, STEEL, 0.0),
+                 (-0.5, -0.012, 0.62, 0.5, 0.012, 0.65, STEEL, 0.0), (-0.22, -0.06, 0.16, -0.19, 0.06, 0.23, STEEL, 0.0),
+                 (0.10, -0.06, 0.38, 0.13, 0.06, 0.45, STEEL, 0.0), (-0.05, -0.06, 0.60, -0.02, 0.06, 0.67, STEEL, 0.0),
+                 (0.27, -0.06, 0.16, 0.30, 0.06, 0.23, STEEL, 0.0), (-0.32, -0.06, 0.38, -0.29, 0.06, 0.45, STEEL, 0.0)],
+        # The figure, as unit shapes: a limb hangs from its pivot, the others stand on theirs.
+        # The grey end of a limb is a hand or a shoe; the grey band on the torso a belt; the
+        # dark on the head the eyes, at the front.
+        'part-limb': [(-0.5, -0.5, -1.0, 0.5, 0.5, 0.0, WHITE, 0.2), (-0.52, -0.62, -1.0, 0.52, 0.52, -0.84, SHADE, 0.08)],
+        'part-torso': [(-0.5, -0.5, 0.0, 0.5, 0.5, 1.0, WHITE, 0.14), (-0.51, -0.52, 0.0, 0.51, 0.52, 0.13, SHADE, 0.03)],
+        'part-head': [(-0.5, -0.5, 0.0, 0.5, 0.5, 1.0, WHITE, 0.3, 2), (-0.30, -0.55, 0.46, -0.10, -0.47, 0.64, DARK), (0.10, -0.55, 0.46, 0.30, -0.47, 0.64, DARK)],
+        'part-hair': [(-0.5, -0.5, 0.0, 0.5, 0.5, 1.0, WHITE, 0.3), (-0.5, 0.15, -1.7, 0.5, 0.5, 0.0, WHITE, 0.1)],
+    }
+    return out
 
 
 def linear(hex_colour):
@@ -124,20 +278,28 @@ def linear(hex_colour):
 
 
 def make(name, boxes):
+    """A model from its boxes, each (x0, y0, z0, x1, y1, z1, colour[, bevel[, segments]])."""
     bm = bmesh.new()
     colours = []
-    for x0, y0, z0, x1, y1, z1, colour in boxes:
+    for index, (x0, y0, z0, x1, y1, z1, colour, *rest) in enumerate(boxes):
         v = [bm.verts.new((x, y, z)) for z in (z0, z1) for y in (y0, y1) for x in (x0, x1)]
-        for a, b, c, d in ((0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)):
-            bm.faces.new((v[a], v[b], v[c], v[d]))
-            colours.append(linear(colour))
+        faces = [bm.faces.new((v[a], v[b], v[c], v[d]))
+                 for a, b, c, d in ((0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5))]
+        # The colour rides on the faces as a material index, which the bevel's new faces inherit.
+        for face in faces:
+            face.material_index = index
+        colours.append(linear(colour))
+        width = min(rest[0] if rest else BEVEL, min(x1 - x0, y1 - y0, z1 - z0) / 5 if not rest else rest[0])
+        edges = {edge for face in faces for edge in face.edges}
+        if width > 0:
+            bmesh.ops.bevel(bm, geom=list(edges), offset=width, segments=rest[1] if len(rest) > 1 else 1, affect='EDGES', profile=0.5)
     mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)
     bm.free()
     attribute = mesh.color_attributes.new('Color', 'FLOAT_COLOR', 'CORNER')
     for polygon in mesh.polygons:
         for loop in polygon.loop_indices:
-            attribute.data[loop].color = colours[polygon.index]
+            attribute.data[loop].color = colours[polygon.material_index]
     return bpy.data.objects.new(name, mesh)
 
 
@@ -218,12 +380,13 @@ def run():
     scene = fresh_scene()
     report = {}
     objects = []
-    for i, (name, boxes) in enumerate(PROPS.items()):
+    for i, (name, boxes) in enumerate(variants().items()):
         obj = make(name, boxes)
         scene.collection.objects.link(obj)
         objects.append(obj)
         write_glb(obj, os.path.join(OUT, name + '.glb'))
-        report[name] = len(boxes) * 12
+        obj.data.calc_loop_triangles()
+        report[name] = len(obj.data.loop_triangles)
     for i, obj in enumerate(objects):
         obj.location.x = i * SPACING
     sheet(scene, len(objects))
