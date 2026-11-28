@@ -43,6 +43,8 @@ const HUNGER_SHOWS = 3600
 const WALK = [0.9, 0.6] as const
 const RUN = [1.4, 1.0] as const
 // Heights a lying figure lies at: on the ground, on a bed, over a shoulder.
+// How far towards the foot of a bed (its +z end; the pillow is at the other) a sleeper's feet are.
+const BED_FOOT = 0.4
 const LIE = { ground: 0.06, bed: 0.34, carried: 0.74 } as const
 
 // Each part: its size, and the pivot it turns about, from the feet (x right, y up, z forward).
@@ -240,7 +242,12 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         if (body) { lying = true; oy = LIE.ground }
         else if (state === S.Carried) { lying = true; oy = LIE.carried }
         else if (state === S.Down) { lying = true; oy = LIE.ground }
-        else if (!moving && (obj[c] === O.Bed || obj[c] === O.Ward) && (state === S.Idle || state === S.Quarantine || state === S.Restrained || state === S.Hide)) { lying = true; oy = LIE.bed }
+        else if (!moving && (obj[c] === O.Bed || obj[c] === O.Ward) && (state === S.Idle || state === S.Quarantine || state === S.Restrained || state === S.Hide)) {
+          // Along the bed with the head on its pillow, not wherever they stopped: lying across it they hung out over the floor.
+          lying = true; oy = LIE.bed
+          ox = c % W + 0.5; oz = Math.floor(c / W) + 0.5 + BED_FOOT
+          yaw[i] = 0; c1 = 1; s1 = 0
+        }
         // Asleep with no bed to lie on: on the floor at home.
         else if (!moving && !zombie && asleep(sim, i)) { lying = true; oy = LIE.ground }
         // Lying still, but for the breath.
