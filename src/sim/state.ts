@@ -20,6 +20,9 @@ export const OLD_AGE = [66, 88] as const
 export const FORCE_AGE = [24, 55] as const
 export const POLICE = 60
 export const MAX_POLICE = 200
+export const MEDICS = 30
+export const MAX_MEDICS = 100
+export const GUARDS = 8
 // Free slots kept for the zombies the player places.
 export const SPARE = 2048
 
@@ -47,13 +50,38 @@ export const RANK_STATION_EMPTIES = 2
 export const RANK_LINES = 3
 export const RANK_LOCKDOWN = 4
 export const RANK_OVERRUN = 5
+export const FEAR_UNIT = 0.004
+export const FEAR_HALF = 1800
+export const MAX_EVENTS = 1024
+// A hold with no end set yet: someone on the way to a trip, till they get there.
+export const NEVER = 0x7fffffff
+// The belly, in ticks of food: full is three days, and under two one is hungry.
+export const FOOD_FULL = 10800
+export const HUNGRY = 7200
+export const STARVING = 3600
+export const WITNESS_R = 6
 // A shot is kept this many ticks for the view to draw.
 export const FLASH_TICKS = 6
 
 export const A = { Civ: 0, Police: 1, Zombie: 2, None: 3, Medic: 4, Guard: 5, Soldier: 6 } as const
 // The spec's states by its numbers; the ones not here yet come with their slices.
-export const S = { Idle: 0, Going: 1, Flee: 2, Hide: 3, Wander: 4, Chase: 5, Patrol: 6, Engage: 7, Standby: 8, Respond: 9, Hold: 14 } as const
-export const CAUSE = { None: 0, Shot: 1, ZombieStarved: 2 } as const
+export const S = {
+  Idle: 0, Going: 1, Flee: 2, Hide: 3, Wander: 4, Chase: 5, Patrol: 6, Engage: 7, Standby: 8, Respond: 9, Collect: 10, Carry: 11,
+  Carried: 12, Quarantine: 13, Hold: 14, Jailed: 15, Muster: 16, Raid: 17, Down: 18, Restrained: 19,
+} as const
+export const CAUSE = { None: 0, Shot: 1, ZombieStarved: 2, Sedated: 3, Starved: 4, Heart: 5, Murdered: 6, Eaten: 7 } as const
+// What one is out for, till one gets there.
+export const TRIP = { None: 0, Browse: 1, Stroll: 2, Food: 3, Deliver: 4, Gawk: 5 } as const
+// The spec's events, in its order; FEAR_W is indexed by them and must grow with them.
+export const EV = {
+  Scared: 0, Bitten: 1, Turned: 2, Cured: 3, Gawk: 4, Shop: 5, Called: 6, Shot: 7, Line: 8, Pickup: 9, Arrived: 10, Mood: 11,
+  Breach: 12, Hungry: 13, Loot: 14, Looted: 15, Starving: 16, Arrested: 17, Callup: 18, Armed: 19, CallupOver: 20, BreakIn: 21,
+  Raided: 22, RaidEmpty: 23, CivShot: 24, Paid: 25, Broke: 26, Crook: 27, Haul: 28, Break: 29, Witness: 30, Collapse: 31,
+  Revived: 32, Lost: 33, Heist: 34, Murder: 35, Scavenged: 36,
+} as const
+export const FEAR_W = [
+  0.5, 2, 3, -2, 0, 0, 1, 1, 0.5, 0.5, 0, 0, 3, 0, 0, 0, 1, 0, 1, 0, 0.5, 3, 0, 0.5, 1, 0, 0, 0, 0, 1, 0.5, 0.5, -1, 0.5, 1, 2, 0.5,
+] as const
 
 export type Sim = {
   city: City
@@ -96,6 +124,27 @@ export type Sim = {
   // A zombie's clock: ticks till it starves.
   food: Int32Array
   fright: Uint8Array
+  // For a civilian `food` is the belly. Coins, the day last paid, and the trip under way (TRIP).
+  money: Int32Array
+  paid: Int16Array
+  trip: Uint8Array
+  // Meals carried: a farmer's harvest for a shop, or a looter's bag (which marks a criminal).
+  haul: Uint16Array
+  loot: Uint16Array
+  // The charge (1 a shop looted, 2 a home, 3 the armory, 4 a murder) and the convictions.
+  crime: Uint8Array
+  record: Uint8Array
+  // 0 honest, 1 turned by hunger, 2 born a criminal.
+  crook: Uint8Array
+  // The room one shops for, paying from its till: a nurse's errand. NONE for one's own.
+  errand: Int32Array
+  // 0 none, 1 a call-up rifle, 2 one taken in a break-in, 3 one off a body (and on a body: one lies there).
+  armed: Uint8Array
+  // Whom one carries and whom one is after, each a slot plus one.
+  carry: Int32Array
+  quarry: Int32Array
+  // A ward patient's chance of recovery, fixed as they are admitted.
+  cure: Float32Array
   // An officer's call: the building it came from, plus one.
   mark: Int32Array
   cause: Uint8Array
@@ -106,8 +155,15 @@ export type Sim = {
   zed: Uint16Array
   line: Uint8Array
   hp: Uint16Array
+  // The body lying on the cell, a slot plus one, and the ground's colour before any stain.
+  body: Int32Array
+  ground: Uint32Array
   // Per room: its open doors, broken doors and holes. A room with none is seen neither into nor out of.
   ways: Uint16Array
+  // Meals (a home's fridge, a shop's shelves), the household counted at the start, and coins in the till.
+  stock: Int32Array
+  heads: Uint16Array
+  till: Int32Array
 
   // Buckets of BUCKET by BUCKET cells, rebuilt each tick: bucket b lists its living from
   // bStart[b] and its zombies from bSplit[b] up to bStart[b + 1].
@@ -124,7 +180,16 @@ export type Sim = {
   infected: number
   zombies: number
   police: number
+  medics: number
+  guards: number
   dead: number
+  // The dead by cause (CAUSE), and how often each event has happened (EV).
+  toll: Int32Array
+  tally: Int32Array
+  // Public fear, 0 to 1.
+  fear: number
+  // Events not yet read, as event, slot pairs.
+  events: number[]
   // The middle of all the zombies, for the swarm.
   midX: number
   midY: number
@@ -151,8 +216,23 @@ export type Sim = {
   heading: number
   headingAt: number
 
+  // The collapsed waiting for a medic, the zombies strapped to ward beds, the bodies, and slots freed for reuse.
+  downs: number[]
+  restrained: number[]
+  bodies: number[]
+  free: number[]
+  // The armory: the rack's cell, the weapons on it, whether the call-up is on, and the guards the prison opened with.
+  rack: number
+  arms: number
+  callup: boolean
+  guards0: number
+  police0: number
+  breakOut: boolean
+
   shops: number[]
   station: number[]
+  hospital: number[]
+  prison: number[]
 }
 
 export const hourOf = (tick: number): number => tick % DAY_TICKS / TICKS_PER_HOUR

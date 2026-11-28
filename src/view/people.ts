@@ -16,12 +16,17 @@ const TINT = {
   person: new Color(PALETTE.person), scared: new Color(PALETTE.scared), bitten: new Color(PALETTE.bitten),
   zombie: new Color(PALETTE.zombie), runner: new Color(PALETTE.runner), instant: new Color(PALETTE.instant),
   swarm: new Color(PALETTE.swarm), police: new Color(PALETTE.police), line: new Color(PALETTE.line),
+  criminal: new Color(PALETTE.criminal), medic: new Color(PALETTE.medic), guard: new Color(PALETTE.guard),
 }
 
 function tint(sim: Sim, i: number): Color {
   if (sim.kind[i] === A.Zombie) return sim.runner ? TINT.runner : sim.instant ? TINT.instant : sim.swarm ? TINT.swarm : TINT.zombie
   if (sim.infect[i] > 0) return TINT.bitten
   if (sim.kind[i] === A.Police) return sim.state[i] === S.Hold ? TINT.line : TINT.police
+  if (sim.kind[i] === A.Medic) return TINT.medic
+  if (sim.kind[i] === A.Guard) return TINT.guard
+  // Whoever carries loot is a criminal till the bag is put away at home.
+  if (sim.loot[i] > 0) return TINT.criminal
   return sim.aware[i] > 0 ? TINT.scared : TINT.person
 }
 

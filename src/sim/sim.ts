@@ -5,12 +5,16 @@ import { FAMILY_MAX, H, K, NONE, O, PALETTE, T, W, Z, isDoor, pack, type City } 
 import { int, seeded, type Rng } from './rng.ts'
 import { createRoute, hop } from './route.ts'
 import { nearest, rebuild } from './sense.ts'
-import { call, dispatch, enlist, officer, rank } from './police.ts'
+import { call, dispatch, enlist, jailed, officer, rank } from './police.ts'
 import { hive, zombie } from './zombie.ts'
+import { arms, clockIn, dawnPay, deliver, lunch, nurse, provide, provision, take, unload, unloadHaul } from './life.ts'
+import { HEART_P, collapse, guard, medic, staff, ward } from './medic.ts'
+import { ARMS_PER_OFFICER, MUSTER_FLEE, RAID_FLEE, RAID_HOLD, armUp, atRack, raids } from './armory.ts'
 import {
-  A, ALARM_TICKS, AWARE_TICKS, BH, BITE_SLOW_MAX, BLOCKED_RANDOM, BLOCKED_REPLAN, BW, DAY_TICKS, DISPATCH_EVERY,
-  FLASH_TICKS, IDLE_SHUFFLE, OLD_AGE, OLD_EVERY, POLICE, POLL, S, SCAN, SCARE_FADE, SCARE_HOME, SCARE_MAX, SIGHT, SPARE,
-  START_HOUR, TICKS_PER_HOUR, ZOMBIE_FOOD, bucketOf, inMap, isNight, isOld, hourOf, type Sim,
+  A, ALARM_TICKS, AWARE_TICKS, BH, BITE_SLOW_MAX, BLOCKED_RANDOM, BLOCKED_REPLAN, BW, CAUSE, DAY_TICKS, DISPATCH_EVERY, EV,
+  FEAR_HALF, FEAR_UNIT, FEAR_W, FLASH_TICKS, GUARDS, IDLE_SHUFFLE, MAX_EVENTS, MEDICS, NEVER, OLD_AGE, OLD_EVERY, POLICE, POLL, S,
+  SCAN, SCARE_FADE, SCARE_HOME, SCARE_MAX, SIGHT, SPARE, STARVING, START_HOUR, TICKS_PER_HOUR, TRIP, ZOMBIE_FOOD, apart, bucketOf,
+  dayOf, inMap, isNight, isOld, hourOf, type Sim,
 } from './state.ts'
 
 export * from './state.ts'
@@ -40,6 +44,12 @@ export const FLEE_HOME_FAR = 200
 export const SPIRAL_FAR = 16
 export const SPIRAL_MAX = 24
 export const CORDON_HOLD = 900
+// From this much public fear nobody leaves home; under it the afraid go home early.
+export const FEAR_LOCK = 0.5
+export const FEAR_HOME_P = 0.02
+export const FEAR_HOLD = 600
+// What `armed` reads on a body with a gun by it, and on whoever takes that gun.
+export const ARMED_BODY = 3
 // Where a grown-up works, by the zone of their home, as [kind, weight]; NONE is no job.
 const WORK_ODDS = [
   [[NONE, 30], [K.Office, 50], [K.Shop, 20], [K.Senior, 3]],
@@ -52,18 +62,19 @@ const SEAT: Partial<Record<number, number>> = {
 }
 // Draws at a stroll for a street cell near the shop before its gate will do.
 const STROLL_TRIES = 8
-// A hold with no end set yet: someone on the way to a trip, till they get there.
-const NEVER = 0x7fffffff
 const SIM_SALT = 0x51ed270b
 const ZONES: readonly number[] = [Z.Downtown, Z.Suburb, Z.Rural]
 const SIDES = [1, -1, W, -W] as const
 const STAIN = pack(PALETTE.stain)
+const STARVED = pack(PALETTE.starved)
 // The colour a cell takes when its tile is broken for good.
 const BROKEN: Partial<Record<number, number>> = { [T.DoorBroken]: pack(PALETTE.doorBroken), [T.Hole]: pack(PALETTE.hole) }
 
-export function createSim(city: City, { hour = START_HOUR, police = POLICE } = {}): Sim {
+export function createSim(city: City, { hour = START_HOUR, police = POLICE, medics = MEDICS, guards = GUARDS } = {}): Sim {
   const ask = Math.max(0, city.people)
-  const cap = ask + police + SPARE
+  const cap = ask + police + medics + guards + SPARE
+  const rooms = city.rooms.length
+  const ofKind = (kind: number): number[] => city.rooms.flatMap((r, i) => r.kind === kind ? [i] : [])
   const buckets = BW * BH
   const sim: Sim = {
     city, route: createRoute(city), rng: seeded(Math.imul(city.seed, 0x9e3779b1) ^ SIM_SALT),
@@ -76,19 +87,29 @@ export function createSim(city: City, { hour = START_HOUR, police = POLICE } = {
     seen: new Int32Array(cap), zpos: new Int32Array(cap), aware: new Uint16Array(cap), infect: new Uint16Array(cap),
     cool: new Uint8Array(cap), bites: new Uint8Array(cap), stuck: new Uint8Array(cap), side: new Int16Array(cap),
     food: new Int32Array(cap), fright: new Uint8Array(cap), mark: new Int32Array(cap), cause: new Uint8Array(cap),
+    money: new Int32Array(cap), paid: new Int16Array(cap), trip: new Uint8Array(cap), haul: new Uint16Array(cap),
+    loot: new Uint16Array(cap), crime: new Uint8Array(cap), record: new Uint8Array(cap), crook: new Uint8Array(cap),
+    errand: new Int32Array(cap).fill(NONE), armed: new Uint8Array(cap), carry: new Int32Array(cap), quarry: new Int32Array(cap),
+    cure: new Float32Array(cap),
+    body: new Int32Array(W * H), ground: city.base.slice(),
+    stock: new Int32Array(rooms), heads: new Uint16Array(rooms), till: new Int32Array(rooms),
     crowd: new Uint16Array(W * H), zed: new Uint16Array(W * H), line: new Uint8Array(W * H), hp: new Uint16Array(W * H),
     ways: new Uint16Array(city.rooms.length),
     bStart: new Int32Array(buckets + 1), bSplit: new Int32Array(buckets), bList: new Int32Array(cap),
     alarm: new Int32Array(buckets), called: new Int32Array(buckets).fill(-CALL_EVERY), cordon: new Int32Array(buckets),
-    alive: 0, infected: 0, zombies: 0, police: 0, dead: 0, midX: 0, midY: 0,
+    alive: 0, infected: 0, zombies: 0, police: 0, medics: 0, guards: 0, dead: 0, midX: 0, midY: 0,
+    toll: new Int32Array(Object.keys(CAUSE).length), tally: new Int32Array(FEAR_W.length), fear: 0, events: [],
+    downs: [], restrained: [], bodies: [], free: [],
+    rack: city.obj.indexOf(O.Rack), arms: ARMS_PER_OFFICER * police, callup: false, guards0: 0, police0: police, breakOut: false,
     rank: 0, locked: false, ruin: false, outbreak: false,
     calls: [], flashes: [], changed: [], repaint: false,
     runner: false, instant: false, swarm: false, hivePrey: NONE, hiveSeen: -NEVER, heading: NONE, headingAt: -NEVER,
-    shops: city.rooms.flatMap((r, i) => r.kind === K.Shop ? [i] : []),
-    station: city.rooms.flatMap((r, i) => r.kind === K.Station ? [i] : []),
+    shops: ofKind(K.Shop), station: ofKind(K.Station), hospital: ofKind(K.Hospital), prison: ofKind(K.Prison),
   }
   populate(sim, ask)
+  provision(sim)
   enlist(sim, police)
+  staff(sim, medics, guards)
   sim.start = sim.n
   rebuild(sim)
   return sim
@@ -191,7 +212,23 @@ function populate(sim: Sim, ask: number): void {
     sim.wake[i] = Math.round((WAKE[0] + rng() * WAKE[1]) * TICKS_PER_HOUR)
     sim.back[i] = Math.round((BACK[0] + rng() * BACK[1]) * TICKS_PER_HOUR)
   }
+  // Every room of the care home has its nurse, and she lives near: one who crossed the
+  // city would arrive after the shops shut, and her residents would go hungry.
+  for (const r of byKind.get(K.Senior) ?? []) {
+    let best = NONE, least = Infinity
+    for (const i of workers) {
+      const h = rooms[sim.home[i]]
+      const far = Math.abs(h.x - rooms[r].x) + Math.abs(h.y - rooms[r].y)
+      if (sim.work[i] === NONE && far < least) { least = far; best = i }
+    }
+    if (best === NONE) break
+    staff[r]++
+    sim.work[best] = r
+    sim.wake[best] = Math.round((WAKE[0] + rng() * WAKE[1]) * TICKS_PER_HOUR)
+    sim.back[best] = Math.round((BACK[0] + rng() * BACK[1]) * TICKS_PER_HOUR)
+  }
   for (const i of workers) {
+    if (sim.work[i] !== NONE) continue
     const kind = pick(rng, WORK_ODDS[buildings[rooms[sim.home[i]].building].zone])
     if (kind !== NONE) hire(i, kind)
   }
@@ -225,9 +262,24 @@ export function spot(sim: Sim, r: number, seat: number): number {
   return (room.y + Math.floor(sim.rng() * room.h)) * W + room.x + Math.floor(sim.rng() * room.w)
 }
 
-function go(sim: Sim, i: number, cell: number): void {
+export function go(sim: Sim, i: number, cell: number): void {
   sim.target[i] = cell
   sim.state[i] = sim.pos[i] === cell ? S.Idle : S.Going
+}
+
+export function goHome(sim: Sim, i: number): void {
+  sim.trip[i] = sim.stay[i] = sim.stuck[i] = 0
+  go(sim, i, spot(sim, sim.home[i], O.None))
+}
+
+// The room of a floor or field cell, or NONE.
+export const roomAt = (city: City, c: number): number => city.tile[c] === T.Floor || city.tile[c] === T.Field ? city.id[c] : NONE
+
+// Something worth telling happened: public fear moves by its weight, and it is counted and queued.
+export function emit(sim: Sim, ev: number, slot: number): void {
+  sim.fear = Math.min(1, Math.max(0, sim.fear + FEAR_W[ev] * FEAR_UNIT))
+  sim.tally[ev]++
+  if (sim.events.length < 2 * MAX_EVENTS) sim.events.push(ev, slot)
 }
 
 // A tile changes: the rooms beside it count their open ways again, and the view is told.
@@ -251,22 +303,37 @@ export function moveTo(sim: Sim, i: number, n: number): void {
   sim.pos[i] = n
 }
 
-// One step of a living walker towards their target: not onto a zombie or a police line.
-// Blocked, they step aside at random now and then; the caller gives up at BLOCKED_REPLAN.
+// What a living walker will not step onto: a zombie, a police line, and for an ordinary
+// person a human body, unless it lies in a doorway (a body seals nothing).
+function barred(sim: Sim, i: number, n: number): boolean {
+  if (sim.zed[n] || sim.line[n]) return true
+  const b = sim.body[n] - 1
+  if (b < 0 || sim.was[b] === A.Zombie || isDoor(sim.city.tile[n])) return false
+  return sim.kind[i] === A.Civ && !sim.armed[i] && !sim.crook[i] && sim.state[i] !== S.Flee
+}
+
+// A step, and with it whoever one carries.
+function stepTo(sim: Sim, i: number, n: number): void {
+  moveTo(sim, i, n)
+  if (sim.carry[i]) moveTo(sim, sim.carry[i] - 1, n)
+}
+
+// One step of a living walker towards their target. Blocked, they step aside at random
+// now and then; the caller gives up at BLOCKED_REPLAN.
 export function advance(sim: Sim, i: number): void {
   const { tile } = sim.city
   const c = sim.pos[i]
   const n = hop(sim.route, sim.crowd, c, sim.target[i])
-  if (n !== c && !sim.zed[n] && !sim.line[n]) {
+  if (n !== c && !barred(sim, i, n)) {
     sim.stuck[i] = 0
-    moveTo(sim, i, n)
+    stepTo(sim, i, n)
     return
   }
   // ponytail: the next step is routed afresh from wherever the sidestep lands, so no axis
   // is remembered here as it is for the zombies, who walk straight at things.
   if (++sim.stuck[i] % BLOCKED_RANDOM) return
   const s = c + SIDES[Math.floor(sim.rng() * SIDES.length)], t = tile[s]
-  if ((t === T.Street || t === T.Ground || t === T.Field || t === T.Floor) && !sim.zed[s] && !sim.line[s]) moveTo(sim, i, s)
+  if ((t === T.Street || t === T.Ground || t === T.Field || t === T.Floor) && !barred(sim, i, s)) stepTo(sim, i, s)
 }
 
 // Whether this is a tick to step on: the old every other tick, the bitten slower a bite.
@@ -275,40 +342,73 @@ export function paced(sim: Sim, i: number): boolean {
   return (sim.tick + i) % every === 0
 }
 
-// Spec §8.1: turning disarms, and clears the fright and whatever one was about.
+// Whoever one carries is set down where one stands.
+function drop(sim: Sim, i: number): void {
+  const q = sim.carry[i] - 1
+  sim.carry[i] = 0
+  if (q >= 0 && sim.state[q] === S.Carried) sim.state[q] = sim.kind[q] === A.Civ ? S.Idle : S.Standby
+}
+
+// Spec §8.1: turning disarms, drops whoever is carried, and clears the loot, the fright
+// and whatever one was about. In a hospital room one turns strapped to the bed.
 export function turn(sim: Sim, i: number): void {
   const c = sim.pos[i]
   if (sim.line[c] && sim.state[i] === S.Hold) sim.line[c] = 0
+  drop(sim, i)
   sim.was[i] = sim.kind[i]
   sim.kind[i] = A.Zombie
-  sim.state[i] = S.Wander
   sim.target[i] = c
   sim.infect[i] = sim.aware[i] = sim.fright[i] = sim.cool[i] = sim.stuck[i] = sim.until[i] = sim.stay[i] = 0
+  sim.trip[i] = sim.loot[i] = sim.haul[i] = sim.armed[i] = sim.quarry[i] = sim.crime[i] = 0
   sim.food[i] = ZOMBIE_FOOD
   sim.zed[c]++
   sim.outbreak = true
+  const here = roomAt(sim.city, c)
+  if (here !== NONE && sim.city.rooms[here].kind === K.Hospital) {
+    sim.state[i] = S.Restrained
+    sim.restrained.push(i)
+  } else sim.state[i] = S.Wander
+  emit(sim, EV.Turned, i)
 }
 
-// The slot becomes a body that keeps its place; a dead zombie leaves a stain.
+// The slot becomes a body that keeps its place and its name. A gun stays with it; one
+// body a cell, so a second landing there frees the first.
 export function die(sim: Sim, i: number, cause: number): void {
   const { tile, base } = sim.city
-  const c = sim.pos[i]
-  if (sim.kind[i] === A.Zombie) {
-    sim.zed[c]--
-    if (tile[c] !== T.DoorOpen && tile[c] !== T.DoorBroken) { base[c] = STAIN; sim.repaint = true }
-  }
+  const c = sim.pos[i], kind = sim.kind[i]
+  drop(sim, i)
+  if (kind === A.Zombie) sim.zed[c]--
+  if (sim.line[c] && sim.state[i] === S.Hold) sim.line[c] = 0
   if (--sim.crowd[c] === 0 && tile[c] === T.DoorOpen) setTile(sim, c, T.DoorClosed)
-  sim.was[i] = sim.kind[i]
+  sim.was[i] = kind
   sim.kind[i] = A.None
+  sim.state[i] = S.Idle
   sim.cause[i] = cause
   sim.dead++
+  sim.toll[cause]++
+  sim.armed[i] = sim.armed[i] || kind === A.Police || kind === A.Guard ? ARMED_BODY : 0
+  const under = sim.body[c] - 1
+  if (under >= 0) { sim.armed[under] = 0; sim.free.push(under) }
+  sim.body[c] = i + 1
+  sim.bodies.push(i)
+  if (!isDoor(tile[c])) { base[c] = kind === A.Zombie ? STAIN : STARVED; sim.repaint = true }
 }
 
+// Arrival, and what one came for: the shop's shelves, the harvest set down, the loot put
+// away at home, the day's wage at work.
 function arrive(sim: Sim, i: number): void {
+  const trip = sim.trip[i]
   sim.state[i] = sim.state[i] === S.Flee ? S.Hide : S.Idle
   sim.target[i] = sim.pos[i]
-  sim.stuck[i] = 0
+  sim.stuck[i] = sim.trip[i] = 0
   if (sim.stay[i]) { sim.until[i] = sim.tick + sim.stay[i]; sim.stay[i] = 0 }
+  else if (trip) sim.until[i] = 0
+  const r = roomAt(sim.city, sim.pos[i])
+  if (r === NONE) return
+  if (trip === TRIP.Food) { if (r !== sim.home[i]) take(sim, i, r) }
+  else if (trip === TRIP.Deliver) { if (sim.city.rooms[r].kind === K.Shop) unloadHaul(sim, i, r) }
+  else if (r === sim.home[i]) { if (sim.loot[i]) unload(sim, i) }
+  else if (r === sim.work[i]) clockIn(sim, i)
 }
 
 // The nearest room of a building within SPIRAL_MAX cells, looked for in widening squares
@@ -334,7 +434,7 @@ export function flee(sim: Sim, i: number, out = false): void {
   const { tile, id, rooms } = sim.city
   const c = sim.pos[i], home = sim.home[i]
   const here = tile[c] === T.Floor ? id[c] : NONE
-  sim.stay[i] = sim.until[i] = sim.stuck[i] = 0
+  sim.stay[i] = sim.until[i] = sim.stuck[i] = sim.trip[i] = 0
   if (here !== NONE && !out) {
     sim.state[i] = S.Hide
     sim.target[i] = c
@@ -354,52 +454,79 @@ export function flee(sim: Sim, i: number, out = false): void {
 // fright and a call to the police; the screams of others do for those who see nothing.
 function look(sim: Sim, i: number): void {
   const { tile, id } = sim.city
-  const c = sim.pos[i], b = bucketOf(c)
+  const c = sim.pos[i], b = bucketOf(c), state = sim.state[i]
   const z = nearest(sim, c, SIGHT[A.Civ], true)
   if (z !== NONE) {
+    // The called-up and those breaking in keep on, unless it is close.
+    const far = apart(c, sim.pos[z])
+    if ((state === S.Muster && far > MUSTER_FLEE) || (state === S.Raid && far > RAID_FLEE)) return
     const fresh = sim.aware[i] === 0
     sim.aware[i] = AWARE_TICKS
     sim.zpos[i] = sim.pos[z]
     sim.seen[i] = sim.tick
     sim.fright[i] = SCARE_MAX
     sim.alarm[b] = sim.tick + ALARM_TICKS
-    if (!sim.ruin && sim.tick - sim.called[b] >= CALL_EVERY) call(sim, c)
+    if (fresh) emit(sim, EV.Scared, i)
+    if (!sim.ruin) call(sim, c, i)
+    if (state === S.Muster || state === S.Raid) {
+      flee(sim, i, true)
+      // A raider waits a while before trying the rack again.
+      if (state === S.Raid) sim.until[i] = sim.tick + RAID_HOLD
+    } else if (fresh && raids(sim, i)) return
     // Seen from where one hid, it is time to break for somewhere else.
-    if (fresh || sim.state[i] === S.Hide) flee(sim, i, !fresh)
-  } else if (sim.aware[i] === 0) {
+    else if (fresh || state === S.Hide) flee(sim, i, !fresh)
+  } else if (sim.aware[i] === 0 && state !== S.Muster && state !== S.Raid) {
     if (sim.alarm[b] > sim.tick) {
       sim.aware[i] = AWARE_TICKS
-      flee(sim, i)
-    } else if (sim.cordon[b] > sim.tick && sim.state[i] === S.Going) {
+      if (!raids(sim, i)) flee(sim, i)
+    } else if (sim.cordon[b] > sim.tick && state === S.Going) {
       const t = sim.target[i]
       if (tile[t] === T.Floor && id[t] === sim.home[i]) return
       // Walked into a cordon: turned back home, to stay a while.
-      sim.stay[i] = 0
       sim.until[i] = sim.tick + CORDON_HOLD
-      go(sim, i, spot(sim, sim.home[i], O.None))
+      goHome(sim, i)
     }
   }
 }
 
-// Spec §7.1 and §7.2: where one ought to be by the clock, and now and then a trip.
+// Spec §7.1–7.6 on the poll: the pay, the fear, where one ought to be by the clock, the
+// fridge and the shops, and now and then a trip.
 function poll(sim: Sim, i: number): void {
   sim.fright[i] = Math.max(0, sim.fright[i] - SCARE_FADE)
-  if (sim.tick < sim.until[i]) return
-  const { tile, id, obj, rooms, buildings } = sim.city
+  const state = sim.state[i]
+  if (state === S.Muster || state === S.Raid) return
+  const { city } = sim
+  const { tile, obj, rooms, buildings } = city
+  const c = sim.pos[i], home = sim.home[i], work = sim.work[i]
+  const here = roomAt(city, c), bound = roomAt(city, sim.target[i])
   const now = sim.tick % DAY_TICKS
   const night = isNight(now / TICKS_PER_HOUR)
-  // Lockdown, ruin or a fright past the line: home is where one wants to be.
-  const indoors = sim.locked || sim.ruin || sim.fright[i] > SCARE_HOME
-  const home = sim.home[i], work = sim.work[i]
+  if (isOld(sim.age[i]) && sim.rng() < HEART_P) { collapse(sim, i); return }
+  if (!night && !sim.ruin && work === NONE && sim.paid[i] !== dayOf(sim.tick)) dawnPay(sim, i)
+  // Fear is the worse of the city's and one's own.
+  const dread = Math.max(sim.fear, sim.fright[i] / SCARE_MAX)
+  const errand = sim.trip[i] === TRIP.Food || sim.trip[i] === TRIP.Deliver
+  if (here !== home && bound !== home && !errand && sim.rng() < dread * FEAR_HOME_P) {
+    // Out and about, and afraid: home early, to stay a while.
+    sim.until[i] = sim.tick + FEAR_HOLD
+    goHome(sim, i)
+    return
+  }
+  if (sim.tick < sim.until[i]) return
+  // Lockdown, ruin, a panic or a fright past the line: home is where one wants to be.
+  const indoors = sim.locked || sim.ruin || sim.fear >= FEAR_LOCK || sim.fright[i] > SCARE_HOME
   const working = !night && !indoors && work !== NONE && now >= sim.wake[i] && now < sim.back[i]
   const want = working ? work : home
-  const t = sim.target[i]
-  if ((tile[t] === T.Floor || tile[t] === T.Field ? id[t] : NONE) !== want) {
+  if (bound !== want) {
+    // The day's harvest goes to a shop on the way home.
+    if (!working && sim.haul[i] > 0 && deliver(sim, i)) return
     go(sim, i, spot(sim, want, working ? SEAT[rooms[want].kind] ?? O.None : night ? O.Bed : O.None))
     return
   }
-  const c = sim.pos[i]
-  if (working || sim.state[i] !== S.Idle || tile[c] !== T.Floor || id[c] !== home) return
+  if (state !== S.Idle) return
+  if (working) { if (here === work && !nurse(sim, i)) lunch(sim, i); return }
+  if (here !== home || tile[c] !== T.Floor) return
+  if (provide(sim, i, night, indoors)) return
   if (night) {
     // Home before dark and standing about: to bed, if one is free.
     if (obj[c] === O.Bed) return
@@ -408,10 +535,11 @@ function poll(sim: Sim, i: number): void {
     return
   }
   if (indoors || rooms[home].kind === K.Senior || !sim.shops.length) return
-  if (sim.rng() >= TRIP_P * (isOld(sim.age[i]) ? OLD_OUT : 1)) return
+  if (sim.rng() >= TRIP_P * (isOld(sim.age[i]) ? OLD_OUT : 1) * (1 - dread)) return
   const shop = sim.shops[Math.floor(sim.rng() * sim.shops.length)]
   sim.until[i] = NEVER
   if (sim.rng() < 0.5) {
+    sim.trip[i] = TRIP.Browse
     sim.stay[i] = int(sim.rng, SHOP_STAY)
     go(sim, i, spot(sim, shop, O.None))
     return
@@ -424,13 +552,20 @@ function poll(sim: Sim, i: number): void {
     const x = gate % W + int(sim.rng, [-STROLL_R, STROLL_R]), y = Math.floor(gate / W) + int(sim.rng, [-STROLL_R, STROLL_R])
     if (inMap(x, y) && tile[y * W + x] === T.Street) { street = y * W + x; break }
   }
+  sim.trip[i] = TRIP.Stroll
   sim.stay[i] = ROAM_STAY
   go(sim, i, street)
 }
 
 function walk(sim: Sim, i: number): void {
   const { tile, id } = sim.city
-  const c = sim.pos[i], t = sim.target[i]
+  const c = sim.pos[i], t = sim.target[i], state = sim.state[i]
+  if (state === S.Muster || state === S.Raid) {
+    if (atRack(sim, c)) armUp(sim, i)
+    else if (sim.stuck[i] >= BLOCKED_REPLAN) goHome(sim, i)
+    else advance(sim, i)
+    return
+  }
   // Arrival (spec §5): on the cell, or in its room off a doorstep when the cell is taken.
   // Blocked for too long, one gives up where one stands and thinks again at the next poll.
   if (c === t || sim.stuck[i] >= BLOCKED_REPLAN
@@ -451,17 +586,37 @@ function shuffleStep(sim: Sim, i: number): void {
 }
 
 function civilian(sim: Sim, i: number): void {
+  const held = sim.state[i]
+  // On someone's back the clock runs on, but never out; in a ward bed it ends there.
+  if (held === S.Carried) { if (sim.infect[i] > 1) sim.infect[i]--; return }
+  if (held === S.Quarantine) { ward(sim, i); return }
   if (sim.infect[i] > 0 && --sim.infect[i] === 0) { turn(sim, i); return }
+  // An inmate is fed.
+  if (held === S.Jailed) { jailed(sim, i); return }
+  if (--sim.food[i] <= 0) { die(sim, i, CAUSE.Starved); return }
+  if (sim.food[i] === STARVING) emit(sim, EV.Starving, i)
+  if (held === S.Down) { if (sim.tick >= sim.until[i]) die(sim, i, CAUSE.Heart); return }
   const beat = sim.tick + i
-  if (sim.zombies > 0 && beat % SCAN === 0) look(sim, i)
+  if (sim.cool[i] > 0) sim.cool[i]--
+  if (beat % SCAN === 0) {
+    if (sim.zombies > 0) look(sim, i)
+    if (sim.armed[i] || sim.outbreak) arms(sim, i)
+    if (sim.kind[i] !== A.Civ) return
+  }
   if (sim.aware[i] > 0) {
     // Awareness runs out, and the hiding with it; the next poll says where to be.
-    if (--sim.aware[i] === 0) sim.state[i] = sim.state[i] === S.Flee ? S.Going : S.Idle
+    if (--sim.aware[i] === 0) {
+      if (sim.state[i] === S.Flee) sim.state[i] = S.Going
+      else if (sim.state[i] === S.Hide) sim.state[i] = S.Idle
+    }
   } else if (beat % POLL === 0) poll(sim, i)
   const state = sim.state[i]
-  if (state === S.Going || state === S.Flee) { if (paced(sim, i)) walk(sim, i) }
+  if (state === S.Going || state === S.Flee || state === S.Muster || state === S.Raid) { if (paced(sim, i)) walk(sim, i) }
   else if (state === S.Idle && beat % IDLE_SHUFFLE === 0) shuffleStep(sim, i)
 }
+
+// Public fear halves every FEAR_HALF ticks.
+const FEAR_KEEP = 0.5 ** (1 / FEAR_HALF)
 
 export function step(sim: Sim): void {
   const tick = ++sim.tick
@@ -471,11 +626,14 @@ export function step(sim: Sim): void {
     dispatch(sim)
   }
   hive(sim)
+  sim.fear *= FEAR_KEEP
   while (sim.flashes.length && tick - sim.flashes[2] > FLASH_TICKS) sim.flashes.splice(0, 3)
   for (let i = 0; i < sim.n; i++) {
     const kind = sim.kind[i]
     if (kind === A.Civ) civilian(sim, i)
     else if (kind === A.Zombie) zombie(sim, i)
     else if (kind === A.Police) officer(sim, i)
+    else if (kind === A.Medic) medic(sim, i)
+    else if (kind === A.Guard) guard(sim, i)
   }
 }

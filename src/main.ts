@@ -2,7 +2,7 @@
 // when a tick ran or the view changed.
 
 import { H, PEOPLE, W, generate } from './sim/city.ts'
-import { MAX_POLICE, POLICE, START_HOUR, TICK_HZ, createSim, dayOf, hourOf, step, type Sim } from './sim/sim.ts'
+import { MAX_MEDICS, MAX_POLICE, MEDICS, POLICE, START_HOUR, TICK_HZ, createSim, dayOf, hourOf, step, type Sim } from './sim/sim.ts'
 import { DANGER_NAME } from './sim/police.ts'
 import { place, seedOutbreak } from './sim/zombie.ts'
 import { createScene } from './view/scene.ts'
@@ -44,6 +44,8 @@ const popBox = $<HTMLInputElement>('pop')
 const popOut = $<HTMLOutputElement>('pop-out')
 const policeBox = $<HTMLInputElement>('police')
 const policeOut = $<HTMLOutputElement>('police-out')
+const medicsBox = $<HTMLInputElement>('medics')
+const medicsOut = $<HTMLOutputElement>('medics-out')
 const speedBox = $<HTMLSelectElement>('speed')
 const reroll = (): number => Math.floor(Math.random() * SEED_MAX)
 
@@ -54,7 +56,7 @@ function clock(tick: number): string {
   return `Day ${dayOf(tick)} · ${h % 12 || 12}:${minutes} ${h < 12 ? 'am' : 'pm'}`
 }
 
-if (params.has('seed')) start(num('seed', 1), num('pop', PEOPLE), num('police', POLICE))
+if (params.has('seed')) start(num('seed', 1), num('pop', PEOPLE), num('police', POLICE), num('medics', MEDICS))
 else {
   seedBox.value = String(reroll())
   popBox.max = popBox.value = String(PEOPLE)
@@ -63,19 +65,24 @@ else {
   policeBox.max = String(MAX_POLICE)
   policeBox.value = policeOut.value = String(POLICE)
   policeBox.oninput = () => { policeOut.value = policeBox.value }
+  medicsBox.max = String(MAX_MEDICS)
+  medicsBox.value = medicsOut.value = String(MEDICS)
+  medicsBox.oninput = () => { medicsOut.value = medicsBox.value }
   $('reroll').onclick = () => { seedBox.value = String(reroll()) }
   setup.onclose = () => {
     params.set('seed', seedBox.value)
     params.set('pop', popBox.value)
     params.set('police', policeBox.value)
+    params.set('medics', medicsBox.value)
     history.replaceState(null, '', `?${params}`)
-    start(Number(seedBox.value), Number(popBox.value), Number(policeBox.value))
+    start(Number(seedBox.value), Number(popBox.value), Number(policeBox.value), Number(medicsBox.value))
   }
   setup.showModal()
 }
 
-async function start(seed: number, people: number, police: number): Promise<void> {
-  const sim = createSim(generate(seed, people), { hour: num('hour', START_HOUR), police: Math.min(Math.max(0, police), MAX_POLICE) })
+async function start(seed: number, people: number, police: number, medics: number): Promise<void> {
+  const within = (count: number, most: number): number => Math.min(Math.max(0, Math.floor(count)), most)
+  const sim = createSim(generate(seed, people), { hour: num('hour', START_HOUR), police: within(police, MAX_POLICE), medics: within(medics, MAX_MEDICS) })
   seedOutbreak(sim, num('z', 0))
   // The strains: boxes on the page, set from the URL's dna=runner,instant,swarm.
   const dna = (params.get('dna') ?? '').split(',')
@@ -100,8 +107,11 @@ async function start(seed: number, people: number, police: number): Promise<void
   const hud = (): void => {
     $('clock').textContent = clock(sim.tick)
     $('danger').textContent = `${'★'.repeat(sim.rank)}${'☆'.repeat(STARS - sim.rank)} ${sim.ruin ? RUIN_NAME : DANGER_NAME[sim.rank]}`
-    $('counts').textContent = [['alive', sim.alive], ['bitten', sim.infected], ['zombies', sim.zombies], ['dead', sim.dead], ['police', sim.police]]
-      .map(([name, count]) => `${name} ${count.toLocaleString()}`).join(' · ')
+    const counts: [string, number][] = [
+      ['alive', sim.alive], ['bitten', sim.infected], ['zombies', sim.zombies], ['dead', sim.dead], ['police', sim.police],
+      ['medics', sim.medics], ['guards', sim.guards], ['calls', sim.calls.length / 2],
+    ]
+    $('counts').textContent = `${counts.map(([name, count]) => `${name} ${count.toLocaleString()}`).join(' · ')} · fear ${Math.round(sim.fear * 100)}%`
   }
   const advance = (ticks: number): void => {
     for (let k = 0; k < ticks; k++) step(sim)

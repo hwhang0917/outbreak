@@ -1,36 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { K, NONE, T, W, generate, type City } from './city.ts'
+import { K, NONE, T, W, generate } from './city.ts'
+import { city1, empty, put, run, stretch } from './kit.ts'
 import { nearest, ray, rebuild } from './sense.ts'
-import { A, CAUSE, DAY_TICKS, DOOR_HP, S, SIGHT, ZOMBIE_FOOD, createSim, step, type Sim } from './sim.ts'
+import { A, CAUSE, DAY_TICKS, DOOR_HP, S, SIGHT, ZOMBIE_FOOD, createSim, step } from './sim.ts'
 import { DANGER_Z, RANGE, SHOT_COOL } from './police.ts'
 import { BITE_COOL, INFECT, SHAMBLE_EVERY, STARVE_FAST, bite, place, seedOutbreak } from './zombie.ts'
-
-const city1 = (): City => generate(1, 300)
-// A long straight stretch of street: n cells in a row, from the first.
-function stretch(city: City, n: number): number {
-  const s = city.segs.find(r => r.w >= n && r.h >= 2)!
-  return (s.y + 1) * W + s.x + 4
-}
-// A slot put down as a kind on a cell, out of the people's way.
-function put(sim: Sim, kind: number, cell: number, state: number): number {
-  const i = sim.n++
-  sim.kind[i] = kind
-  sim.pos[i] = sim.target[i] = cell
-  sim.state[i] = state
-  sim.crowd[cell]++
-  sim.age[i] = 30
-  sim.home[i] = kind === A.Police ? sim.station[0] : 0
-  if (kind === A.Zombie) { sim.zed[cell]++; sim.food[i] = ZOMBIE_FOOD }
-  return i
-}
-// A city with nobody in it but those the test puts there.
-function empty(): Sim {
-  const sim = createSim(city1(), { police: 0, hour: 12 })
-  for (let i = 0; i < sim.n; i++) { sim.crowd[sim.pos[i]]--; sim.kind[i] = A.None }
-  return sim
-}
-const run = (sim: Sim, ticks: number): void => { for (let k = 0; k < ticks; k++) step(sim) }
 
 test('sight goes down a street and not through a wall or a shut door', () => {
   const sim = empty()
@@ -185,9 +160,9 @@ test('an outbreak runs: the counts add up, and nobody shares a cell with a zombi
   rebuild(sim)
   let slots = 0
   for (let i = 0; i < sim.n; i++) if (sim.kind[i] !== A.None) slots++
-  assert.equal(sim.alive + sim.zombies, slots)
+  assert.equal(sim.alive + sim.zombies + sim.restrained.length, slots)
   assert.equal(sim.crowd.reduce((sum, k) => sum + k, 0), slots)
-  assert.equal(sim.zed.reduce((sum, k) => sum + k, 0), sim.zombies)
-  assert.equal(sim.alive + sim.zombies + sim.dead, sim.start)
+  assert.equal(sim.zed.reduce((sum, k) => sum + k, 0), sim.zombies + sim.restrained.length)
+  assert.equal(sim.alive + sim.zombies + sim.restrained.length + sim.dead, sim.start)
   assert.ok(sim.outbreak)
 })

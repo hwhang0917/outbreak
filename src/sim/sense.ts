@@ -1,7 +1,7 @@
 // Perception (docs/spec.md §6): the buckets, the line of sight and the nearest lookups.
 
 import { NONE, T, W } from './city.ts'
-import { A, BH, BUCKET, BW, bucketOf, type Sim } from './state.ts'
+import { A, BH, BUCKET, BW, S, bucketOf, type Sim } from './state.ts'
 
 // Where the next of each bucket's living and zombies goes, while the lists are filled.
 const liveAt = new Int32Array(BW * BH), undeadAt = new Int32Array(BW * BH)
@@ -14,10 +14,11 @@ export function rebuild(sim: Sim): void {
   // Counted into the two arrays first, then turned into where each part begins.
   bStart.fill(0)
   bSplit.fill(0)
-  let alive = 0, infected = 0, zombies = 0, police = 0, sumX = 0, sumY = 0
+  let alive = 0, infected = 0, zombies = 0, police = 0, medics = 0, guards = 0, sumX = 0, sumY = 0
   for (let i = 0; i < sim.n; i++) {
     const k = kind[i]
-    if (k === A.None) continue
+    // A zombie strapped to a ward bed is in no list: only the medics know of it.
+    if (k === A.None || sim.state[i] === S.Restrained) continue
     const c = pos[i]
     if (k === A.Zombie) {
       bSplit[bucketOf(c)]++
@@ -29,6 +30,8 @@ export function rebuild(sim: Sim): void {
       alive++
       if (sim.infect[i] > 0) infected++
       if (k === A.Police) police++
+      else if (k === A.Medic) medics++
+      else if (k === A.Guard) guards++
     }
   }
   let at = 0
@@ -43,7 +46,7 @@ export function rebuild(sim: Sim): void {
   undeadAt.set(bSplit)
   for (let i = 0; i < sim.n; i++) {
     const k = kind[i]
-    if (k === A.None) continue
+    if (k === A.None || sim.state[i] === S.Restrained) continue
     const b = bucketOf(pos[i])
     if (k === A.Zombie) bList[undeadAt[b]++] = i
     else bList[liveAt[b]++] = i
@@ -52,6 +55,8 @@ export function rebuild(sim: Sim): void {
   sim.infected = infected
   sim.zombies = zombies
   sim.police = police
+  sim.medics = medics
+  sim.guards = guards
   sim.midX = zombies ? sumX / zombies : 0
   sim.midY = zombies ? sumY / zombies : 0
 }
@@ -101,6 +106,25 @@ export function nearest(sim: Sim, c: number, range: number, zombies: boolean, ou
       if ((outdoors && theirs !== NONE) || !ray(sim, c, p, false)) continue
       least = far
       best = bList[k]
+    }
+  }
+  return best
+}
+
+// The nearest of the living within `range` cells of cell c, in sight, whom `ok` passes, or NONE.
+export function find(sim: Sim, c: number, range: number, ok: (slot: number) => boolean): number {
+  const { pos, bStart, bSplit, bList } = sim
+  const cx = c % W, cy = Math.floor(c / W)
+  const x0 = Math.max(0, Math.floor((cx - range) / BUCKET)), x1 = Math.min(BW - 1, Math.floor((cx + range) / BUCKET))
+  const y0 = Math.max(0, Math.floor((cy - range) / BUCKET)), y1 = Math.min(BH - 1, Math.floor((cy + range) / BUCKET))
+  let best = NONE, least = range * range + 1
+  for (let by = y0; by <= y1; by++) for (let bx = x0; bx <= x1; bx++) {
+    for (let k = bStart[by * BW + bx]; k < bSplit[by * BW + bx]; k++) {
+      const j = bList[k], p = pos[j]
+      const far = (p % W - cx) ** 2 + (Math.floor(p / W) - cy) ** 2
+      if (far >= least || sim.kind[j] === A.None || sim.kind[j] === A.Zombie || !ok(j) || !ray(sim, c, p, false)) continue
+      least = far
+      best = j
     }
   }
   return best

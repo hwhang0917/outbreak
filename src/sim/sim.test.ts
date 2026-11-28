@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { FAMILY_MAX, K, NONE, T, generate } from './city.ts'
-import { DAY_TICKS, OLD_AGE, POLL, S, START_HOUR, TICKS_PER_HOUR, createSim, hourOf, lightLevel, step, type Sim } from './sim.ts'
+import { A, DAY_TICKS, OLD_AGE, POLL, S, START_HOUR, TICKS_PER_HOUR, createSim, hourOf, lightLevel, step, type Sim } from './sim.ts'
 
 const roomAt = (sim: Sim, i: number): number => {
   const { tile, id } = sim.city, c = sim.pos[i]
@@ -14,7 +14,7 @@ const runTo = (sim: Sim, hour: number): void => {
 test('the people are housed by the spec: grown, a family a home, the old in the care home', () => {
   for (const [seed, ask] of [[1, 10000], [7, 10000], [1, 500]]) {
     const city = generate(seed, ask)
-    const sim = createSim(city, { police: 0 })
+    const sim = createSim(city, { police: 0, medics: 0, guards: 0 })
     assert.ok(sim.n > 0 && sim.n <= ask, `${sim.n} housed of ${ask} on seed ${seed}`)
     const family = new Map<number, number>()
     for (let i = 0; i < sim.n; i++) {
@@ -56,12 +56,14 @@ test('a quiet day: to work in the morning, home at night, through doors that shu
     due++
     if (roomAt(sim, i) === sim.work[i]) there++
   }
-  assert.ok(due > 1000 && there === due, `${there} of ${due} at work at one o'clock`)
+  // (A handful are away for a reason of their own: a fright, or the walk back from one.)
+  assert.ok(due > 1000 && there >= 0.99 * due, `${there} of ${due} at work at one o'clock`)
   shutBehind()
 
   runTo(sim, 3)
   let home = 0, abroad = 0
   for (let i = 0; i < sim.n; i++) {
+    if (sim.kind[i] !== A.Civ) continue
     if (roomAt(sim, i) === sim.home[i]) home++
     // Only a late shopper is out at three: a stay at the shops can run twelve hours.
     // (or one whose stay has just run out, before their next poll).
@@ -70,7 +72,8 @@ test('a quiet day: to work in the morning, home at night, through doors that shu
   assert.ok(home > 0.95 * sim.n, `${home} of ${sim.n} home at three in the morning`)
   assert.ok(abroad > 0, 'somebody went out')
   shutBehind()
-  assert.equal(sim.crowd.reduce((sum, k) => sum + k, 0), sim.n, 'everybody stands on one cell')
+  const living = sim.kind.subarray(0, sim.n).filter(k => k !== A.None).length
+  assert.equal(sim.crowd.reduce((sum, k) => sum + k, 0), living, 'everybody living stands on one cell')
 })
 
 test('the light by the hour', () => {

@@ -4,10 +4,14 @@
 import { K, NONE, O, T, W, isDoor } from './city.ts'
 import { int } from './rng.ts'
 import { nearest, ray } from './sense.ts'
-import { advance, die, moveTo, spot, turn } from './sim.ts'
+import { CALL_EVERY, advance, die, emit, go, moveTo, spot, turn } from './sim.ts'
+import { find } from './sense.ts'
+import { callUp } from './armory.ts'
+import { CRIME_MURDER } from './life.ts'
+import { ward } from './medic.ts'
 import {
-  A, BH, BLOCKED_REPLAN, BUCKET, BW, CAUSE, FORCE_AGE, LOSE, RANK_LINES, RANK_STATION_EMPTIES, RANK_LOCKDOWN, S, SCAN, SIGHT,
-  apart, bucketOf, type Sim,
+  A, BH, BLOCKED_REPLAN, BUCKET, BW, CAUSE, DAY_TICKS, EV, FORCE_AGE, LOSE, POLL, RANK_LINES, RANK_OVERRUN, RANK_STATION_EMPTIES,
+  RANK_LOCKDOWN, S, SCAN, NEVER, SCARE_HOME, SIGHT, TRIP, apart, bucketOf, inMap, type Sim,
 } from './state.ts'
 
 export const RANGE = 10
@@ -24,6 +28,19 @@ export const CORDON_TICKS = 30
 export const DANGER_Z = [5, 20, 100, 500] as const
 // Dead and undead as a share of the starting people at which the society is done for.
 export const RUIN = 0.9
+export const CURIOUS_R = 5
+export const CURIOUS_P = 0.12
+export const GAWK_R = 6
+export const GAWK_STAY = 600
+export const BEAT_EVERY = 900
+export const JAIL_TICKS = DAY_TICKS
+// The prison break is on when the live guards fall under this share of those it opened with.
+export const GUARD_HOLD = 0.5
+export const BREAK_P = 0.3
+// Draws for a street cell to gawk from.
+const GAWK_TRIES = 6
+// Officers' beats are spread over the BEAT_EVERY by slot.
+const BEAT_SPREAD = 37
 export const DANGER_NAME = ['peaceful', 'minor', 'alert', 'police lines', 'lockdown', 'overrun'] as const
 
 // Spec §2.5: the force is extra slots; half on standby at the station's desks, half on patrol.
@@ -71,10 +88,36 @@ function offDuty(sim: Sim, i: number): void {
   sim.target[i] = spot(sim, sim.home[i], O.Desk)
 }
 
-// A scream is a call, one a bucket every CALL_EVERY at most (the caller checks).
-export function call(sim: Sim, cell: number): void {
-  sim.called[bucketOf(cell)] = sim.tick
-  if (sim.calls.length < 2 * MAX_CALLS) sim.calls.push(cell, sim.tick)
+// A call to the police, one a bucket every CALL_EVERY at most. The idle and unafraid
+// nearby may come to look (spec §7.9).
+export function call(sim: Sim, cell: number, by = NONE): void {
+  const { tile } = sim.city
+  const b = bucketOf(cell)
+  if (sim.tick - sim.called[b] < CALL_EVERY) return
+  sim.called[b] = sim.tick
+  if (sim.calls.length >= 2 * MAX_CALLS) return
+  sim.calls.push(cell, sim.tick)
+  emit(sim, EV.Called, by)
+  const bx = b % BW, by0 = Math.floor(b / BW)
+  for (let y = Math.max(0, by0 - CURIOUS_R); y <= Math.min(BH - 1, by0 + CURIOUS_R); y++) {
+    for (let x = Math.max(0, bx - CURIOUS_R); x <= Math.min(BW - 1, bx + CURIOUS_R); x++) {
+      for (let k = sim.bStart[y * BW + x]; k < sim.bSplit[y * BW + x]; k++) {
+        const j = sim.bList[k]
+        if (sim.kind[j] !== A.Civ || sim.state[j] !== S.Idle || sim.aware[j] > 0 || sim.fright[j] > SCARE_HOME || sim.tick < sim.until[j]) continue
+        if (sim.locked || sim.rng() >= CURIOUS_P * (1 - Math.max(sim.fear, sim.fright[j] / 255))) continue
+        for (let t = 0; t < GAWK_TRIES; t++) {
+          const gx = cell % W + int(sim.rng, [-GAWK_R, GAWK_R]), gy = Math.floor(cell / W) + int(sim.rng, [-GAWK_R, GAWK_R])
+          if (!inMap(gx, gy) || tile[gy * W + gx] !== T.Street) continue
+          sim.trip[j] = TRIP.Gawk
+          sim.stay[j] = GAWK_STAY
+          sim.until[j] = NEVER
+          go(sim, j, gy * W + gx)
+          emit(sim, EV.Gawk, j)
+          break
+        }
+      }
+    }
+  }
 }
 
 // Spec §10: the stars from the bitten and the zombies, the lockdown, and the ruin, which stays.
@@ -85,6 +128,54 @@ export function rank(sim: Sim): void {
   sim.rank = stars
   sim.locked = stars >= RANK_LOCKDOWN
   if (sim.dead + sim.zombies >= RUIN * sim.start) sim.ruin = true
+  // The prison break: the guards fallen under half, or the city overrun.
+  sim.breakOut = sim.guards0 > 0 && (sim.guards < GUARD_HOLD * sim.guards0 || stars >= RANK_OVERRUN)
+  callUp(sim)
+}
+
+// An inmate's tick: fed, and let out when the time is served and no lockdown holds; or
+// out through the gate when the guards have fallen.
+export function jailed(sim: Sim, i: number): void {
+  const out = sim.tick >= sim.until[i] && !sim.locked
+  const broke = sim.breakOut && (sim.tick + i) % POLL === 0 && sim.rng() < BREAK_P
+  if (!out && !broke) return
+  sim.state[i] = S.Idle
+  sim.crime[i] = 0
+  sim.until[i] = 0
+  if (broke) emit(sim, EV.Break, i)
+}
+
+// Wanted on sight: anyone with a loot bag, and a born criminal with a murder to answer for.
+const wanted = (sim: Sim, j: number): boolean =>
+  sim.kind[j] === A.Civ && sim.state[j] !== S.Carried && sim.state[j] !== S.Jailed && (sim.loot[j] > 0 || (sim.crook[j] === 2 && sim.crime[j] === CRIME_MURDER))
+
+// To the cells with the arrested: the prison's, or the station's when the city has no prison.
+function book(sim: Sim, i: number, w: number): void {
+  const cells = sim.prison.length ? sim.prison : sim.station
+  sim.armed[w] = 0
+  sim.state[w] = S.Carried
+  sim.carry[i] = w + 1
+  sim.quarry[i] = 0
+  moveTo(sim, w, sim.pos[i])
+  emit(sim, EV.Arrested, w)
+  sim.state[i] = S.Carry
+  sim.stuck[i] = 0
+  sim.target[i] = cells.length ? spot(sim, cells[Math.floor(sim.rng() * cells.length)], O.Cell) : sim.pos[i]
+}
+
+// The sentence by the crime and the record; with the cells full, set down at the door.
+function lockUp(sim: Sim, i: number): void {
+  const w = sim.carry[i] - 1
+  sim.carry[i] = 0
+  if (sim.city.obj[sim.pos[i]] === O.Cell) {
+    sim.state[w] = S.Jailed
+    sim.target[w] = sim.pos[w]
+    // This conviction counts: a day for a shop looted, and a day more for each one before.
+    sim.record[w]++
+    sim.until[w] = sim.tick + JAIL_TICKS * (Math.max(1, sim.crime[w]) + sim.record[w] - 1)
+    sim.loot[w] = sim.trip[w] = sim.stay[w] = 0
+  } else sim.state[w] = S.Idle
+  offDuty(sim, i)
 }
 
 // The oldest standing call goes to the nearest free officers.
@@ -117,13 +208,25 @@ export function dispatch(sim: Sim): void {
     sim.mark[best] = building + 1
     sim.stuck[best] = 0
   }
-  if (sent) calls.splice(0, 2)
+  if (!sent) return
+  calls.splice(0, 2)
+  // And the nearest free medic with them.
+  let medic = NONE, least = Infinity
+  for (let i = 0; i < sim.n; i++) {
+    if (sim.kind[i] !== A.Medic || sim.infect[i] > 0 || sim.tick < sim.until[i] || (sim.state[i] !== S.Standby && sim.state[i] !== S.Patrol)) continue
+    if (apart(sim.pos[i], site) < least) { least = apart(sim.pos[i], site); medic = i }
+  }
+  if (medic === NONE) return
+  sim.state[medic] = S.Respond
+  sim.target[medic] = site
+  sim.stuck[medic] = 0
 }
 
 function shoot(sim: Sim, i: number, z: number): void {
   sim.flashes.push(sim.pos[i], sim.pos[z], sim.tick)
   sim.cool[i] = SHOT_COOL
   die(sim, z, CAUSE.Shot)
+  emit(sim, EV.Shot, i)
 }
 
 // A step straight at a cell over open ground; indoors, over floor and through doors too.
@@ -150,6 +253,7 @@ function atScene(sim: Sim, i: number): void {
     if (door !== undefined) {
       sim.state[i] = S.Hold
       sim.target[i] = door
+      emit(sim, EV.Line, i)
       sim.until[i] = sim.tick + LINE_TICKS
       return
     }
@@ -158,7 +262,11 @@ function atScene(sim: Sim, i: number): void {
 }
 
 export function officer(sim: Sim, i: number): void {
+  if (sim.state[i] === S.Quarantine) { ward(sim, i); return }
+  if (sim.state[i] === S.Carried) { if (sim.infect[i] > 1) sim.infect[i]--; return }
   if (sim.infect[i] > 0 && --sim.infect[i] === 0) { turn(sim, i); return }
+  // The arrested may have turned on the officer's back.
+  if (sim.carry[i] && sim.state[sim.carry[i] - 1] !== S.Carried) { sim.carry[i] = 0; offDuty(sim, i) }
   if (sim.cool[i] > 0) sim.cool[i]--
   const { tile } = sim.city
   const c = sim.pos[i], tick = sim.tick
@@ -173,6 +281,11 @@ export function officer(sim: Sim, i: number): void {
       const far = Math.hypot(sim.pos[z] % W - c % W, Math.floor(sim.pos[z] / W) - Math.floor(c / W))
       if (sim.cool[i] === 0 && far <= RANGE && ray(sim, c, sim.pos[z], true)) shoot(sim, i, z)
     } else if (sim.state[i] === S.Engage && tick - sim.seen[i] > LOSE[A.Police]) linger(sim, i)
+    else if (!sim.ruin && !sim.carry[i] && sim.tick >= sim.until[i] && (sim.state[i] === S.Patrol || sim.state[i] === S.Going)) {
+      // On patrol or on the way back, with no zombie about: the wanted are taken in.
+      const w = find(sim, c, SIGHT[A.Police], j => wanted(sim, j))
+      if (w !== NONE) { sim.state[i] = S.Collect; sim.quarry[i] = w + 1; sim.stuck[i] = 0 }
+    }
   }
 
   const state = sim.state[i]
@@ -187,6 +300,15 @@ export function officer(sim: Sim, i: number): void {
 
   if (state === S.Engage) {
     if (apart(c, sim.zpos[i]) > RANGE) close(sim, i, sim.zpos[i])
+  } else if (state === S.Collect) {
+    const w = sim.quarry[i] - 1
+    if (!wanted(sim, w) || sim.stuck[i] >= BLOCKED_REPLAN) { sim.quarry[i] = 0; offDuty(sim, i); return }
+    sim.target[i] = sim.pos[w]
+    if (apart(c, sim.pos[w]) <= 1) book(sim, i, w)
+    else advance(sim, i)
+  } else if (state === S.Carry) {
+    if (c === sim.target[i] || sim.stuck[i] >= BLOCKED_REPLAN) lockUp(sim, i)
+    else advance(sim, i)
   } else if (state === S.Respond) {
     if (apart(c, sim.target[i]) <= RESPOND_NEAR || sim.stuck[i] >= BLOCKED_REPLAN) atScene(sim, i)
     else advance(sim, i)
@@ -211,5 +333,8 @@ export function officer(sim: Sim, i: number): void {
   } else if (state === S.Going) {
     if (c === sim.target[i] || sim.stuck[i] >= BLOCKED_REPLAN) { sim.state[i] = S.Standby; sim.stuck[i] = 0 }
     else advance(sim, i)
-  } else if (state === S.Standby && sim.rank >= RANK_STATION_EMPTIES) patrol(sim, i)
+  } else if (state === S.Standby) {
+    // The station empties from two stars; in peace a beat now and then, watching on the way back.
+    if (sim.rank >= RANK_STATION_EMPTIES || (tick + i * BEAT_SPREAD) % BEAT_EVERY === 0) patrol(sim, i)
+  }
 }

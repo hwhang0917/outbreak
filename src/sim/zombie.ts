@@ -4,9 +4,9 @@
 import { H, NONE, T, W } from './city.ts'
 import { int } from './rng.ts'
 import { anyoneAt, horde, nearest, rebuild } from './sense.ts'
-import { die, flee, moveTo, setTile, turn } from './sim.ts'
+import { die, emit, flee, moveTo, setTile, turn } from './sim.ts'
 import {
-  A, AWARE_TICKS, BLOCKED_RANDOM, BLOCKED_REPLAN, CAUSE, DOOR_HP, FORCE_AGE, LOSE, RANK_LOCKDOWN, S, SCAN, SCARE_MAX, SIGHT,
+  A, AWARE_TICKS, BLOCKED_RANDOM, BLOCKED_REPLAN, CAUSE, DOOR_HP, EV, FORCE_AGE, LOSE, RANK_LOCKDOWN, S, SCAN, SCARE_MAX, SIGHT,
   WALL_HP, ZOMBIE_FOOD, inMap, type Sim,
 } from './state.ts'
 
@@ -56,8 +56,10 @@ export function bite(sim: Sim, z: number, v: number): void {
   sim.aware[v] = AWARE_TICKS
   sim.fright[v] = SCARE_MAX
   sim.outbreak = true
+  emit(sim, EV.Bitten, v)
   if (sim.instant) turn(sim, v)
-  else if (sim.kind[v] === A.Civ && sim.state[v] !== S.Flee) flee(sim, v, true)
+  // The bitten run, if they are free to.
+  else if (sim.kind[v] === A.Civ && (sim.state[v] === S.Idle || sim.state[v] === S.Going || sim.state[v] === S.Hide)) flee(sim, v, true)
 }
 
 // The scan: prey in sight is chased; with none, the swarm's prey or heading, or one's own wander.
@@ -125,7 +127,7 @@ function shamble(sim: Sim, i: number): void {
   }
   sim.side[i] = 0
   if (wall !== NONE && sim.rank >= RANK_LOCKDOWN && horde(sim, c) >= BREACH_HORDE) {
-    if (++sim.hp[wall] >= WALL_HP) setTile(sim, wall, T.Hole)
+    if (++sim.hp[wall] >= WALL_HP) { setTile(sim, wall, T.Hole); sim.outbreak = true; emit(sim, EV.Breach, NONE) }
     return
   }
   if (++sim.stuck[i] >= BLOCKED_REPLAN) {
@@ -144,6 +146,8 @@ export function zombie(sim: Sim, i: number): void {
   // The clock runs for every zombie every tick: one shut in an empty home starves there.
   sim.food[i] -= sim.alive ? 1 : STARVE_FAST
   if (sim.food[i] <= 0) { die(sim, i, CAUSE.ZombieStarved); return }
+  // Strapped to a ward bed it neither moves nor bites.
+  if (sim.state[i] === S.Restrained) return
   const c = sim.pos[i]
   if (sim.cool[i] > 0) sim.cool[i]--
   else {
@@ -165,7 +169,7 @@ export function place(sim: Sim, cell: number): boolean {
   rebuild(sim)
   const victim = anyoneAt(sim, cell)
   if (victim !== NONE) { turn(sim, victim); return true }
-  if (sim.n === sim.kind.length) return false
+  if (!sim.free.length && sim.n === sim.kind.length) return false
   let at = NONE
   for (let r = 0; r <= PLACE_R && at === NONE; r++) {
     for (let y = -r; y <= r && at === NONE; y++) for (let x = -r; x <= r; x++) {
@@ -175,7 +179,10 @@ export function place(sim: Sim, cell: number): boolean {
     }
   }
   if (at === NONE) return false
-  const i = sim.n++
+  // A slot a medic freed, before a new one.
+  const i = sim.free.pop() ?? sim.n++
+  sim.bites[i] = 0
+  sim.home[i] = sim.work[i] = NONE
   sim.pos[i] = at
   sim.age[i] = int(sim.rng, FORCE_AGE)
   sim.crowd[at]++
