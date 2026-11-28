@@ -345,6 +345,26 @@ export function setTile(sim: Sim, c: number, t: number): void {
   sim.changed.push(c)
 }
 
+// Not in the spec: furniture can be broken, by the player's hammer or by a zombie blundering through it.
+// What is left is debris: nobody sleeps, sits or works at it, and a fridge's food is lost with it.
+// The armory's rack and the holding cells are built to last.
+export function wreck(sim: Sim, c: number): boolean {
+  const { obj, tile, id } = sim.city
+  const o = obj[c]
+  if (o === O.None || o === O.Debris || o === O.Cell || o === O.Rack) return false
+  if (o === O.Fridge && tile[c] === T.Floor) sim.stock[id[c]] = 0
+  obj[c] = O.Debris
+  sim.changed.push(c)
+  return true
+}
+// The player's hammer: a wall to a hole, a door to splinters, furniture to debris. False with nothing there to break.
+export function demolish(sim: Sim, c: number): boolean {
+  const t = sim.city.tile[c]
+  if (t === T.Wall) { setTile(sim, c, T.Hole); sim.damage.push(c); return true }
+  if (t === T.DoorClosed || t === T.DoorOpen) { setTile(sim, c, T.DoorBroken); sim.damage.push(c); return true }
+  return wreck(sim, c)
+}
+
 export function moveTo(sim: Sim, i: number, n: number): void {
   const { tile } = sim.city
   const c = sim.pos[i]

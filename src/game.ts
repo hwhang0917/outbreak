@@ -4,7 +4,7 @@
 import { H, K, NONE, O, PALETTE, PEOPLE, T, W, generate } from './sim/city.ts'
 import {
   A, ACT, CAUSE, DAY_TICKS, FOOD_FULL, HUNGRY, MAX_POLICE, POLICE, S, SCARE_MAX, STARVING,
-  START_HOUR, TICKS_PER_HOUR, TICK_HZ, TIRED, TIRED_MAX, asleep, createSim, dayOf, hourOf, roomAt, step, type Sim,
+  START_HOUR, TICKS_PER_HOUR, TICK_HZ, TIRED, TIRED_MAX, asleep, createSim, dayOf, demolish, hourOf, roomAt, step, type Sim,
 } from './sim/sim.ts'
 import { MAX_SQUADS, SQUAD, SQUADS, dispatchArmy } from './sim/army.ts'
 import { MAX_POSTS, POST_EVERY, postFor, type Post } from './sim/feed.ts'
@@ -1014,7 +1014,7 @@ async function start({ seed, people, police }: Start): Promise<void> {
   resize()
 
   // The tools: the hand drags and picks a person; the zombie and the fire put one down at a click.
-  const hand = $<HTMLInputElement>('tool-hand'), zombieTool = $<HTMLInputElement>('tool-zombie'), fireTool = $<HTMLInputElement>('tool-fire')
+  const hand = $<HTMLInputElement>('tool-hand'), zombieTool = $<HTMLInputElement>('tool-zombie'), fireTool = $<HTMLInputElement>('tool-fire'), hammerTool = $<HTMLInputElement>('tool-hammer')
   let moved = 0
   canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); moved = 0 }
   canvas.onpointermove = e => {
@@ -1038,6 +1038,9 @@ async function start({ seed, people, police }: Start): Promise<void> {
       // The clicked cell, or the nearest with fuel of the eight round it.
       const round = [0, 1, -1, W, -W, W + 1, W - 1, -W + 1, -W - 1]
       if (!round.some(d => ignite(sim, cell + d))) toast(t(sim.city.tile[cell] === T.Street ? 'A street will not burn.' : 'Nothing there will burn.'))
+    } else if (hammerTool.checked) {
+      if (!demolish(sim, cell)) toast(t('Nothing there to break.'))
+      paint()
     } else {
       // A rack, a fridge, a shelf or a counter with nobody standing on it: its stock, not a person.
       if (STOCKED.has(sim.city.obj[cell]) && !sim.crowd[cell]) {
@@ -1097,6 +1100,7 @@ async function start({ seed, people, police }: Start): Promise<void> {
     else if (key === 'h') hand.checked = true
     else if (key === 'z') zombieTool.checked = true
     else if (key === 'f') fireTool.checked = true
+    else if (key === 'x') hammerTool.checked = true
     // A digit is the speed on that button of the row: 1×, 2×, 4×, 8×.
     else if (key >= '1' && Number(key) <= SPEEDS_SHOWN) { speedBox.selectedIndex = Number(key); pace() }
     else if (key === '+' || key === '=') { speedBox.selectedIndex = Math.min(speedBox.selectedIndex + 1, SPEEDS.length - 1); pace() }

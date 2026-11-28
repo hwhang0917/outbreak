@@ -234,6 +234,10 @@ def variants():
         'prop-shelf-c': stocked(recolour(base['prop-shelf'][:5], {STEEL: WOOD}), 3),
         'prop-shelf-d': stocked(base['prop-shelf'][:5], 4, gaps=0.25),
         'prop-shelf-e': stocked(recolour(base['prop-shelf'][:5], {STEEL: WOOD}), 5),
+        # What is left of furniture once it is broken: boards lying across each other, a snapped leg, splinters, a torn cushion.
+        'prop-debris-a': [(-0.40, -0.10, 0.00, 0.30, 0.02, 0.05, WOOD), (-0.20, -0.34, 0.03, -0.08, 0.36, 0.08, WOOD_LIGHT), (0.02, -0.30, 0.05, 0.34, -0.20, 0.10, WOOD),
+                          (0.10, 0.06, 0.00, 0.20, 0.16, 0.26, WOOD_LIGHT), (0.22, 0.14, 0.00, 0.42, 0.34, 0.07, '#8a8f99', 0.03, 2), (-0.38, 0.18, 0.00, -0.22, 0.32, 0.09, '#6f7f96', 0.04, 2),
+                          (-0.06, 0.24, 0.00, 0.02, 0.40, 0.03, DARK), (0.30, -0.08, 0.00, 0.38, 0.00, 0.04, DARK), (-0.32, -0.36, 0.00, -0.24, -0.22, 0.04, WOOD)],
         # A poor home's bed is a bunk: two berths on four posts, a ladder up the side, a bag on the top one.
         'prop-bunk-a': [(-0.40, -0.45, 0.10, 0.40, 0.45, 0.18, WOOD), (-0.36, -0.42, 0.18, 0.36, 0.42, 0.25, LINEN), (-0.37, -0.43, 0.25, 0.37, 0.10, 0.28, '#6f7f96'),
                         (-0.40, -0.45, 0.66, 0.40, 0.45, 0.72, WOOD), (-0.36, -0.42, 0.72, 0.36, 0.42, 0.78, LINEN), (-0.20, -0.30, 0.78, 0.20, 0.00, 0.88, '#5d6b3a', 0.03, 2),

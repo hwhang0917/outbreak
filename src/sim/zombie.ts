@@ -5,7 +5,7 @@ import { H, NONE, T, W } from './city.ts'
 import { int } from './rng.ts'
 import { anyoneAt, horde, nearest, rebuild } from './sense.ts'
 import { catchFire } from './fire.ts'
-import { die, emit, flee, moveTo, setTile, turn } from './sim.ts'
+import { die, emit, flee, moveTo, setTile, turn, wreck } from './sim.ts'
 import {
   A, AWARE_TICKS, BLOCKED_RANDOM, BLOCKED_REPLAN, CAUSE, DOOR_HP, EV, FORCE_AGE, LOSE, RANK_LOCKDOWN, S, SCAN, SCARE_MAX, SIGHT,
   WALL_HP, ZOMBIE_FOOD, inMap, type Sim,
@@ -21,6 +21,8 @@ export const STARVE_FAST = 12
 export const BREACH_HORDE = 12
 // Not in the spec: the blows that break a window, against a door's 90 and a wall's 900.
 export const WINDOW_HP = 30
+// Not in the spec: the odds a tick that a zombie standing in furniture smashes it.
+export const WRECK_P = 0.03
 export const SWARM_NEAR = 6
 export const SWARM_ROAM = 30
 export const SWARM_STALE = 600
@@ -171,6 +173,8 @@ export function zombie(sim: Sim, i: number): void {
       if (v !== NONE) { bite(sim, i, v); break }
     }
   }
+  // It does not go round a table: sooner or later it goes through it.
+  if (sim.city.obj[c] && sim.rng() < WRECK_P) wreck(sim, c)
   if ((sim.tick + i) % SCAN === 0) hunt(sim, i)
   if (sim.runner || (sim.tick + i) % SHAMBLE_EVERY === 0) shamble(sim, i)
 }

@@ -180,3 +180,18 @@ test('an outbreak runs: the counts add up, and nobody shares a cell with a zombi
   assert.equal(sim.alive + sim.zombies + sim.restrained.length + sim.dead, sim.start)
   assert.ok(sim.outbreak)
 })
+
+test('the hammer breaks a wall, a door and furniture, and broken furniture is no use', async () => {
+  const { demolish } = await import('./sim.ts')
+  const { O, T } = await import('./city.ts')
+  const sim = createSim(generate(1, 300))
+  const { tile, obj, id } = sim.city
+  const wall = tile.indexOf(T.Wall), door = tile.indexOf(T.DoorClosed), fridge = obj.indexOf(O.Fridge)
+  assert.ok(demolish(sim, wall) && tile[wall] === T.Hole)
+  assert.ok(demolish(sim, door) && tile[door] === T.DoorBroken)
+  sim.stock[id[fridge]] = 5
+  assert.ok(demolish(sim, fridge) && obj[fridge] === O.Debris)
+  assert.equal(sim.stock[id[fridge]], 0, 'the food went with the fridge')
+  assert.equal(demolish(sim, fridge), false, 'debris does not break again')
+  assert.equal(demolish(sim, tile.indexOf(T.Street)), false)
+})

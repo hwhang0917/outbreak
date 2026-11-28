@@ -2,7 +2,8 @@
 // (blender/make_assets.py) and coloured by their vertices. Furniture comes in variants
 // (prop-bed-a, -b, ...); each cell takes one, the same every time for that cell.
 
-import { Group, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, type BufferGeometry } from 'three'
+import { Group, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Object3D, type BufferGeometry } from 'three'
+import { scatter } from './buildings.ts'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { H, K, O, W, type City } from '../sim/city.ts'
 
@@ -12,11 +13,15 @@ const MODEL_OF: Record<number, string> = {
   [O.Bed]: 'prop-bed', [O.Fridge]: 'prop-fridge', [O.Desk]: 'prop-desk', [O.Counter]: 'prop-counter',
   [O.Shelf]: 'prop-shelf', [O.Ward]: 'prop-ward', [O.Table]: 'prop-table', [O.Stove]: 'prop-stove', [O.Rack]: 'prop-rack',
   [O.Sofa]: 'prop-sofa', [O.Tv]: 'prop-tv', [O.Wardrobe]: 'prop-wardrobe', [O.Plant]: 'prop-plant',
-  [O.Copier]: 'prop-copier', [O.Vending]: 'prop-vending', [O.Cooler]: 'prop-cooler',
+  [O.Copier]: 'prop-copier', [O.Vending]: 'prop-vending', [O.Cooler]: 'prop-cooler', [O.Debris]: 'prop-debris',
 }
 // A home's beds by how well off it is: bunks in a poor one, a plain bed, a divan in a rich one.
 const BED_OF = ['prop-bunk', 'prop-bed', 'prop-divan'] as const
 const LAMP_MODEL = 'street-lamp'
+const DEBRIS_MODEL = 'prop-debris-a'
+// The most furniture that can lie broken at once.
+const DEBRIS_MAX = 20000
+const NOTHING = new Matrix4().makeScale(0, 0, 0)
 const CELL_BARS = 'cell-bars'
 // The model's bars run along the north edge of its cell; so many quarter turns bring them to each other edge.
 const BAR_SIDES = [[-W, 0], [-1, 1], [W, 2], [1, 3]] as const
@@ -35,13 +40,16 @@ export async function model(loader: GLTFLoader, name: string): Promise<BufferGeo
 }
 
 // The furniture as one group (hidden under the roofs from far off) and the lamps apart.
-export async function props(city: City): Promise<{ furniture: Group; lamps: InstancedMesh }> {
+export async function props(city: City): Promise<{ furniture: Group; lamps: InstancedMesh; wreck(cell: number): void }> {
   const loader = new GLTFLoader()
   const material = new MeshLambertMaterial({ vertexColors: true })
   const at = new Object3D()
+  // Where each cell's furniture is drawn, so it can be taken away when it is broken.
+  const stands = new Map<number, [InstancedMesh, number]>()
   const place = (geometry: BufferGeometry, cells: ArrayLike<number>): InstancedMesh => {
     const mesh = new InstancedMesh(geometry, material, cells.length)
     for (let i = 0; i < cells.length; i++) {
+      stands.set(cells[i], [mesh, i])
       at.position.set(cells[i] % W + 0.5, 0, Math.floor(cells[i] / W) + 0.5)
       // Turned as the city has it: a quarter turn at a time, its back to a wall.
       at.rotation.set(0, city.spin[cells[i]] * Math.PI / 2, 0)
@@ -84,5 +92,21 @@ export async function props(city: City): Promise<{ furniture: Group; lamps: Inst
   })
   at.rotation.set(0, 0, 0)
   furniture.add(bars)
-  return { furniture, lamps: place(await model(loader, LAMP_MODEL), city.lamps) }
+  // Broken furniture: the thing itself is shrunk to nothing, and a heap of debris, turned by its cell, stands in its place.
+  const heaps = scatter(await model(loader, DEBRIS_MODEL), material, DEBRIS_MAX)
+  furniture.add(heaps.mesh)
+  const lamps = place(await model(loader, LAMP_MODEL), city.lamps)
+  const wreck = (c: number): void => {
+    const stand = stands.get(c)
+    if (!stand) return
+    stands.delete(c)
+    stand[0].setMatrixAt(stand[1], NOTHING)
+    stand[0].instanceMatrix.needsUpdate = true
+    at.position.set(c % W + 0.5, 0, Math.floor(c / W) + 0.5)
+    at.rotation.set(0, (Math.imul(c, VARIANT_MIX) >>> 28) / 16 * Math.PI * 2, 0)
+    at.updateMatrix()
+    heaps.put(c, at.matrix)
+    at.rotation.set(0, 0, 0)
+  }
+  return { furniture, lamps, wreck }
 }

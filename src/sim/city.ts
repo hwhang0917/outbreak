@@ -15,6 +15,8 @@ export const O = {
   None: 0, Bed: 1, Fridge: 2, Desk: 3, Counter: 4, Shelf: 5, Cell: 6, Ward: 7, Rack: 8, Table: 9, Stove: 10,
   // Not in the spec: what makes a home a home, and an office an office.
   Sofa: 11, Tv: 12, Wardrobe: 13, Plant: 14, Copier: 15, Vending: 16, Cooler: 17,
+  // What is left of any of them once it is broken: no use to anyone.
+  Debris: 18,
 } as const
 export const K = { Home: 0, Office: 1, Shop: 2, Farm: 3, Station: 4, Hospital: 5, College: 6, Senior: 7, Prison: 8, FireStation: 9, Park: 10, Hall: 11, Cafe: 12, Restaurant: 13 } as const
 // A farm and a park are open lots: no walls, one room that is the whole lot, entered from the street beside it.

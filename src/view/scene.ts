@@ -2,7 +2,7 @@
 // furniture standing on it, under an isometric camera.
 
 import { AdditiveBlending, BoxGeometry, CanvasTexture, CircleGeometry, ConeGeometry, IcosahedronGeometry, PlaneGeometry, BufferAttribute, BufferGeometry, DataTexture, DirectionalLight, HemisphereLight, InstancedMesh, Color, LineBasicMaterial, LineSegments, Mesh, MeshLambertMaterial, Object3D, Points, PointsMaterial, RingGeometry, Vector3, MeshBasicMaterial, LinearFilter, NearestFilter, OrthographicCamera, RGBAFormat, SRGBColorSpace, Scene, WebGLRenderer } from 'three'
-import { H, PALETTE, T, W, isDoor, isOpenLot, type City } from '../sim/city.ts'
+import { H, O, PALETTE, T, W, isDoor, isOpenLot, type City } from '../sim/city.ts'
 import { CONVOY_N, VEHICLE } from '../sim/army.ts'
 import { CAUSE, hourOf, lightLevel, type Sim } from '../sim/sim.ts'
 import { TILE, cameraSide, type View } from './iso.ts'
@@ -112,7 +112,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
   const sky = new HemisphereLight('#ffffff', '#404048', SKY_LIGHT)
   const land = ground(city)
   const { walls, windows, doors, roofs, rubble, wrecks, setCell, swing } = await buildings(city)
-  const { furniture, lamps } = await props(city)
+  const { furniture, lamps, wreck } = await props(city)
   const folk = await people(sim)
   const outdoors = await openLand(sim)
   // Shots and extinguisher jets: lines from one cell to another, a few ticks each.
@@ -256,7 +256,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       camera.zoom = view.zoom
       roofs.visible = roofed && view.zoom < ROOF_ZOOM
       furniture.visible = !roofs.visible
-      for (const c of sim.changed) { setCell(c); relight(c) }
+      for (const c of sim.changed) { setCell(c); relight(c); if (city.obj[c] === O.Debris) wreck(c) }
       swing()
       sim.changed.length = 0
       // A stain, a broken door or a hole is a new colour on the ground.
