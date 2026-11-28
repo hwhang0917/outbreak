@@ -11,6 +11,8 @@
 import json
 import os
 import struct
+import random
+
 import bpy
 import bmesh
 
@@ -137,6 +139,70 @@ def recolour(boxes, swap):
     return [box[:6] + (swap.get(box[6], box[6]),) + box[7:] for box in boxes]
 
 
+# What a shop sells, each a way of filling a stretch of shelf from x to x + width at height z:
+# a row of tins, a few bottles with their necks, packets standing on end, loaves, a crate of fruit.
+GOODS_DEPTH = (-0.15, 0.15)
+TIN, JAR, LABEL = '#c9ccd2', '#b06a2c', '#f2efe6'
+PRODUCE = ['#d8402f', '#f0a030', '#e8d040', '#7ab648', '#8a3fa0']
+PACKET = ['#e25555', '#3f7dff', '#f2c230', '#3fb6a8', '#f08a3c', '#9b6cd8']
+
+
+def tins(x, z, width, dice):
+    colour, out = dice.choice(PACKET), []
+    for row, y in enumerate((-0.13, 0.01)):
+        for k in range(int(width / 0.09)):
+            x0 = x + k * 0.09 + 0.01
+            out += [(x0, y, z, x0 + 0.075, y + 0.13, z + 0.12, colour, 0.03, 3), (x0 + 0.005, y + 0.005, z + 0.12, x0 + 0.07, y + 0.125, z + 0.13, TIN, 0.01)]
+    return out
+
+
+def bottles(x, z, width, dice):
+    out = []
+    for k in range(int(width / 0.10)):
+        x0, colour = x + k * 0.10 + 0.015, dice.choice([LEAF_DARK, JAR, '#3a6fb0', '#e8e4d0'])
+        tall = 0.13 + dice.random() * 0.04
+        out += [(x0, -0.05, z, x0 + 0.07, 0.02, z + tall, colour, 0.03, 3), (x0 + 0.022, -0.028, z + tall, x0 + 0.048, -0.002, z + tall + 0.06, colour, 0.01, 2),
+                (x0 + 0.02, -0.03, z + tall + 0.055, x0 + 0.05, 0.0, z + tall + 0.075, DARK, 0.005)]
+    return out
+
+
+def packets(x, z, width, dice):
+    out, at = [], x + 0.01
+    while at + 0.06 < x + width:
+        thick, tall = 0.06 + dice.random() * 0.06, 0.18 + dice.random() * 0.08
+        out += [(at, GOODS_DEPTH[0], z, at + thick, GOODS_DEPTH[1], z + tall, dice.choice(PACKET), 0.008),
+                (at + thick * 0.2, GOODS_DEPTH[0] - 0.003, z + tall * 0.35, at + thick * 0.8, GOODS_DEPTH[0] + 0.01, z + tall * 0.75, LABEL, 0.0)]
+        at += thick + 0.012
+    return out
+
+
+def loaves(x, z, width, dice):
+    return [(x + k * 0.19 + 0.01, -0.11 + (k % 2) * 0.03, z, x + k * 0.19 + 0.17, 0.09 + (k % 2) * 0.03, z + 0.09 + dice.random() * 0.03, dice.choice(['#c98a48', '#a8682c', '#e0b070']), 0.04, 3)
+            for k in range(int(width / 0.19))]
+
+
+def crate(x, z, width, dice):
+    out = [(x + 0.01, GOODS_DEPTH[0], z, x + width - 0.01, GOODS_DEPTH[1], z + 0.07, WOOD_LIGHT, 0.006), (x + 0.03, GOODS_DEPTH[0] + 0.02, z + 0.05, x + width - 0.03, GOODS_DEPTH[1] - 0.02, z + 0.072, DARK, 0.0)]
+    colour = dice.choice(PRODUCE)
+    for k in range(int((width - 0.04) / 0.075)):
+        for row, y in enumerate((-0.11, -0.02, 0.06)):
+            lift = dice.random() * 0.02
+            out.append((x + 0.03 + k * 0.075, y, z + 0.05 + lift, x + 0.095 + k * 0.075, y + 0.065, z + 0.115 + lift, colour if dice.random() < 0.8 else dice.choice(PRODUCE), 0.03, 3))
+    return out
+
+
+def stocked(frame, seed, gaps=0.06):
+    """A shelf's frame with its three boards filled: each board a few stretches of goods, with a gap here and there."""
+    dice, out = random.Random(seed), list(frame)
+    for z in (0.14, 0.46, 0.78):
+        x = -0.40
+        while x < 0.36:
+            width = min(dice.choice([0.2, 0.28, 0.38]), 0.40 - x)
+            if width >= 0.18 and dice.random() > gaps: out += dice.choice([tins, bottles, packets, loaves, crate])(x, z, width, dice)
+            x += width + 0.02
+    return out
+
+
 def variants():
     """Every model to build: the furniture in its variants, the lamp, and the figure's parts."""
     base = PROPS
@@ -159,10 +225,15 @@ def variants():
                                (-0.36, 0.02, 0.68, -0.20, 0.20, 0.74, LAMP), (0.10, -0.10, 0.44, 0.34, 0.08, 0.49, BOOK),
                                (0.12, -0.08, 0.49, 0.32, 0.06, 0.53, RED), (0.14, -0.07, 0.53, 0.30, 0.05, 0.56, GREEN)],
         'prop-counter-a': base['prop-counter'],
-        'prop-counter-b': recolour(base['prop-counter'], {WOOD: STEEL}) + [(-0.40, -0.10, 0.52, -0.24, 0.06, 0.70, ORANGE), (-0.10, -0.08, 0.52, 0.04, 0.06, 0.60, RED)],
-        'prop-shelf-a': base['prop-shelf'],
-        'prop-shelf-b': recolour(base['prop-shelf'], {STOCK: ORANGE}),
-        'prop-shelf-c': recolour(base['prop-shelf'], {STOCK: BLANKET, STEEL: WOOD}) + [(0.12, -0.16, 0.78, 0.38, 0.16, 0.90, RED), (0.32, -0.16, 0.46, 0.38, 0.16, 0.60, CREAM)],
+        # A counter with its till; one with a basket of fruit and a jar beside the till, one with bread and bottles.
+        'prop-counter-b': recolour(base['prop-counter'], {WOOD: STEEL}) + crate(-0.44, 0.52, 0.3, random.Random(11)) + [(-0.08, -0.06, 0.52, 0.02, 0.04, 0.64, JAR, 0.03, 3), (-0.08, -0.06, 0.64, 0.02, 0.04, 0.66, DARK, 0.01)],
+        'prop-counter-c': base['prop-counter'] + loaves(-0.44, 0.52, 0.4, random.Random(12)) + bottles(-0.06, 0.52, 0.2, random.Random(13)),
+        # The shop's shelves: the same frame in steel or wood, each stocked its own way.
+        'prop-shelf-a': stocked(base['prop-shelf'][:5], 1),
+        'prop-shelf-b': stocked(base['prop-shelf'][:5], 2),
+        'prop-shelf-c': stocked(recolour(base['prop-shelf'][:5], {STEEL: WOOD}), 3),
+        'prop-shelf-d': stocked(base['prop-shelf'][:5], 4, gaps=0.25),
+        'prop-shelf-e': stocked(recolour(base['prop-shelf'][:5], {STEEL: WOOD}), 5),
         # A café's or a restaurant's table: a top on a foot, with a stool either side; and one laid for a meal.
         'prop-table-a': [(-0.30, -0.30, 0.36, 0.30, 0.30, 0.42, WOOD_LIGHT), (-0.05, -0.05, 0.0, 0.05, 0.05, 0.36, DARK),
                          (-0.16, -0.16, 0.0, 0.16, 0.16, 0.04, DARK), (-0.46, -0.10, 0.0, -0.34, 0.10, 0.24, WOOD),
