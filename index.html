@@ -35,6 +35,9 @@
     .raised, .sunk, dialog.win, dialog:not(.win), #status, #end { border-radius: var(--round); }
     .btn, .well, #speed, #dna-info, .win .title button, #card .camera button, dialog:not(.win) button, dialog input { border-radius: var(--round-small); }
     dialog.win { overflow: hidden; }
+    /* A window shown over the whole page sits in the middle of it. */
+    dialog.win:modal { inset: 0; margin: auto; height: fit-content; }
+    dialog.win:modal .title { cursor: default; }
     #social, .phone { border-radius: 28px; }
 
     /* The controls, in the game's own make: nothing is left looking like a stock web widget.
@@ -333,8 +336,8 @@
   </header>
   <div id="wanted" role="status"><span id="stars"></span><span id="danger"></span></div>
   <div id="menu" class="raised" role="menu" hidden>
-    <button id="menu-new" type="button" role="menuitem" data-i18n>New game</button>
-    <button id="menu-options" type="button" role="menuitem" data-i18n>Options</button>
+    <button id="menu-new" type="button" role="menuitem" data-i18n>New game (N)</button>
+    <button id="menu-options" type="button" role="menuitem" data-i18n>Options (O)</button>
   </div>
   <div id="labels" aria-hidden="true"></div>
   <div id="toast" class="raised" role="status" aria-live="polite"></div>

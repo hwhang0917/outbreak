@@ -237,12 +237,11 @@ setup.onclose = () => {
   if (setup.returnValue !== 'start') return
   requestStart({ seed: Number(seedBox.value), size: sizeBox.value as MapSize, people: Number(popBox.value), police: Number(policeBox.value) })
 }
-// The menu: opened from its button, shut by a choice, a click elsewhere or Escape.
+// The menu: opened from its button or by Escape, shut by a choice, a click elsewhere or Escape again.
 const menu = $('menu'), menuButton = $('menu-open')
 const showMenu = (open: boolean): void => { menu.hidden = !open; menuButton.setAttribute('aria-expanded', String(open)) }
 menuButton.onclick = () => showMenu(menu.hasAttribute('hidden'))
 addEventListener('pointerdown', e => { if (!menu.hasAttribute('hidden') && !menu.contains(e.target as Node) && !menuButton.contains(e.target as Node)) showMenu(false) })
-addEventListener('keydown', e => { if (e.key === 'Escape') showMenu(false) })
 $('menu-new').onclick = () => { showMenu(false); newGame() }
 
 const asked = pendingStart(true)
@@ -319,7 +318,7 @@ async function start({ seed, people, police }: Start): Promise<void> {
     win.querySelector('[data-close]')!.addEventListener('click', () => win.close())
     // Dragged by its title, and the phone by its status strip as well.
     for (const title of win.querySelectorAll<HTMLElement>('.title, .statusbar')) title.onpointerdown = e => {
-      if (e.target instanceof HTMLButtonElement) return
+      if (e.target instanceof HTMLButtonElement || win.matches(':modal')) return
       title.setPointerCapture(e.pointerId)
       const box = win.getBoundingClientRect()
       const dx = e.clientX - box.left, dy = e.clientY - box.top
@@ -365,7 +364,8 @@ async function start({ seed, people, police }: Start): Promise<void> {
   $('news-open').onclick = () => toggle('newswin')
   $('legend-open').onclick = () => toggle('legendwin')
   $('status').onclick = () => toggle('population')
-  $('menu-options').onclick = () => { showMenu(false); open(wins.get('options')!) }
+  // Options come up in the middle over everything, like the New Game window, and the clock stops behind them.
+  $('menu-options').onclick = () => { showMenu(false); wins.get('options')!.showModal() }
   // Pause and resume: back to the speed it ran at.
   let resumeAt = SPEED_START
   const pause = (): void => {
@@ -964,7 +964,8 @@ async function start({ seed, people, police }: Start): Promise<void> {
   addEventListener('keyup', e => held.delete(e.key.toLowerCase()))
   addEventListener('blur', () => held.clear())
   const frame = (now: number): void => {
-    owed += (now - last) / 1000 * TICK_HZ * PACE * SPEEDS[speedBox.selectedIndex]
+    // The clock stands still behind a window that takes the whole page: New Game, Options, the reports.
+    if (!document.querySelector('dialog:modal')) owed += (now - last) / 1000 * TICK_HZ * PACE * SPEEDS[speedBox.selectedIndex]
     if (held.size) {
       // The camera goes the way of the keys held, so the ground is dragged the other way; it lets go of whoever it followed.
       const by = (now - last) / 1000 * MOVE_SPEED
@@ -1069,6 +1070,13 @@ async function start({ seed, people, police }: Start): Promise<void> {
     // Over a modal window no key reaches the game, but the key that opened it shuts it again.
     const modal = document.querySelector<HTMLDialogElement>('dialog:modal')
     if (modal) { if (MODAL_KEY[key] === modal.id) modal.close(); return }
+    // With the menu down, its two letters pick from it and Escape puts it away.
+    if (!menu.hasAttribute('hidden')) {
+      if (key === 'n') $('menu-new').click()
+      else if (key === 'o') $('menu-options').click()
+      else if (key === 'escape') showMenu(false)
+      return
+    }
     if (key in MOVE_KEY) held.add(key)
     else if (key === 'q') turn(-1)
     else if (key === 'e') turn(1)
@@ -1086,8 +1094,12 @@ async function start({ seed, people, police }: Start): Promise<void> {
     else if (key >= '1' && Number(key) <= SPEEDS_SHOWN) { speedBox.selectedIndex = Number(key); pace() }
     else if (key === '+' || key === '=') { speedBox.selectedIndex = Math.min(speedBox.selectedIndex + 1, SPEEDS.length - 1); pace() }
     else if (key === '-') { speedBox.selectedIndex = Math.max(speedBox.selectedIndex - 1, 0); pace() }
-    // Escape shuts the window last touched.
-    else if (key === 'escape') [...wins.values()].filter(w => w.open).sort((a, b) => Number(b.style.zIndex) - Number(a.style.zIndex))[0]?.close()
+    // Escape shuts the window last touched; with none open it brings down the menu.
+    else if (key === 'escape') {
+      const front = [...wins.values()].filter(w => w.open).sort((a, b) => Number(b.style.zIndex) - Number(a.style.zIndex))[0]
+      if (front) front.close()
+      else showMenu(true)
+    }
   })
   canvas.addEventListener('wheel', e => {
     e.preventDefault()
