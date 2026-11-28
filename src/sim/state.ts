@@ -23,6 +23,8 @@ export const MAX_POLICE = 200
 export const MEDICS = 30
 export const MAX_MEDICS = 100
 export const GUARDS = 8
+export const FIREFIGHTERS = 20
+export const MAX_FIREFIGHTERS = 100
 // Free slots kept for the zombies the player places.
 export const SPARE = 2048
 
@@ -31,9 +33,9 @@ export const BW = Math.ceil(W / BUCKET)
 export const BH = Math.ceil(H / BUCKET)
 
 // Sight in cells, by kind (A).
-export const SIGHT = [12, 16, 14, 0, 12, 16] as const
+export const SIGHT = [12, 16, 14, 0, 12, 16, 16, 12] as const
 // Ticks without a sight before a chase or an engagement is given up, by kind.
-export const LOSE = [0, 60, 150, 0, 0, 60] as const
+export const LOSE = [0, 60, 150, 0, 0, 60, 60, 0] as const
 export const AWARE_TICKS = 300
 export const ALARM_TICKS = 60
 export const BLOCKED_RANDOM = 3
@@ -60,27 +62,40 @@ export const FOOD_FULL = 10800
 export const HUNGRY = 7200
 export const STARVING = 3600
 export const WITNESS_R = 6
+// Not in the spec, asked for since: people tire a tick a tick awake and rest it off asleep,
+// faster in a bed than on the floor. From TIRED (sixteen hours awake) they walk and run a step slower.
+export const TIRED = 2400
+export const TIRED_MAX = 4800
+export const REST_BED = 3
+export const REST_FLOOR = 2
 // A shot is kept this many ticks for the view to draw.
 export const FLASH_TICKS = 6
 
-export const A = { Civ: 0, Police: 1, Zombie: 2, None: 3, Medic: 4, Guard: 5, Soldier: 6 } as const
+export const A = { Civ: 0, Police: 1, Zombie: 2, None: 3, Medic: 4, Guard: 5, Soldier: 6, Fire: 7 } as const
 // The spec's states by its numbers; the ones not here yet come with their slices.
 export const S = {
   Idle: 0, Going: 1, Flee: 2, Hide: 3, Wander: 4, Chase: 5, Patrol: 6, Engage: 7, Standby: 8, Respond: 9, Collect: 10, Carry: 11,
-  Carried: 12, Quarantine: 13, Hold: 14, Jailed: 15, Muster: 16, Raid: 17, Down: 18, Restrained: 19,
+  Carried: 12, Quarantine: 13, Hold: 14, Jailed: 15, Muster: 16, Raid: 17, Down: 18, Restrained: 19, Frenzy: 20, Douse: 21,
+  Build: 22,
 } as const
-export const CAUSE = { None: 0, Shot: 1, ZombieStarved: 2, Sedated: 3, Starved: 4, Heart: 5, Murdered: 6, Eaten: 7 } as const
+export const CAUSE = { None: 0, Shot: 1, ZombieStarved: 2, Sedated: 3, Starved: 4, Heart: 5, Murdered: 6, Eaten: 7, Burned: 8, Executed: 9, Gunned: 10 } as const
 // What one is out for, till one gets there.
-export const TRIP = { None: 0, Browse: 1, Stroll: 2, Food: 3, Deliver: 4, Gawk: 5 } as const
+// What one's hands are busy with, for the view to show: tending a crop, a shop's chores, a phone held up at a scene.
+export const ACT = { None: 0, Seed: 1, Water: 2, Harvest: 3, Restock: 4, Clean: 5, Watch: 6, Cook: 7, Serve: 8, Dine: 9 } as const
+// A crop's stages: bare soil, seeded, sprouting, grown, ripe.
+export const CROP_RIPE = 4
+export const TRIP = { None: 0, Browse: 1, Stroll: 2, Food: 3, Deliver: 4, Gawk: 5, Coffee: 6, Dine: 7 } as const
 // The spec's events, in its order; FEAR_W is indexed by them and must grow with them.
 export const EV = {
   Scared: 0, Bitten: 1, Turned: 2, Cured: 3, Gawk: 4, Shop: 5, Called: 6, Shot: 7, Line: 8, Pickup: 9, Arrived: 10, Mood: 11,
   Breach: 12, Hungry: 13, Loot: 14, Looted: 15, Starving: 16, Arrested: 17, Callup: 18, Armed: 19, CallupOver: 20, BreakIn: 21,
   Raided: 22, RaidEmpty: 23, CivShot: 24, Paid: 25, Broke: 26, Crook: 27, Haul: 28, Break: 29, Witness: 30, Collapse: 31,
-  Revived: 32, Lost: 33, Heist: 34, Murder: 35, Scavenged: 36,
+  Revived: 32, Lost: 33, Heist: 34, Murder: 35, Scavenged: 36, Dispatch: 37, Rescue: 38, Fired: 39, Executed: 40, Sterile: 41,
+  ArmyLost: 42, Fire: 43, Burning: 44, Doused: 45, Blaze: 46, Rebuilt: 47, FireCall: 48,
 } as const
 export const FEAR_W = [
   0.5, 2, 3, -2, 0, 0, 1, 1, 0.5, 0.5, 0, 0, 3, 0, 0, 0, 1, 0, 1, 0, 0.5, 3, 0, 0.5, 1, 0, 0, 0, 0, 1, 0.5, 0.5, -1, 0.5, 1, 2, 0.5,
+  1, -1, 3, 2, -3, 3, 1, 0.5, -0.5, 2, -0.5, 0.5,
 ] as const
 
 export type Sim = {
@@ -124,10 +139,15 @@ export type Sim = {
   // A zombie's clock: ticks till it starves.
   food: Int32Array
   fright: Uint8Array
+  // Ticks' worth of tiredness, rested off asleep.
+  tired: Uint16Array
   // For a civilian `food` is the belly. Coins, the day last paid, and the trip under way (TRIP).
   money: Int32Array
   paid: Int16Array
   trip: Uint8Array
+  act: Uint8Array
+  // Ticks of coffee left in the cup in hand (0 is no cup).
+  cup: Uint16Array
   // Meals carried: a farmer's harvest for a shop, or a looter's bag (which marks a criminal).
   haul: Uint16Array
   loot: Uint16Array
@@ -145,6 +165,13 @@ export type Sim = {
   quarry: Int32Array
   // A ward patient's chance of recovery, fixed as they are admitted.
   cure: Float32Array
+  // Ticks left alight; burnt and waiting for a medic; and whether an office worker is a builder.
+  burn: Uint8Array
+  hurt: Uint8Array
+  builder: Uint8Array
+  // A soldier's squad, plus one; and what a resident makes of the army: 1 has run to it, 2 runs from it.
+  squad: Uint8Array
+  dread: Uint8Array
   // An officer's call: the building it came from, plus one.
   mark: Int32Array
   cause: Uint8Array
@@ -155,6 +182,13 @@ export type Sim = {
   zed: Uint16Array
   line: Uint8Array
   hp: Uint16Array
+  // The crop on a field cell (0 bare to CROP_RIPE), and the cells of the farms that bear one.
+  crop: Uint8Array
+  fields: Int32Array
+  // Fire: the fuel a burning cell has left (0 is cold), floors burnt out, and firefighters standing on the cell.
+  fire: Uint8Array
+  charred: Uint8Array
+  hose: Uint8Array
   // The body lying on the cell, a slot plus one, and the ground's colour before any stain.
   body: Int32Array
   ground: Uint32Array
@@ -164,6 +198,10 @@ export type Sim = {
   stock: Int32Array
   heads: Uint16Array
   till: Int32Array
+  // The tick a cook last stood at a kitchen's stove.
+  tended: Int32Array
+  // Burning floor cells in the room.
+  roomFire: Uint16Array
 
   // Buckets of BUCKET by BUCKET cells, rebuilt each tick: bucket b lists its living from
   // bStart[b] and its zombies from bSplit[b] up to bStart[b + 1].
@@ -174,6 +212,9 @@ export type Sim = {
   alarm: Int32Array
   called: Int32Array
   cordon: Int32Array
+  // Per bucket: burning cells in it, and the tick of the last call to the brigade from it.
+  bFire: Uint16Array
+  fireCalled: Int32Array
 
   // Counted with the buckets.
   alive: number
@@ -182,6 +223,8 @@ export type Sim = {
   police: number
   medics: number
   guards: number
+  firefighters: number
+  soldiers: number
   dead: number
   // The dead by cause (CAUSE), and how often each event has happened (EV).
   toll: Int32Array
@@ -194,6 +237,8 @@ export type Sim = {
   midX: number
   midY: number
 
+  // Whether it is night, as of this tick.
+  night: boolean
   rank: number
   locked: boolean
   ruin: boolean
@@ -202,6 +247,11 @@ export type Sim = {
   // Open calls as cell, tick pairs, oldest first; shots as from, to, tick triples.
   calls: number[]
   flashes: number[]
+  // The burning cells; the brigade's alarms as cell, tick pairs; damage to mend, as cells; sprays as from, to, tick.
+  blaze: number[]
+  alarms: number[]
+  damage: number[]
+  sprays: number[]
   // Cells whose tile changed since the view last looked, and whether a base colour did.
   changed: number[]
   repaint: boolean
@@ -229,10 +279,26 @@ export type Sim = {
   police0: number
   breakOut: boolean
 
+  // The army: 0 not called, 1 called, 2 in, 3 the zone sterilised, 4 lost. `trust` holds till a soldier shoots a person.
+  army: number
+  trust: boolean
+  // The vehicles, CONVOY_N numbers each: kind (0 truck, 1 chopper), from, to, set out, lands, squad, landed.
+  convoy: number[]
+  // Per squad: the tick its grace ends. Per room: the tick till which a squad has claimed it for its sweep.
+  grace: Int32Array
+  swept: Int32Array
+
   shops: number[]
+  parks: number[]
+  // The café rooms; the restaurants' kitchens and dining rooms; and per building its kitchen, or NONE.
+  cafes: number[]
+  kitchens: number[]
+  dining: number[]
+  kitchen: Int32Array
   station: number[]
   hospital: number[]
   prison: number[]
+  firehouse: number[]
 }
 
 export const hourOf = (tick: number): number => tick % DAY_TICKS / TICKS_PER_HOUR

@@ -4,6 +4,7 @@
 import { H, NONE, T, W } from './city.ts'
 import { int } from './rng.ts'
 import { anyoneAt, horde, nearest, rebuild } from './sense.ts'
+import { catchFire } from './fire.ts'
 import { die, emit, flee, moveTo, setTile, turn } from './sim.ts'
 import {
   A, AWARE_TICKS, BLOCKED_RANDOM, BLOCKED_REPLAN, CAUSE, DOOR_HP, EV, FORCE_AGE, LOSE, RANK_LOCKDOWN, S, SCAN, SCARE_MAX, SIGHT,
@@ -18,6 +19,8 @@ export const SIGHT_HUNGRY = 10
 // With nobody left alive the clock runs this many times faster.
 export const STARVE_FAST = 12
 export const BREACH_HORDE = 12
+// Not in the spec: the blows that break a window, against a door's 90 and a wall's 900.
+export const WINDOW_HP = 30
 export const SWARM_NEAR = 6
 export const SWARM_ROAM = 30
 export const SWARM_STALE = 600
@@ -57,6 +60,8 @@ export function bite(sim: Sim, z: number, v: number): void {
   sim.fright[v] = SCARE_MAX
   sim.outbreak = true
   emit(sim, EV.Bitten, v)
+  // A burning zombie's bite lights the bitten.
+  if (sim.burn[z]) catchFire(sim, v)
   if (sim.instant) turn(sim, v)
   // The bitten run, if they are free to.
   else if (sim.kind[v] === A.Civ && (sim.state[v] === S.Idle || sim.state[v] === S.Going || sim.state[v] === S.Hide)) flee(sim, v, true)
@@ -116,10 +121,18 @@ function shamble(sim: Sim, i: number): void {
     if (!way || way === -sim.side[i]) continue
     const n = c + way
     if (tile[n] === T.DoorClosed) {
-      if (++sim.hp[n] >= DOOR_HP) setTile(sim, n, T.DoorBroken)
+      if (++sim.hp[n] >= DOOR_HP) { setTile(sim, n, T.DoorBroken); sim.damage.push(n) }
       return
     }
-    if (tile[n] === T.Wall) { if (wall === NONE) wall = n; continue }
+    if (tile[n] === T.Wall) {
+      // A window gives way to one zombie in a few blows, with no horde and no lockdown needed.
+      if (sim.city.window[n]) {
+        if (++sim.hp[n] >= WINDOW_HP) { setTile(sim, n, T.Hole); sim.damage.push(n); sim.hp[n] = 0 }
+        return
+      }
+      if (wall === NONE) wall = n
+      continue
+    }
     if (sim.crowd[n]) continue
     sim.stuck[i] = sim.side[i] = 0
     moveTo(sim, i, n)
@@ -127,7 +140,7 @@ function shamble(sim: Sim, i: number): void {
   }
   sim.side[i] = 0
   if (wall !== NONE && sim.rank >= RANK_LOCKDOWN && horde(sim, c) >= BREACH_HORDE) {
-    if (++sim.hp[wall] >= WALL_HP) { setTile(sim, wall, T.Hole); sim.outbreak = true; emit(sim, EV.Breach, NONE) }
+    if (++sim.hp[wall] >= WALL_HP) { setTile(sim, wall, T.Hole); sim.damage.push(wall); sim.outbreak = true; emit(sim, EV.Breach, NONE) }
     return
   }
   if (++sim.stuck[i] >= BLOCKED_REPLAN) {

@@ -7,6 +7,7 @@ import { find, nearest, ray } from './sense.ts'
 import { advance, die, emit, moveTo, roomAt, spot, turn } from './sim.ts'
 import { A, BLOCKED_REPLAN, CAUSE, EV, FORCE_AGE, S, SCAN, SIGHT, apart, type Sim } from './state.ts'
 import { RANGE, RESPOND_LINGER, RESPOND_NEAR, SHOT_COOL } from './police.ts'
+import { ablaze } from './fire.ts'
 
 export const BODY_SAMPLE = 16
 export const GIVE_UP = 60
@@ -17,6 +18,11 @@ export const DOWN_TICKS = 300
 export const REVIVE_P = 0.3
 export const CURE_BEST = 0.6
 export const CURE_FLOOR = 0.02
+// Not in the spec: a guard walks to another place in the prison this often, each in their own turn.
+export const ROUND_EVERY = 240
+const ROUND_SPREAD = 37
+// A burnt patient's stay in the ward.
+export const HEAL_TICKS = 600
 // The clock at which a patient's chance is best: the longest an infection runs.
 const CURE_CLOCK = 450
 
@@ -63,11 +69,20 @@ function freeBed(sim: Sim): number {
 function admit(sim: Sim, i: number): void {
   sim.state[i] = S.Quarantine
   sim.target[i] = sim.pos[i]
+  // The burnt are not infected: they lie HEAL_TICKS and go home.
+  if (sim.hurt[i]) sim.until[i] = sim.tick + HEAL_TICKS
   sim.cure[i] = Math.max(CURE_FLOOR, CURE_BEST * Math.min(1, sim.infect[i] / CURE_CLOCK))
 }
 
 // A patient's tick: the clock runs on in the bed; at its end, recovered or strapped down.
 export function ward(sim: Sim, i: number): void {
+  if (sim.hurt[i]) {
+    if (sim.tick < sim.until[i]) return
+    sim.hurt[i] = 0
+    sim.until[i] = 0
+    sim.state[i] = S.Idle
+    return
+  }
   if (sim.infect[i] > 0 && --sim.infect[i] > 0) return
   if (sim.rng() >= sim.cure[i]) { turn(sim, i); return }
   sim.bites[i] = sim.infect[i] = 0
@@ -104,7 +119,13 @@ function toBase(sim: Sim, i: number, wait = 0): void {
   sim.quarry[i] = 0
   sim.stuck[i] = 0
   sim.until[i] = sim.tick + wait
-  if (sim.home[i] === NONE) { sim.state[i] = S.Patrol; sim.target[i] = sim.pos[i]; return }
+  // With no hospital, or one that burns, a medic waits in the street.
+  if (sim.home[i] === NONE || (sim.blaze.length && ablaze(sim, sim.home[i]))) {
+    sim.state[i] = S.Patrol
+    sim.target[i] = sim.city.tile[sim.pos[i]] === T.Street ? sim.pos[i] : streetCell(sim)
+    sim.until[i] = Math.max(sim.until[i], sim.tick + RESPOND_LINGER)
+    return
+  }
   sim.state[i] = S.Going
   sim.target[i] = spot(sim, sim.home[i], O.None)
 }
@@ -175,7 +196,7 @@ function attend(sim: Sim, i: number, q: number): void {
   if (isBody(sim, q)) {
     clear(sim, q)
     toBase(sim, i)
-  } else if (sim.state[q] === S.Down) {
+  } else if (sim.state[q] === S.Down && !sim.hurt[q]) {
     if (sim.rng() < REVIVE_P) {
       sim.state[q] = S.Idle
       sim.until[q] = 0
@@ -218,6 +239,8 @@ export function medic(sim: Sim, i: number): void {
   }
   // The patient may have turned on the medic's back.
   if (sim.carry[i] && sim.state[sim.carry[i] - 1] !== S.Carried) { sim.carry[i] = 0; toBase(sim, i) }
+  // Out of a burning hospital, when standing by in it.
+  if (sim.blaze.length && sim.state[i] === S.Standby && sim.city.tile[c] === T.Floor && ablaze(sim, sim.city.id[c])) toBase(sim, i)
   if ((sim.tick + i) % SCAN === 0 && sim.state[i] !== S.Carry) decide(sim, i)
 
   const state = sim.state[i], t = sim.target[i]
@@ -241,6 +264,7 @@ export function medic(sim: Sim, i: number): void {
       sim.until[i] = sim.tick + RESPOND_LINGER
     } else advance(sim, i)
   } else if (state === S.Patrol) {
+    if (c !== t && sim.stuck[i] < BLOCKED_REPLAN) { advance(sim, i); return }
     if (sim.tick < sim.until[i]) return
     if (c === t || sim.stuck[i] >= BLOCKED_REPLAN) toBase(sim, i)
     else advance(sim, i)
@@ -267,7 +291,13 @@ export function guard(sim: Sim, i: number): void {
     }
   }
   const here = roomAt(sim.city, c)
-  if (here !== NONE && sim.city.rooms[here].kind === K.Prison) return
+  if (here !== NONE && sim.city.rooms[here].kind === K.Prison) {
+    // On the rounds: now and then to another place in the prison, round the cells.
+    if (c !== sim.target[i] && sim.stuck[i] < BLOCKED_REPLAN) { advance(sim, i); return }
+    sim.stuck[i] = 0
+    if ((sim.tick + i * ROUND_SPREAD) % ROUND_EVERY === 0) sim.target[i] = spot(sim, sim.prison[Math.floor(sim.rng() * sim.prison.length)], O.None)
+    return
+  }
   if (sim.city.tile[sim.target[i]] !== T.Floor || c === sim.target[i]) sim.target[i] = spot(sim, sim.home[i], O.None)
   advance(sim, i)
 }

@@ -1,16 +1,20 @@
 // The city generator (docs/spec.md §1): tiles, zones, streets, lots, buildings,
 // rooms and doors, all from a seed. No DOM and no renderer in here.
 
-import { int, seeded, type Rng } from './rng.ts'
+import { hash, int, seeded, type Rng } from './rng.ts'
+import { MAP } from './size.ts'
 
-export const W = 480
-export const H = 270
+// The map's width and height in cells: the spec's 480 by 270, unless the page named another size.
+export const W: number = MAP[0]
+export const H: number = MAP[1]
 export const NONE = -1
 
 export const T = { Street: 0, Ground: 1, Field: 2, Wall: 3, Floor: 4, DoorClosed: 5, DoorOpen: 6, DoorBroken: 7, Hole: 8 } as const
 export const Z = { Downtown: 0, Suburb: 1, Rural: 2 } as const
-export const O = { None: 0, Bed: 1, Fridge: 2, Desk: 3, Counter: 4, Shelf: 5, Cell: 6, Ward: 7, Rack: 8 } as const
-export const K = { Home: 0, Office: 1, Shop: 2, Farm: 3, Station: 4, Hospital: 5, College: 6, Senior: 7, Prison: 8, FireStation: 9 } as const
+export const O = { None: 0, Bed: 1, Fridge: 2, Desk: 3, Counter: 4, Shelf: 5, Cell: 6, Ward: 7, Rack: 8, Table: 9, Stove: 10 } as const
+export const K = { Home: 0, Office: 1, Shop: 2, Farm: 3, Station: 4, Hospital: 5, College: 6, Senior: 7, Prison: 8, FireStation: 9, Park: 10, Hall: 11, Cafe: 12, Restaurant: 13 } as const
+// A farm and a park are open lots: no walls, one room that is the whole lot, entered from the street beside it.
+export const isOpenLot = (kind: number): boolean => kind === K.Farm || kind === K.Park
 
 export const PEOPLE = 10000
 export const ZONE_RADIUS = [0.5, 0.85] as const
@@ -25,7 +29,11 @@ export const MIN_LOT = 6
 export const SETBACK = [[0, 0], [2, 4], [2, 2]] as const
 export const SIDE_GAP = [0, 1, 1] as const
 export const HOUSE = [14, 22] as const
-export const ROOM_MAX = [5, 10, 12, 0, 12, 10, 12, 7, 10, 12] as const
+export const ROOM_MAX = [5, 10, 12, 0, 12, 10, 12, 7, 10, 12, 0, 0, 12, 12] as const
+// Not in the spec, asked for since: a house wide enough is rooms off a hall. The hall runs
+// back from the street door, this wide, or a cell wider in a house at least HALL_WIDE across.
+export const HALL_W = 1
+export const HALL_WIDE = 13
 export const MIN_ROOM = 3
 export const DOOR_GAP = 3
 export const SECOND_DOOR_LEN = 6
@@ -35,25 +43,38 @@ export const DISTRICT = 40
 export const SCHOOL_LOT_W = [26, 36] as const
 export const LAMP_EVERY = 26
 export const FAMILY_MAX = 6
+// The care home's residents, as a share of each room's cells.
+export const SENIOR_FILL = 0.3
+// A bedroom keeps this many cells bare, to stand on and to walk by.
+export const BARE_LEFT = 2
 
 // How furniture is laid over a room, by a cell's offset from the room's corner.
 const SPARSE = (dx: number, dy: number): boolean => dx % 2 === 0 && dy % 2 === 0
 const BETWEEN = (dx: number, dy: number): boolean => dx % 2 === 1 && dy % 2 === 1
 const STAGGERED = (dx: number, dy: number): boolean => (dx + dy) % 2 === 0
-type Lay = { obj: number; on: (dx: number, dy: number) => boolean; max?: number }
+// `beds` is for a room people sleep in: how many it needs. Where the pattern leaves it
+// short, more are laid on the cells between, down to the last bare cell or two.
+type Lay = { obj: number; on: (dx: number, dy: number, room: Rect) => boolean; beds?: (room: Room) => number }
+// A holding cell is one block in the middle of its room, a cell's walk left clear all round it:
+// many are held in it together.
+const BLOCK = (dx: number, dy: number, room: Rect): boolean => dx >= 1 && dy >= 1 && dx <= room.w - 2 && dy <= room.h - 2
 // What a room of each kind holds (spec §1.4): one of each `one`, corner-first, then
 // the `many` on their pattern. The spec fixes the kinds and the staggered wards; the
 // other patterns are this port's.
 const FURNISH: Record<number, { one: number[]; many: Lay[] }> = {
-  [K.Home]: { one: [O.Fridge], many: [{ obj: O.Bed, on: SPARSE, max: FAMILY_MAX }] },
+  [K.Home]: { one: [O.Fridge], many: [{ obj: O.Bed, on: SPARSE, beds: () => FAMILY_MAX }] },
   [K.Office]: { one: [], many: [{ obj: O.Desk, on: SPARSE }] },
   [K.Shop]: { one: [O.Counter], many: [{ obj: O.Shelf, on: SPARSE }] },
   [K.Farm]: { one: [], many: [] },
-  [K.Station]: { one: [], many: [{ obj: O.Desk, on: SPARSE }, { obj: O.Cell, on: BETWEEN }] },
+  [K.Park]: { one: [], many: [] },
+  [K.Hall]: { one: [], many: [] },
+  [K.Cafe]: { one: [O.Counter], many: [{ obj: O.Table, on: SPARSE }] },
+  [K.Restaurant]: { one: [], many: [{ obj: O.Table, on: SPARSE }] },
+  [K.Station]: { one: [], many: [{ obj: O.Desk, on: SPARSE }, { obj: O.Cell, on: BLOCK }] },
   [K.Hospital]: { one: [], many: [{ obj: O.Ward, on: STAGGERED }] },
   [K.College]: { one: [], many: [{ obj: O.Desk, on: SPARSE }] },
-  [K.Senior]: { one: [O.Fridge], many: [{ obj: O.Bed, on: SPARSE }] },
-  [K.Prison]: { one: [], many: [{ obj: O.Cell, on: STAGGERED }] },
+  [K.Senior]: { one: [O.Fridge], many: [{ obj: O.Bed, on: SPARSE, beds: room => Math.floor(room.cells * SENIOR_FILL) }] },
+  [K.Prison]: { one: [], many: [{ obj: O.Cell, on: BLOCK }] },
   [K.FireStation]: { one: [], many: [{ obj: O.Desk, on: SPARSE }] },
 }
 // Odds of a district's kind, as [kind, weight] (spec §1.2 step 5).
@@ -63,6 +84,14 @@ const KIND_ODDS = [
   [[K.Home, 100]],
 ] as const
 const RURAL_FARM_P = 0.7
+// Not in the spec, asked for since: of the lots a shopping district would make shops, this share
+// are cafés and this share restaurants, picked by the lot's number.
+const CAFE_P = 0.2
+const RESTAURANT_P = 0.25
+const VENUE_SALT = 8
+// Not in the spec, asked for since: this share of the house lots in town are parks instead, picked by the lot's number.
+const PARK_P = 0.06
+const PARK_SALT = 5
 // Not in the spec: a street cut lands in the middle part of its block, so blocks stay even.
 const CUT_EDGE = 0.3
 
@@ -76,6 +105,9 @@ export const PALETTE = {
   starved: '#3b3538', flash: '#ffffff', call: '#3fe0d0', ring: '#ff3df5',
   // Not in the spec's list: the fire station needs a floor of its own to be recognised.
   fireStation: '#8c4a3c',
+  // Nor these: the spec names fire, char and the firefighter without giving them colours.
+  fire: '#ff7a1a', char: '#2a2624', firefighter: '#e0483a', spray: '#bfe6ff',
+  soldier: '#7d8f3a', truck: '#4a5a2a', barricade: '#c8b23a',
 } as const
 
 // '#rrggbb' as one number whose bytes in memory read R, G, B, A: a Uint8Array over
@@ -101,6 +133,8 @@ export type City = {
   id: Int32Array
   // The furniture on a floor cell (O).
   obj: Uint8Array
+  // Which wall cells are windows: 0 none, 1 one in a wall running east and west, 2 north and south.
+  window: Uint8Array
   segs: Rect[]
   buildings: Building[]
   rooms: Room[]
@@ -115,9 +149,15 @@ export function zoneAt(city: { cx: number; cy: number }, x: number, y: number): 
   return d < ZONE_RADIUS[0] ? Z.Downtown : d > ZONE_RADIUS[1] ? Z.Rural : Z.Suburb
 }
 
+// A café's and a restaurant's floors: warm boards, to tell them from a shop from above.
+const CAFE_FLOOR = '#a88c68'
+const RESTAURANT_FLOOR = '#96705c'
+// A hall's floor, a shade darker than a room's.
+const HALL_FLOOR = '#77746d'
 const FLOOR_BY_KIND: Partial<Record<number, string>> = {
   [K.Station]: PALETTE.station, [K.Hospital]: PALETTE.hospital, [K.Senior]: PALETTE.senior,
-  [K.Prison]: PALETTE.prison, [K.FireStation]: PALETTE.fireStation,
+  [K.Prison]: PALETTE.prison, [K.FireStation]: PALETTE.fireStation, [K.Hall]: HALL_FLOOR,
+  [K.Cafe]: CAFE_FLOOR, [K.Restaurant]: RESTAURANT_FLOOR,
 }
 
 // A lot and the way its front faces: (fx, fy) points at the street.
@@ -136,7 +176,7 @@ export function generate(seed: number, people: number = PEOPLE): City {
     tile: new Uint8Array(W * H).fill(T.Ground),
     base: new Uint32Array(W * H),
     id: new Int32Array(W * H).fill(NONE),
-    obj: new Uint8Array(W * H),
+    obj: new Uint8Array(W * H), window: new Uint8Array(W * H),
     segs: [], buildings: [], rooms: [], lamps: new Int32Array(0),
   }
 
@@ -151,6 +191,7 @@ export function generate(seed: number, people: number = PEOPLE): City {
   civic(plans)
   for (const p of plans) build(city, rng, p)
   furnish(city)
+  glaze(city)
 
   paint(city)
   city.lamps = lamps(city)
@@ -227,11 +268,17 @@ function plan(city: City, rng: Rng, blocks: Rect[]): Plan[] {
         let kind = district.kind === K.College ? K.Home : district.kind
         if (school) { kind = K.College; district.college = true }
         if (zone === Z.Rural && rng() < RURAL_FARM_P) kind = K.Farm
+        else if (kind === K.Home && zone !== Z.Rural && hash(city.seed, plans.length, PARK_SALT) < PARK_P) kind = K.Park
+        else if (kind === K.Shop) {
+          const roll = hash(city.seed, plans.length, VENUE_SALT)
+          if (roll < CAFE_P) kind = K.Cafe
+          else if (roll < CAFE_P + RESTAURANT_P) kind = K.Restaurant
+        }
         const far = row === 1 ? short - depth : 0
         const lot: Lot = alongX
           ? { x: b.x + a, y: b.y + far, w: width, h: depth, fx: 0, fy: row === 1 ? 1 : -1, zone, kind }
           : { x: b.x + far, y: b.y + a, w: depth, h: width, fx: row === 1 ? 1 : -1, fy: 0, zone, kind }
-        const outline = kind === K.Farm ? lot : place(rng, lot)
+        const outline = isOpenLot(kind) ? lot : place(rng, lot)
         if (outline) plans.push({ ...outline, fx: lot.fx, fy: lot.fy, zone, kind })
         a += width
       }
@@ -264,9 +311,11 @@ function place(rng: Rng, lot: Lot): Rect | null {
 // outside it (spec §1.2 step 6).
 function civic(plans: Plan[]): void {
   const bySize = (a: Plan, b: Plan) => b.w * b.h - a.w * a.h
-  const downtown = plans.filter(p => p.zone === Z.Downtown && p.kind !== K.Farm).sort(bySize)
+  const downtown = plans.filter(p => p.zone === Z.Downtown && !isOpenLot(p.kind)).sort(bySize)
   const kinds = [K.Station, K.Hospital, K.FireStation]
   for (let i = 0; i < kinds.length && i < downtown.length; i++) downtown[i].kind = kinds[i]
+  // A city with no shop cannot feed itself: on a small map the districts' draw may leave none, and then the next biggest downtown building is one.
+  if (!plans.some(p => p.kind === K.Shop) && downtown[kinds.length]) downtown[kinds.length].kind = K.Shop
   const houses = plans.filter(p => p.zone !== Z.Downtown && p.kind === K.Home).sort(bySize)
   if (houses[0]) houses[0].kind = K.Senior
   if (houses[1]) houses[1].kind = K.Prison
@@ -284,8 +333,8 @@ function build(city: City, rng: Rng, p: Plan): void {
     return cell(x, y)
   }
 
-  if (p.kind === K.Farm) {
-    const ri = city.rooms.push({ x: p.x, y: p.y, w: p.w, h: p.h, kind: K.Farm, building: bi, cells: p.w * p.h, doors: [] }) - 1
+  if (isOpenLot(p.kind)) {
+    const ri = city.rooms.push({ x: p.x, y: p.y, w: p.w, h: p.h, kind: p.kind, building: bi, cells: p.w * p.h, doors: [] }) - 1
     b.rooms.push(ri)
     for (let y = p.y; y < p.y + p.h; y++) for (let x = p.x; x < p.x + p.w; x++) {
       tile[cell(x, y)] = T.Field
@@ -317,15 +366,46 @@ function build(city: City, rng: Rng, p: Plan): void {
       }
       return
     }
-    const ri = city.rooms.push({ ...r, kind: p.kind, building: bi, cells: r.w * r.h, doors: [] }) - 1
+    lay(r, p.kind)
+  }
+  const lay = (r: Rect, kind: number): number => {
+    const ri = city.rooms.push({ ...r, kind, building: bi, cells: r.w * r.h, doors: [] }) - 1
     b.rooms.push(ri)
     floor += r.w * r.h
     for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
       tile[cell(x, y)] = T.Floor
       id[cell(x, y)] = ri
     }
+    return ri
   }
-  divide({ x: p.x + 1, y: p.y + 1, w: p.w - 2, h: p.h - 2 })
+  // A house wide enough is a shared one: a hall runs back from the street, and every home
+  // is a room off it, down either side. Each room's one door is onto the hall, and the
+  // hall's are the only doors to the street. A narrower house is split as any building is.
+  const inner = { x: p.x + 1, y: p.y + 1, w: p.w - 2, h: p.h - 2 }
+  const upright = p.fy !== 0, across = upright ? inner.w : inner.h, depth = upright ? inner.h : inner.w
+  const hallW = across >= HALL_WIDE ? HALL_W + 1 : HALL_W
+  let hall = NONE
+  const hallDoors: number[] = []
+  if (p.kind === K.Home && across >= 2 * MIN_ROOM + hallW + 2) {
+    // Along the street (a) and back from it (d), whichever way the house faces.
+    const a0 = upright ? inner.x : inner.y, d0 = upright ? inner.y : inner.x
+    const at = a0 + Math.floor((across - hallW) / 2)
+    const rect = (a: number, d: number, wide: number, deep: number): Rect => upright ? { x: a, y: d, w: wide, h: deep } : { x: d, y: a, w: deep, h: wide }
+    hall = lay(rect(at, d0, hallW, depth), K.Hall)
+    for (const [from, wide, wall] of [[a0, at - 1 - a0, at - 1], [at + hallW + 1, a0 + across - (at + hallW + 1), at + hallW]]) {
+      for (let d = d0, left = depth; left > 0;) {
+        // The last room takes what is left; one before it leaves at least a room and a wall.
+        let deep = left
+        // (A stretch too short for two rooms and the wall between them is one room, a little over the size.)
+        if (left > ROOM_MAX[K.Home] && left >= 2 * MIN_ROOM + 1) deep = Math.min(int(rng, [MIN_ROOM, ROOM_MAX[K.Home]]), left - 1 - MIN_ROOM)
+        lay(rect(from, d, wide, deep), K.Home)
+        const along = d + Math.floor(rng() * deep)
+        hallDoors.push(upright ? cell(wall, along) : cell(along, wall))
+        d += deep + 1
+        left -= deep + 1
+      }
+    }
+  } else divide(inner)
 
   const doors: number[] = []
   const open = (c: number): void => {
@@ -339,6 +419,7 @@ function build(city: City, rng: Rng, p: Plan): void {
     Math.max(Math.abs(d % W - c % W), Math.abs(Math.floor(d / W) - Math.floor(c / W))) >= DOOR_GAP)
   const draw = (cells: number[]): number => cells[Math.floor(rng() * cells.length)]
 
+  for (const c of hallDoors) open(c)
   // Inner doors after every wall stands: a door needs floor on both sides, and a
   // later wall may end against an earlier one.
   for (const s of splits) {
@@ -375,6 +456,12 @@ function build(city: City, rng: Rng, p: Plan): void {
   }
   for (let x = p.x + 1; x < p.x + p.w - 1; x++) { edge(x, p.y, 0, -1); edge(x, p.y + p.h - 1, 0, 1) }
   for (let y = p.y + 1; y < p.y + p.h - 1; y++) { edge(p.x, y, -1, 0); edge(p.x + p.w - 1, y, 1, 0) }
+  // A shared house's street doors are its hall's, front and (onto a street) back.
+  if (hall !== NONE) for (const pool of [front, sides]) {
+    const kept = pool.filter(c => [c - 1, c + 1, c - W, c + W].some(n => tile[n] === T.Floor && id[n] === hall))
+    pool.length = 0
+    pool.push(...kept)
+  }
   street(draw(front))
   b.anchor = b.gates[0]
   const want = Math.max(1, Math.round(floor / CELLS_PER_DOOR))
@@ -384,6 +471,21 @@ function build(city: City, rng: Rng, p: Plan): void {
       if (!free.length) break
       street(draw(free))
     }
+  }
+}
+
+// Not in the spec, asked for since: one outer wall block in so many is a window, where
+// there is floor on one side of it and the open air on the other. Which, is by the cell,
+// so no dice are drawn and the rest of the city is as it was.
+export const WINDOW_EVERY = 3
+const WINDOW_MIX = 0x9e3779b1
+function glaze(city: City): void {
+  const { tile } = city
+  const outdoors = (c: number): boolean => tile[c] === T.Street || tile[c] === T.Ground || tile[c] === T.Field
+  for (let c = W; c < W * H - W; c++) {
+    if (tile[c] !== T.Wall || (Math.imul(c, WINDOW_MIX) >>> 16) % WINDOW_EVERY) continue
+    if ((tile[c - W] === T.Floor && outdoors(c + W)) || (tile[c + W] === T.Floor && outdoors(c - W))) city.window[c] = 1
+    else if ((tile[c - 1] === T.Floor && outdoors(c + 1)) || (tile[c + 1] === T.Floor && outdoors(c - 1))) city.window[c] = 2
   }
 }
 
@@ -402,8 +504,32 @@ function furnish(city: City): void {
     // A room that is all doorsteps is furnished all the same.
     return clear.length ? clear : all
   }
-  for (const r of city.rooms) {
-    const { one, many } = FURNISH[r.kind]
+  city.rooms.forEach((r, ri) => {
+    let { one, many } = FURNISH[r.kind]
+    // A restaurant's smallest room is its kitchen, with the stoves; the rest is tables. One room
+    // alone has its tables on one side and its stoves down the other.
+    if (r.kind === K.Restaurant) {
+      const beside = city.buildings[r.building].rooms
+      const kitchen = beside.reduce((a, b) => city.rooms[b].cells < city.rooms[a].cells ? b : a)
+      if (beside.length > 1) { if (ri === kitchen) many = [{ obj: O.Stove, on: SPARSE }] }
+      else {
+        const half = r.w >> 1
+        many = [{ obj: O.Table, on: (dx, dy) => dx < half && SPARSE(dx, dy) }, { obj: O.Stove, on: (dx, dy) => dx > half && SPARSE(dx, dy) }]
+      }
+    }
+    // A police station with rooms to spare keeps its cells apart from its desks: leaving out
+    // the armory (its smallest room), a room is one or the other, turn about.
+    if (r.kind === K.Station) {
+      const beside = city.buildings[r.building].rooms
+      const armory = beside.reduce((a, b) => city.rooms[b].cells < city.rooms[a].cells ? b : a)
+      const others = beside.filter(b => b !== armory)
+      if (others.length > 1) many = [others.indexOf(ri) % 2 ? { obj: O.Cell, on: BLOCK } : { obj: O.Desk, on: SPARSE }]
+      // With one room for both, the desks keep to one half of it and the cells to the other.
+      else {
+        const half = r.w >> 1
+        many = [{ obj: O.Desk, on: (dx, dy) => dx < half && SPARSE(dx, dy) }, { obj: O.Cell, on: (dx, dy, room) => dx > half && BLOCK(dx, dy, room) }]
+      }
+    }
     for (const o of one) {
       const cells = free(r)
       if (cells.length) obj[cells[0]] = o
@@ -411,17 +537,24 @@ function furnish(city: City): void {
     for (const lay of many) {
       const cells = free(r)
       let placed = 0
+      const most = lay.beds ? lay.beds(r) : Infinity
       for (const c of cells) {
-        if (placed === (lay.max ?? Infinity)) break
-        if (lay.on(c % W - r.x, Math.floor(c / W) - r.y)) { obj[c] = lay.obj; placed++ }
+        if (placed === most) break
+        if (lay.on(c % W - r.x, Math.floor(c / W) - r.y, r)) { obj[c] = lay.obj; placed++ }
       }
-      if (!placed && cells.length) obj[cells[0]] = lay.obj
+      if (!placed && cells.length) { obj[cells[0]] = lay.obj; placed++ }
+      // A bed a sleeper: the pattern first, then the cells between, the checkerboard's before the rest.
+      if (lay.beds) {
+        const between = cells.filter(c => obj[c] === O.None).sort((a, b) => +!STAGGERED(a % W - r.x, Math.floor(a / W) - r.y) - +!STAGGERED(b % W - r.x, Math.floor(b / W) - r.y))
+        for (let k = 0; placed < most && k < between.length - BARE_LEFT; k++) { obj[between[k]] = lay.obj; placed++ }
+      }
     }
-  }
+  })
   const station = city.buildings.find(b => b.kind === K.Station)
   if (!station) return
   const armory = station.rooms.map(r => city.rooms[r]).reduce((a, b) => b.cells < a.cells ? b : a)
-  for (let y = armory.y; y < armory.y + armory.h; y++) for (let x = armory.x; x < armory.x + armory.w; x++) obj[cell(x, y)] = O.None
+  // The armory is cleared for the rack, unless it is the station's only room: then the desks and cells stay.
+  if (station.rooms.length > 1) for (let y = armory.y; y < armory.y + armory.h; y++) for (let x = armory.x; x < armory.x + armory.w; x++) obj[cell(x, y)] = O.None
   obj[free(armory)[0]] = O.Rack
 }
 
@@ -435,6 +568,8 @@ function paint(city: City): void {
     const c = cell(x, y), t = tile[c]
     base[c] = t === T.Ground ? (zoneAt(city, x, y) === Z.Downtown ? ground : grass)
       : t === T.Floor ? floors[id[c]]
+      // A park is open ground like a field, but grass.
+      : t === T.Field && city.rooms[id[c]].kind === K.Park ? grass
       : byTile[t] as number
   }
 }

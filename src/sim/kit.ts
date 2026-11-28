@@ -19,15 +19,16 @@ export function put(sim: Sim, kind: number, cell: number, state: number): number
   sim.state[i] = state
   sim.crowd[cell]++
   sim.age[i] = 30
-  sim.home[i] = kind === A.Police ? sim.station[0] : kind === A.Medic ? sim.hospital[0] : kind === A.Guard ? sim.prison[0] : 0
+  sim.home[i] = kind === A.Police ? sim.station[0] : kind === A.Medic ? sim.hospital[0] : kind === A.Guard ? sim.prison[0] : kind === A.Fire ? sim.firehouse[0] : 0
   sim.food[i] = kind === A.Zombie ? ZOMBIE_FOOD : FOOD_FULL
   if (kind === A.Zombie) sim.zed[cell]++
+  if (kind === A.Fire) sim.hose[cell]++
   return i
 }
 
 // A city with nobody in it but those the test puts there.
 export function empty(): Sim {
-  const sim = createSim(city1(), { police: 0, medics: 0, guards: 0, hour: 12 })
+  const sim = createSim(city1(), { police: 0, medics: 0, guards: 0, firefighters: 0, hour: 12 })
   for (let i = 0; i < sim.n; i++) { sim.crowd[sim.pos[i]]--; sim.kind[i] = A.None }
   sim.heads.fill(0)
   sim.stock.fill(0)

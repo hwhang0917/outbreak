@@ -1,13 +1,14 @@
 // The police (docs/spec.md §9.1) and the danger rank (§10): calls and dispatch, the
 // engagement and the shot, the cordon, lines on doors, standby and patrol.
 
-import { K, NONE, O, T, W, isDoor } from './city.ts'
+import { isDoor, isOpenLot, K, NONE, O, T, W } from './city.ts'
 import { int } from './rng.ts'
 import { nearest, ray } from './sense.ts'
 import { CALL_EVERY, advance, die, emit, go, moveTo, spot, turn } from './sim.ts'
 import { find } from './sense.ts'
 import { callUp } from './armory.ts'
 import { CRIME_MURDER } from './life.ts'
+import { ablaze } from './fire.ts'
 import { ward } from './medic.ts'
 import {
   A, BH, BLOCKED_REPLAN, BUCKET, BW, CAUSE, DAY_TICKS, EV, FORCE_AGE, LOSE, POLL, RANK_LINES, RANK_OVERRUN, RANK_STATION_EMPTIES,
@@ -83,7 +84,8 @@ function linger(sim: Sim, i: number): void {
 // Nothing to do: back to the station while the city is quiet, else out on patrol.
 function offDuty(sim: Sim, i: number): void {
   sim.stuck[i] = 0
-  if (sim.rank >= RANK_STATION_EMPTIES || sim.home[i] === NONE) { patrol(sim, i); return }
+  // Not back into a station that burns.
+  if (sim.rank >= RANK_STATION_EMPTIES || sim.home[i] === NONE || (sim.blaze.length && ablaze(sim, sim.home[i]))) { patrol(sim, i); return }
   sim.state[i] = S.Going
   sim.target[i] = spot(sim, sim.home[i], O.Desk)
 }
@@ -109,6 +111,8 @@ export function call(sim: Sim, cell: number, by = NONE): void {
           const gx = cell % W + int(sim.rng, [-GAWK_R, GAWK_R]), gy = Math.floor(cell / W) + int(sim.rng, [-GAWK_R, GAWK_R])
           if (!inMap(gx, gy) || tile[gy * W + gx] !== T.Street) continue
           sim.trip[j] = TRIP.Gawk
+          // What they have come to look at: where the call came from. They face it when they get there.
+          sim.zpos[j] = cell
           sim.stay[j] = GAWK_STAY
           sim.until[j] = NEVER
           go(sim, j, gy * W + gx)
@@ -189,7 +193,7 @@ export function dispatch(sim: Sim): void {
   const from = calls[0]
   const building = tile[from] === T.Floor ? rooms[id[from]].building : isDoor(tile[from]) || tile[from] === T.Wall ? id[from] : NONE
   let site = from
-  if (building !== NONE && buildings[building].kind !== K.Farm) site = buildings[building].anchor
+  if (building !== NONE && !isOpenLot(buildings[building].kind)) site = buildings[building].anchor
   // From a yard or a field, the street nearest it.
   else while (tile[site] !== T.Street && sim.route.toStreet[site] !== NONE) site = sim.route.toStreet[site]
   const want = sim.rank >= RANK_LINES ? OFFICERS_PER_CALL : Math.max(1, sim.rank)
@@ -230,7 +234,7 @@ function shoot(sim: Sim, i: number, z: number): void {
 }
 
 // A step straight at a cell over open ground; indoors, over floor and through doors too.
-function close(sim: Sim, i: number, t: number): void {
+export function close(sim: Sim, i: number, t: number): void {
   const { tile } = sim.city
   const c = sim.pos[i]
   const inside = tile[c] === T.Floor || isDoor(tile[c])
@@ -265,6 +269,8 @@ export function officer(sim: Sim, i: number): void {
   if (sim.state[i] === S.Quarantine) { ward(sim, i); return }
   if (sim.state[i] === S.Carried) { if (sim.infect[i] > 1) sim.infect[i]--; return }
   if (sim.infect[i] > 0 && --sim.infect[i] === 0) { turn(sim, i); return }
+  // Out of a burning building: an officer standing by, or just back, takes to the street.
+  if (sim.blaze.length && (sim.state[i] === S.Standby || sim.state[i] === S.Going) && sim.city.tile[sim.pos[i]] === T.Floor && ablaze(sim, sim.city.id[sim.pos[i]])) patrol(sim, i)
   // The arrested may have turned on the officer's back.
   if (sim.carry[i] && sim.state[sim.carry[i] - 1] !== S.Carried) { sim.carry[i] = 0; offDuty(sim, i) }
   if (sim.cool[i] > 0) sim.cool[i]--

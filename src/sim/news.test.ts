@@ -1,0 +1,67 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { generate } from './city.ts'
+import { postFor } from './feed.ts'
+import { fullName, handle, jobTitle } from './identity.ts'
+import { NEWS_EVERY, createDesk, look } from './news.ts'
+import { A, DAY_TICKS, EV, POLICE, createSim, step, turn } from './sim.ts'
+import { seedOutbreak } from './zombie.ts'
+
+test('identity is a function of the seed and the slot, and survives the turn', () => {
+  const a = createSim(generate(1, 300)), b = createSim(generate(1, 300)), c = createSim(generate(2, 300))
+  assert.equal(fullName(a, 5), fullName(b, 5))
+  assert.equal(handle(a, 5), handle(b, 5))
+  assert.notEqual([0, 1, 2, 3, 4, 5].map(i => fullName(a, i)).join(), [0, 1, 2, 3, 4, 5].map(i => fullName(c, i)).join())
+  const cop = a.kind.indexOf(A.Police)
+  assert.equal(jobTitle(a, cop), 'police officer')
+  const name = fullName(a, cop)
+  turn(a, cop)
+  assert.equal(fullName(a, cop), name)
+  assert.equal(jobTitle(a, cop), 'zombie, was a police officer')
+  assert.ok(POLICE > 0)
+})
+
+test('zombies and the dead never post, and the placeholders are all filled', () => {
+  const sim = createSim(generate(1, 300))
+  const always = (): number => 0
+  for (let ev = 0; ev < sim.tally.length; ev++) {
+    const post = postFor(sim, ev, 0, always)
+    if (post) assert.ok(!/[{}]/.test(post.text), post.text)
+  }
+  assert.ok(postFor(sim, EV.Bitten, 0, always))
+  assert.equal(postFor(sim, EV.Turned, 0, always), null, 'the turn is never posted')
+  turn(sim, 0)
+  assert.equal(postFor(sim, EV.Bitten, 0, always), null)
+  assert.equal(postFor(sim, EV.Callup, -1, always), null, 'the station tells its own')
+})
+
+test('a quiet day gets its filler and no alarm; the first bite and the first turn are told once', () => {
+  const sim = createSim(generate(1, 300), { firefighters: 0 })
+  const desk = createDesk(sim)
+  const day: string[] = []
+  for (let k = 1; k <= DAY_TICKS; k++) { step(sim); if (k % NEWS_EVERY === 0) { const h = look(desk, sim); if (h) day.push(h) } }
+  assert.equal(desk.samples.length, 24)
+  assert.ok(!day.some(h => /bite|turn|Danger|EMERGENCY/.test(h)), day.join(' | '))
+  assert.ok(day.length >= 1 && day.length <= 12, day.join(' | '))
+
+  seedOutbreak(sim, 2)
+  const after: string[] = []
+  for (let k = 1; k <= DAY_TICKS / 2; k++) { step(sim); if (k % NEWS_EVERY === 0) { const h = look(desk, sim); if (h) after.push(h) } }
+  assert.equal(after.filter(h => h.startsWith('The bitten are turning')).length <= 1, true)
+  assert.equal(after.filter(h => h.startsWith('First bite')).length <= 1, true)
+  assert.ok(after.length > 0)
+})
+
+test('every post line, place and headline has its Korean', async () => {
+  const { hasKorean } = await import('../i18n.ts')
+  const { LINES, MOOD } = await import('./feed.ts')
+  const { FILLER } = await import('./news.ts')
+  const { readFileSync } = await import('node:fs')
+  // The headlines are written where they are chosen: read them out of the desk's own source.
+  const source = (name: string): string => readFileSync(new URL(name, import.meta.url), 'utf8')
+  const headlines = [...source('./news.ts').split('export function look')[1].matchAll(/(?:text = |\? |: )(?:set\()?'([^']+)'/g)].map(m => m[1])
+  const places = [...source('./feed.ts').split('function whereOf')[1].split('export function')[0].matchAll(/'([a-z ]{4,})'/g)].map(m => m[1])
+  assert.ok(headlines.length > 30 && places.length === 7, `${headlines.length} headlines, ${places.length} places`)
+  const all = [...Object.values(LINES).flat(), ...Object.values(MOOD).flat(), ...FILLER, ...headlines, ...places]
+  assert.deepEqual(all.filter(line => !hasKorean(line as string)), [])
+})

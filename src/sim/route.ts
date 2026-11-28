@@ -2,7 +2,7 @@
 // cell one is going to, the next cell. Within a room straight to a door, between the
 // rooms of a building along its door tree, out of doors along the street segments.
 
-import { H, K, NONE, T, W, isDoor, type City } from './city.ts'
+import { H, NONE, T, W, isDoor, isOpenLot, type City } from './city.ts'
 
 // An occupied door costs this many cells extra when a room's doors are compared.
 export const DOOR_BUSY = 6
@@ -27,7 +27,7 @@ export function createRoute(city: City): Route {
   const depth = new Uint8Array(rooms.length).fill(UNSET)
   const queue: number[] = []
   for (const b of city.buildings) {
-    if (b.kind === K.Farm) { depth[b.rooms[0]] = 0; continue }
+    if (isOpenLot(b.kind)) { depth[b.rooms[0]] = 0; continue }
     for (const d of b.doors) for (const r of b.rooms) {
       if (depth[r] === UNSET && across(city, d, r) !== NONE) { depth[r] = 0; queue.push(r) }
     }
@@ -157,7 +157,7 @@ export function hop(route: Route, crowd: Uint16Array, c: number, t: number): num
     for (const n of [t - 1, t + 1, t - W, t + W]) if (tile[n] === T.Street || tile[n] === T.Ground) outside = n
   } else if (to !== NONE) {
     const b = buildings[rooms[to].building]
-    if (b.kind === K.Farm) gate = b.anchor
+    if (isOpenLot(b.kind)) gate = b.anchor
     else {
       let top = to
       while (route.up[top] !== NONE) top = route.up[top]

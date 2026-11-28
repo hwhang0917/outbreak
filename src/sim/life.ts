@@ -6,7 +6,7 @@ import { hash, int } from './rng.ts'
 import { find, nearest, ray } from './sense.ts'
 import { die, emit, go, spot } from './sim.ts'
 import {
-  A, BH, BUCKET, BW, CAUSE, EV, FOOD_FULL, HUNGRY, NEVER, S, SCAN, SCARE_HOME, SCARE_MAX, STARVING, TRIP, WITNESS_R, apart, dayOf,
+  A, ACT, CROP_RIPE, DAY_TICKS, BH, BUCKET, BW, CAUSE, EV, FOOD_FULL, HUNGRY, NEVER, S, SCAN, SCARE_HOME, SCARE_MAX, STARVING, TRIP, WITNESS_R, apart, dayOf,
   hourOf, isOld, type Sim,
 } from './state.ts'
 import { call } from './police.ts'
@@ -16,7 +16,7 @@ export const SHOP_STOCK = 200
 export const SHOP_CAP = 2000
 export const MEAL_PRICE = 3
 // A day's wage by the kind of workplace (K); the force is outside the economy.
-export const WAGE = [0, 12, 10, 10, 0, 0, 5, 10, 0, 0] as const
+export const WAGE = [0, 12, 10, 10, 0, 0, 5, 10, 0, 0, 0, 0, 10, 10] as const
 export const PENSION = 4
 export const DOLE = 3
 export const START_MONEY = [10, 40] as const
@@ -188,7 +188,8 @@ export function deliver(sim: Sim, i: number): boolean {
   const { rooms } = sim.city
   const c = sim.pos[i]
   let near = NONE, least = Infinity, emptiest = NONE
-  for (const r of sim.shops) {
+  // A restaurant's kitchen takes a harvest as a shop does.
+  for (const r of [...sim.shops, ...sim.kitchens]) {
     if (emptiest === NONE || sim.stock[r] < sim.stock[emptiest]) emptiest = r
     const far = Math.abs(rooms[r].x - c % W) + Math.abs(rooms[r].y - Math.floor(c / W))
     if (sim.stock[r] < SHOP_CAP / 2 && far < least) { least = far; near = r }
@@ -216,14 +217,23 @@ export function provide(sim: Sim, i: number, night: boolean, indoors: boolean): 
   const hungry = sim.food[i] < HUNGRY
   const hours = shopHours(hourOf(sim.tick))
   if (hungry && sim.stock[home] > 0) {
-    // To the fridge; or eat on the spot when standing at it, or when someone else is.
     const room = rooms[home]
     let fridge = NONE
     for (let y = room.y; y < room.y + room.h && fridge === NONE; y++) for (let x = room.x; x < room.x + room.w; x++) {
       if (obj[y * W + x] === O.Fridge) { fridge = y * W + x; break }
     }
-    if (fridge === NONE || fridge === c || sim.crowd[fridge] > 0) { eat(sim, i); return false }
-    go(sim, i, fridge)
+    // Beside the fridge one eats; from across the room one walks to a bare cell beside it.
+    // Nobody stands in the fridge's own cell: it is a fridge, and they would never step off it.
+    if (fridge === NONE || apart(c, fridge) <= 1) { eat(sim, i); return false }
+    let beside = NONE, least = Infinity
+    for (const side of [1, -1, W, -W]) {
+      const n = fridge + side
+      if (sim.city.tile[n] !== T.Floor || obj[n] !== O.None || sim.city.id[n] !== home) continue
+      const far = apart(n, c) + sim.crowd[n]
+      if (far < least) { least = far; beside = n }
+    }
+    if (beside === NONE) { eat(sim, i); return false }
+    go(sim, i, beside)
     return true
   }
   if (inCare(sim, i)) return false
@@ -267,6 +277,236 @@ export function lunch(sim: Sim, i: number): boolean {
   return forage(sim, i, true)
 }
 
+// Not in the spec, asked for since. Crops stand on every other column of a farm's field.
+export const isCropCell = (c: number): boolean => c % W % 2 === 0
+// A farm hand looks this far for the next plant to tend; a shop hand moves on to another chore this often a poll.
+export const TEND_R = 4
+export const CHORE_P = 0.15
+// How readily a shop hand picks the shelves over the broom: tried at each of a few draws for a shelf.
+export const RESTOCK_P = 0.9
+const TEND_TRIES = 6
+const CROP_SALT = 6
+// The share of a new field's plants at each stage, from bare soil to ripe.
+const CROP_START = [0.1, 0.15, 0.2, 0.3, 0.25] as const
+
+// The fields as the city opens: every plant somewhere on its way, by its cell.
+export function sow(sim: Sim): void {
+  const { city } = sim
+  const cells: number[] = []
+  for (const room of city.rooms) {
+    if (room.kind !== K.Farm) continue
+    for (let y = room.y; y < room.y + room.h; y++) for (let x = room.x; x < room.x + room.w; x++) {
+      const c = y * W + x
+      if (!isCropCell(c)) continue
+      cells.push(c)
+      let roll = hash(city.seed, c, CROP_SALT), stage = 0
+      while (stage < CROP_START.length - 1 && roll >= CROP_START[stage]) roll -= CROP_START[stage++]
+      sim.crop[c] = stage
+    }
+  }
+  sim.fields = Int32Array.from(cells)
+}
+
+// Each tick a few plants, drawn at random, grow a stage: about one stage a plant a day.
+// Bare soil waits to be seeded, and a ripe plant to be picked.
+export function grow(sim: Sim): void {
+  const { fields } = sim
+  for (let k = Math.ceil(fields.length / DAY_TICKS); k > 0; k--) {
+    const c = fields[Math.floor(sim.rng() * fields.length)]
+    if (sim.crop[c] > 0 && sim.crop[c] < CROP_RIPE) sim.crop[c]++
+  }
+}
+
+// On the poll, at work with nothing else to do. In a shop one keeps the counter and the
+// rest restock the shelves or sweep; in the fields each plant come to is seeded, watered
+// or picked, and then the next one near. True when it has set them walking.
+export function chores(sim: Sim, i: number): boolean {
+  const { tile, obj, id, rooms } = sim.city
+  const c = sim.pos[i], work = sim.work[i], room = rooms[work]
+  if (room.kind === K.Restaurant) {
+    if (isCook(sim, i)) {
+      // The cook keeps to a stove, and the kitchen is tended while they are at it.
+      if (obj[c] === O.Stove) { sim.tended[sim.kitchen[room.building]] = sim.tick; sim.act[i] = ACT.Cook; return false }
+      const stove = spot(sim, sim.kitchen[room.building], O.Stove)
+      if (obj[stove] !== O.Stove) return false
+      go(sim, i, stove)
+      return true
+    }
+    // A waiter goes from table to table, in whichever of the dining rooms.
+    if (sim.act[i] && sim.rng() >= CHORE_P) return false
+    const rooms2 = sim.city.buildings[room.building].rooms.filter(r => sim.dining.includes(r))
+    go(sim, i, spot(sim, rooms2.length ? rooms2[Math.floor(sim.rng() * rooms2.length)] : work, O.None))
+    sim.act[i] = ACT.Serve
+    return true
+  }
+  if (room.kind === K.Cafe) {
+    // One keeps the counter; the rest wipe the tables.
+    if (obj[c] === O.Counter && (sim.crowd[c] === 1 || sim.rng() < 0.5)) return false
+    for (let y = room.y; y < room.y + room.h; y++) for (let x = room.x; x < room.x + room.w; x++) {
+      const n = y * W + x
+      if (obj[n] === O.Counter && sim.crowd[n] === 0) { go(sim, i, n); return true }
+    }
+    if (sim.act[i] && obj[c] !== O.Counter && sim.rng() >= CHORE_P) return false
+    go(sim, i, spot(sim, work, O.None))
+    sim.act[i] = ACT.Clean
+    return true
+  }
+  if (room.kind === K.Shop) {
+    // One keeps the counter: of two who got there together, one or the other moves on.
+    if (obj[c] === O.Counter && (sim.crowd[c] === 1 || sim.rng() < 0.5)) return false
+    // The counter, if nobody keeps it.
+    for (let y = room.y; y < room.y + room.h; y++) for (let x = room.x; x < room.x + room.w; x++) {
+      const n = y * W + x
+      if (obj[n] === O.Counter && sim.crowd[n] === 0) { go(sim, i, n); return true }
+    }
+    if (sim.act[i] && obj[c] !== O.Counter && sim.rng() >= CHORE_P) return false
+    // To a shelf, most of the time: a bare cell beside one drawn at random.
+    for (let k = 0; k < TEND_TRIES && sim.rng() < RESTOCK_P; k++) {
+      const x = room.x + Math.floor(sim.rng() * room.w), y = room.y + Math.floor(sim.rng() * room.h), shelf = y * W + x
+      if (obj[shelf] === O.Shelf) for (const side of [1, -1, W, -W]) {
+        const n = shelf + side
+        if (tile[n] !== T.Floor || id[n] !== work || obj[n] !== O.None) continue
+        go(sim, i, n)
+        sim.act[i] = ACT.Restock
+        return true
+      }
+    }
+    // Else the broom, somewhere on the floor.
+    go(sim, i, spot(sim, work, O.None))
+    sim.act[i] = ACT.Clean
+    return true
+  }
+  if (room.kind !== K.Farm || tile[c] !== T.Field || id[c] !== work) return false
+  if (isCropCell(c) && sim.act[i] === ACT.None) {
+    const stage = sim.crop[c]
+    if (stage === 0) { sim.crop[c] = 1; sim.act[i] = ACT.Seed }
+    else if (stage === CROP_RIPE) { sim.crop[c] = 0; sim.act[i] = ACT.Harvest }
+    else { sim.crop[c]++; sim.act[i] = ACT.Water }
+    return false
+  }
+  for (let k = 0; k < TEND_TRIES; k++) {
+    const x = (c % W + int(sim.rng, [-TEND_R, TEND_R])) & ~1, y = Math.floor(c / W) + int(sim.rng, [-TEND_R, TEND_R]), n = y * W + x
+    if (n === c || x < room.x || x >= room.x + room.w || y < room.y || y >= room.y + room.h) continue
+    go(sim, i, n)
+    return true
+  }
+  return false
+}
+
+// Not in the spec, asked for since: cafés and restaurants.
+// A coffee costs this, lasts this many ticks in the hand, and takes this much tiredness off.
+export const COFFEE_PRICE = 2
+export const COFFEE_TICKS = 300
+export const COFFEE_REST = 600
+// The chance of a coffee on the way to work, and the hours cafés are gone to.
+export const COFFEE_P = 0.3
+export const COFFEE_HOURS = [6.5, 11] as const
+// A meal out costs this and takes this long; it is thought of at mealtimes, by those who
+// last ate this long ago or more, with this chance a poll.
+export const DINE_PRICE = 5
+export const DINE_STAY = 200
+export const DINE_P = 1 / 200
+export const DINE_AFTER = 1800
+export const MEALTIMES = [[7, 9], [12, 14], [18, 20]] as const
+export const RESTAURANT_STOCK = 300
+// A kitchen no cook has stood in for this long is likelier to catch fire, by this much.
+export const KITCHEN_LEFT = 600
+export const KITCHEN_MULT = 1.5
+// The share of a restaurant's staff who cook; the rest wait at table.
+const COOK_SHARE = 0.4
+const COOK_SALT = 9
+
+export const isCook = (sim: Sim, i: number): boolean => hash(sim.city.seed, i, COOK_SALT) < COOK_SHARE
+
+// As the city opens: each restaurant's kitchen (its room with a stove) and dining rooms
+// are found, its larder stocked, and its cooks and waiters sent to the right rooms.
+export function openVenues(sim: Sim): void {
+  const { rooms, buildings, obj } = sim.city
+  const holds = (r: number, o: number): boolean => {
+    const room = rooms[r]
+    for (let y = room.y; y < room.y + room.h; y++) for (let x = room.x; x < room.x + room.w; x++) if (obj[y * W + x] === o) return true
+    return false
+  }
+  buildings.forEach((b, k) => {
+    if (b.kind !== K.Restaurant) return
+    const kitchen = b.rooms.find(r => holds(r, O.Stove))
+    if (kitchen === undefined) return
+    sim.kitchen[k] = kitchen
+    sim.kitchens.push(kitchen)
+    sim.stock[kitchen] = RESTAURANT_STOCK
+    for (const r of b.rooms) if (holds(r, O.Table)) sim.dining.push(r)
+  })
+  for (let i = 0; i < sim.n; i++) {
+    const work = sim.work[i]
+    if (work === NONE || rooms[work].kind !== K.Restaurant) continue
+    const kitchen = sim.kitchen[rooms[work].building]
+    if (kitchen === NONE) continue
+    const tables = buildings[rooms[work].building].rooms.filter(r => sim.dining.includes(r))
+    sim.work[i] = isCook(sim, i) || !tables.length ? kitchen : tables[i % tables.length]
+  }
+}
+
+const within = (hour: number, [from, to]: readonly [number, number]): boolean => hour >= from && hour < to
+
+// To the nearest café with someone at its counter, in the morning, with the price of a cup and no cup in hand.
+export function coffeeRun(sim: Sim, i: number): boolean {
+  const { rooms } = sim.city
+  if (sim.cup[i] || sim.money[i] < COFFEE_PRICE || !sim.cafes.length || !within(hourOf(sim.tick), COFFEE_HOURS) || sim.rng() >= COFFEE_P) return false
+  const c = sim.pos[i]
+  let best = NONE, least = Infinity
+  for (const r of sim.cafes) {
+    const far = Math.abs(rooms[r].x - c % W) + Math.abs(rooms[r].y - Math.floor(c / W))
+    if (far < least && staffed(sim, r)) { least = far; best = r }
+  }
+  if (best === NONE) return false
+  sim.trip[i] = TRIP.Coffee
+  sim.until[i] = NEVER
+  go(sim, i, spot(sim, best, O.None))
+  return true
+}
+
+// At the café: a cup, if there is someone to sell it. It wakes one up a little.
+export function buyCoffee(sim: Sim, i: number, r: number): void {
+  if (sim.money[i] < COFFEE_PRICE || !staffed(sim, r) || sim.ruin) return
+  sim.money[i] -= COFFEE_PRICE
+  sim.till[r] += COFFEE_PRICE
+  sim.cup[i] = COFFEE_TICKS
+  sim.tired[i] = Math.max(0, sim.tired[i] - COFFEE_REST)
+}
+
+// A meal out, at a mealtime: to the nearest restaurant whose kitchen has a cook in it and food in its larder.
+export function dineOut(sim: Sim, i: number): boolean {
+  const { rooms } = sim.city
+  if (sim.money[i] < DINE_PRICE || sim.food[i] > FOOD_FULL - DINE_AFTER || !sim.dining.length || sim.ruin || sim.locked) return false
+  const hour = hourOf(sim.tick)
+  if (!MEALTIMES.some(meal => within(hour, meal)) || sim.rng() >= DINE_P) return false
+  const c = sim.pos[i]
+  let best = NONE, least = Infinity
+  for (const r of sim.dining) {
+    const kitchen = sim.kitchen[rooms[r].building]
+    if (sim.stock[kitchen] <= 0 || sim.tick - sim.tended[kitchen] > KITCHEN_LEFT) continue
+    const far = Math.abs(rooms[r].x - c % W) + Math.abs(rooms[r].y - Math.floor(c / W))
+    if (far < least) { least = far; best = r }
+  }
+  if (best === NONE) return false
+  sim.trip[i] = TRIP.Dine
+  sim.until[i] = NEVER
+  go(sim, i, spot(sim, best, O.Table))
+  return true
+}
+
+// At the table: the meal paid for into the kitchen's till, eaten over DINE_STAY ticks.
+export function sitDown(sim: Sim, i: number, r: number): void {
+  const kitchen = sim.kitchen[sim.city.rooms[r].building]
+  if (kitchen === NONE || sim.stock[kitchen] <= 0 || sim.money[i] < DINE_PRICE) return
+  sim.money[i] -= DINE_PRICE
+  sim.till[kitchen] += DINE_PRICE
+  sim.stock[kitchen]--
+  sim.food[i] = FOOD_FULL
+  sim.act[i] = ACT.Dine
+  sim.until[i] = sim.tick + DINE_STAY
+}
+
 // The scan of someone with a rifle (spec §7.10), and of anyone near one lying by a body.
 export function arms(sim: Sim, i: number): void {
   const { tile } = sim.city
@@ -293,6 +533,17 @@ export function arms(sim: Sim, i: number): void {
     emit(sim, EV.CivShot, i)
     scare(sim, c, SCARE_SHOOTING)
     return
+  }
+  if (!sim.trust && sim.soldiers) {
+    // The trust gone, a resident with a rifle shoots a soldier near.
+    const s = find(sim, c, CIV_RANGE, j => sim.kind[j] === A.Soldier && ray(sim, c, sim.pos[j], true))
+    if (s !== NONE) {
+      sim.flashes.push(c, sim.pos[s], sim.tick)
+      sim.cool[i] = CIV_SHOT_COOL
+      die(sim, s, CAUSE.Gunned)
+      emit(sim, EV.CivShot, i)
+      return
+    }
   }
   // The hold-up: an armed born criminal in the street shoots someone near for the purse
   // (the spec's one chance in ten every MURDER_EVERY ticks, spread over the scans).

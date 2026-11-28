@@ -1,0 +1,93 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { K, O, T, W, generate } from './city.ts'
+import { empty, put, run, stretch, until } from './kit.ts'
+import { A, CAUSE, EV, S, createSim, setTile, spot } from './sim.ts'
+import { BURN_TICKS, FIRE_EVERY, FUEL_FLOOR, FUEL_WALL, buildingOf, catchFire, douse, ignite } from './fire.ts'
+import { DOWN_TICKS } from './medic.ts'
+
+// A die that never comes up, and one that lights whatever is of the same building (walls
+// too) but carries no ember next door and starts no fire of its own.
+const NEVER = (): number => 0.999
+const WITHIN = (): number => 0.004
+
+test('a lit floor burns its fuel down and goes out charred, lighting nothing when the dice say no', () => {
+  const sim = empty()
+  sim.rng = NEVER
+  const home = sim.city.buildings.find(b => b.kind === K.Home)!
+  const cell = spot(sim, home.rooms[0], O.None)
+  assert.ok(ignite(sim, cell))
+  assert.ok(!ignite(sim, cell), 'it burns already')
+  assert.ok(!ignite(sim, home.anchor), 'a street has no fuel')
+  run(sim, FIRE_EVERY * FUEL_FLOOR + FIRE_EVERY)
+  assert.deepEqual([sim.blaze.length, sim.charred[cell], sim.damage.length, sim.fire[cell]], [0, 1, 1, 0])
+  assert.equal(sim.tally[EV.Blaze], 1)
+})
+
+test('fire spreads through its building and not across the street: doors broken, walls holes', () => {
+  const sim = empty()
+  sim.rng = WITHIN
+  const { city } = sim
+  const bi = city.buildings.findIndex(b => b.kind === K.Home), home = city.buildings[bi]
+  ignite(sim, spot(sim, home.rooms[0], O.None))
+  assert.ok(until(sim, 20 * FIRE_EVERY * FUEL_WALL, () => sim.blaze.length === 0), 'it burns out')
+  assert.ok(sim.damage.length > 20)
+  for (const c of sim.damage) assert.equal(buildingOf(city, c) === bi || city.id[c] === bi, true, 'only this building burnt')
+  assert.equal(city.tile[home.doors[0]], T.DoorBroken)
+  assert.equal(city.tile[home.y * W + home.x], T.Hole)
+})
+
+test('a person on a burning cell runs in a frenzy and dies as charcoal; doused, they wait for a medic', () => {
+  const sim = empty()
+  sim.rng = NEVER
+  const home = sim.city.buildings.find(b => b.kind === K.Home)!
+  const cell = spot(sim, home.rooms[0], O.None)
+  const i = put(sim, A.Civ, cell, S.Idle)
+  ignite(sim, cell)
+  run(sim, 2)
+  assert.ok(sim.burn[i] > 0 && sim.state[i] === S.Frenzy && sim.tally[EV.Burning] === 1)
+  run(sim, BURN_TICKS + 1)
+  assert.equal(sim.cause[i], CAUSE.Burned)
+
+  const j = put(sim, A.Civ, stretch(sim.city, 20), S.Idle)
+  catchFire(sim, j)
+  douse(sim, j)
+  assert.deepEqual([sim.burn[j], sim.hurt[j], sim.state[j]], [0, 1, S.Down])
+  run(sim, DOWN_TICKS + 2)
+  assert.equal(sim.cause[j], CAUSE.Burned, 'nobody came')
+})
+
+test('an alarm sends the brigade, who spray the building till it is cold', () => {
+  const sim = createSim(generate(1, 300), { police: 0, medics: 0, guards: 0, firefighters: 8, hour: 12 })
+  assert.equal(sim.firefighters, 8)
+  const { city } = sim
+  // A fire in the fire station itself, so they are there before it burns out.
+  const cell = spot(sim, sim.firehouse[1] ?? sim.firehouse[0], O.None)
+  ignite(sim, cell)
+  sim.alarms.push(cell, sim.tick)
+  let sprayed = false
+  assert.ok(until(sim, 3000, () => { sprayed ||= sim.sprays.length > 0; return sim.blaze.length === 0 }), 'cold')
+  assert.ok(sprayed)
+  assert.ok(until(sim, 3000, () => !sim.state.subarray(0, sim.n).some((s, i) => sim.kind[i] === A.Fire && s === S.Douse)), 'and home again')
+  void city
+})
+
+test('a builder mends a hole by day, in peace', () => {
+  const sim = empty()
+  const { city } = sim
+  const office = city.rooms.findIndex(r => r.kind === K.Office)
+  const b = put(sim, A.Civ, spot(sim, office, O.None), S.Idle)
+  sim.work[b] = office
+  sim.builder[b] = 1
+  sim.wake[b] = 0
+  sim.back[b] = 3599
+  // A wall beside the office's street door, with the street outside it to stand on.
+  const building = city.buildings[city.rooms[office].building], door = building.doors[0]
+  const wall = [door - 1, door + 1, door - W, door + W].find(c => city.tile[c] === T.Wall)!
+  setTile(sim, wall, T.Hole)
+  sim.damage.push(wall)
+  assert.ok(until(sim, 600, () => sim.state[b] === S.Build), 'takes the job')
+  assert.ok(until(sim, 1200, () => city.tile[wall] === T.Wall), 'mended')
+  assert.equal(sim.tally[EV.Rebuilt], 1)
+  assert.equal(sim.damage.length, 0)
+})

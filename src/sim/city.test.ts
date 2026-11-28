@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { H, K, MIN_BUILDING, MIN_ROOM, O, RING_W, T, W, cell, generate, isDoor, pack } from './city.ts'
+import { H, K, MIN_BUILDING, MIN_ROOM, O, RING_W, T, W, cell, generate, isDoor, isOpenLot, pack } from './city.ts'
 
 const SEEDS = [1, 2, 3, 7, 42, 1234, 99999]
 
@@ -27,7 +27,7 @@ test('the ring road is street all the way round', () => {
 test('rooms and buildings keep their smallest sizes, and every cell has a colour', () => {
   for (const seed of SEEDS) {
     const city = generate(seed)
-    for (const r of city.rooms) assert.ok(r.w >= MIN_ROOM && r.h >= MIN_ROOM, `room ${r.w}x${r.h} on seed ${seed}`)
+    for (const r of city.rooms) assert.ok(r.kind === K.Hall || (r.w >= MIN_ROOM && r.h >= MIN_ROOM), `room ${r.w}x${r.h} on seed ${seed}`)
     for (const b of city.buildings) assert.ok(b.w >= MIN_BUILDING && b.h >= MIN_BUILDING, `building ${b.w}x${b.h} on seed ${seed}`)
     assert.ok(city.base.every(c => c !== 0))
     assert.ok(city.tile.every(t => t <= T.DoorClosed), 'a new city has no open or broken door and no hole')
@@ -59,7 +59,7 @@ test('every building has a street door, an anchor on the street and rooms with d
     const city = generate(seed)
     for (const b of city.buildings) {
       assert.equal(city.tile[b.anchor], T.Street)
-      if (b.kind === K.Farm) continue
+      if (isOpenLot(b.kind)) continue
       assert.ok(b.doors.length >= 1)
       assert.equal(b.gates.length, b.doors.length)
       for (const g of b.gates) assert.equal(city.tile[g], T.Street)
@@ -86,14 +86,19 @@ test('a packed colour reads R, G, B, A in memory', () => {
 test('every room has the furniture of its kind, on floor cells, and the station one rack', () => {
   const needs: Record<number, number[]> = {
     [K.Home]: [O.Bed, O.Fridge], [K.Office]: [O.Desk], [K.Shop]: [O.Counter, O.Shelf], [K.Farm]: [],
-    [K.Station]: [O.Desk, O.Cell], [K.Hospital]: [O.Ward], [K.College]: [O.Desk],
-    [K.Senior]: [O.Bed, O.Fridge], [K.Prison]: [O.Cell], [K.FireStation]: [O.Desk],
+    [K.Station]: [], [K.Hall]: [], [K.Cafe]: [O.Counter, O.Table], [K.Restaurant]: [], [K.Hospital]: [O.Ward], [K.College]: [O.Desk],
+    [K.Senior]: [O.Bed, O.Fridge], [K.Prison]: [O.Cell], [K.FireStation]: [O.Desk], [K.Park]: [],
   }
   for (const seed of SEEDS) {
     const city = generate(seed)
     const armory = city.id[city.obj.indexOf(O.Rack)]
     assert.equal(city.obj.filter(o => o === O.Rack).length, 1, `seed ${seed}`)
     assert.equal(city.rooms[armory].kind, K.Station)
+    // The station has its desks and its cells, a room of one or the other, never both.
+    const stationRooms = city.rooms.filter(r => r.kind === K.Station)
+    const holds = (r: typeof stationRooms[number], o: number): boolean => { for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (city.obj[cell(x, y)] === o) return true; return false }
+    assert.ok(stationRooms.some(r => holds(r, O.Desk)) && stationRooms.some(r => holds(r, O.Cell)), `seed ${seed}`)
+    if (stationRooms.length > 2) for (const r of stationRooms) assert.ok(!(holds(r, O.Desk) && holds(r, O.Cell)), `seed ${seed}`)
     for (let c = 0; c < W * H; c++) if (city.obj[c]) assert.equal(city.tile[c], T.Floor)
     city.rooms.forEach((r, ri) => {
       if (ri === armory) return

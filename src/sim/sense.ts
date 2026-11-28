@@ -14,7 +14,7 @@ export function rebuild(sim: Sim): void {
   // Counted into the two arrays first, then turned into where each part begins.
   bStart.fill(0)
   bSplit.fill(0)
-  let alive = 0, infected = 0, zombies = 0, police = 0, medics = 0, guards = 0, sumX = 0, sumY = 0
+  let alive = 0, infected = 0, zombies = 0, police = 0, medics = 0, guards = 0, firefighters = 0, soldiers = 0, sumX = 0, sumY = 0
   for (let i = 0; i < sim.n; i++) {
     const k = kind[i]
     // A zombie strapped to a ward bed is in no list: only the medics know of it.
@@ -27,11 +27,14 @@ export function rebuild(sim: Sim): void {
       sumY += Math.floor(c / W)
     } else {
       bStart[bucketOf(c)]++
+      // The army is no resident: in the lists, to be seen and bitten, but counted apart.
+      if (k === A.Soldier) { soldiers++; continue }
       alive++
       if (sim.infect[i] > 0) infected++
       if (k === A.Police) police++
       else if (k === A.Medic) medics++
       else if (k === A.Guard) guards++
+      else if (k === A.Fire) firefighters++
     }
   }
   let at = 0
@@ -57,6 +60,8 @@ export function rebuild(sim: Sim): void {
   sim.police = police
   sim.medics = medics
   sim.guards = guards
+  sim.firefighters = firefighters
+  sim.soldiers = soldiers
   sim.midX = zombies ? sumX / zombies : 0
   sim.midY = zombies ? sumY / zombies : 0
 }

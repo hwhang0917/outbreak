@@ -14,7 +14,7 @@ const runTo = (sim: Sim, hour: number): void => {
 test('the people are housed by the spec: grown, a family a home, the old in the care home', () => {
   for (const [seed, ask] of [[1, 10000], [7, 10000], [1, 500]]) {
     const city = generate(seed, ask)
-    const sim = createSim(city, { police: 0, medics: 0, guards: 0 })
+    const sim = createSim(city, { police: 0, medics: 0, guards: 0, firefighters: 0 })
     assert.ok(sim.n > 0 && sim.n <= ask, `${sim.n} housed of ${ask} on seed ${seed}`)
     const family = new Map<number, number>()
     for (let i = 0; i < sim.n; i++) {
@@ -67,9 +67,11 @@ test('a quiet day: to work in the morning, home at night, through doors that shu
     if (roomAt(sim, i) === sim.home[i]) home++
     // Only a late shopper is out at three: a stay at the shops can run twelve hours.
     // (or one whose stay has just run out, before their next poll).
-    else if (sim.state[i] === S.Idle) { assert.ok(sim.until[i] + POLL > sim.tick); abroad++ }
+    // Nor is someone standing in the street watching a fire, which a quiet night may have.
+    else if (sim.state[i] === S.Idle && sim.aware[i] === 0) { assert.ok(sim.until[i] + POLL > sim.tick); abroad++ }
   }
-  assert.ok(home > 0.95 * sim.n, `${home} of ${sim.n} home at three in the morning`)
+  // (The tired walk slower, so a few are still on the way at three, besides the late shoppers.)
+  assert.ok(home > 0.93 * sim.n, `${home} of ${sim.n} home at three in the morning`)
   assert.ok(abroad > 0, 'somebody went out')
   shutBehind()
   const living = sim.kind.subarray(0, sim.n).filter(k => k !== A.None).length

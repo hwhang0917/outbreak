@@ -5,7 +5,7 @@ import { city1, empty, put, run, stretch } from './kit.ts'
 import { nearest, ray, rebuild } from './sense.ts'
 import { A, CAUSE, DAY_TICKS, DOOR_HP, S, SIGHT, ZOMBIE_FOOD, createSim, step } from './sim.ts'
 import { DANGER_Z, RANGE, SHOT_COOL } from './police.ts'
-import { BITE_COOL, INFECT, SHAMBLE_EVERY, STARVE_FAST, bite, place, seedOutbreak } from './zombie.ts'
+import { BITE_COOL, INFECT, SHAMBLE_EVERY, STARVE_FAST, WINDOW_HP, bite, place, seedOutbreak } from './zombie.ts'
 
 test('sight goes down a street and not through a wall or a shut door', () => {
   const sim = empty()
@@ -74,6 +74,20 @@ test('a zombie cannot pass a shut door: it pounds it broken, two twice as fast',
   const one = pound(1), two = pound(2)
   assert.ok(Math.abs(one - DOOR_HP * SHAMBLE_EVERY) <= SHAMBLE_EVERY, `${one} ticks for one`)
   assert.ok(Math.abs(two - one / 2) <= SHAMBLE_EVERY, `${two} ticks for two`)
+})
+
+test('a window gives way to one zombie far sooner than a door', () => {
+  const sim = empty()
+  const { city } = sim
+  const pane = city.window.findIndex((turn, c) => turn === 1 && city.tile[c + W] === T.Floor && city.tile[c - W] !== T.Floor)
+  assert.ok(pane >= 0, 'the city has a window with the street to its north')
+  const z = put(sim, A.Zombie, pane - W, S.Chase)
+  sim.target[z] = pane + W
+  sim.seen[z] = sim.tick + DAY_TICKS
+  let ticks = 0
+  while (city.tile[pane] === T.Wall) { step(sim); assert.ok(++ticks < DOOR_HP * SHAMBLE_EVERY) }
+  assert.equal(city.tile[pane], T.Hole)
+  assert.ok(Math.abs(ticks - WINDOW_HP * SHAMBLE_EVERY) <= SHAMBLE_EVERY, `${ticks} ticks`)
 })
 
 test('an officer shoots a zombie in range on a clear line, and holds fire with a person between', () => {
