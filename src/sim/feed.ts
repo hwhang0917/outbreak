@@ -1,9 +1,10 @@
 // The feed (docs/spec.md §12.2): which events are posted about, by whom, and the words.
 
-import { K, T } from './city.ts'
+import { H, K, NONE, T, W } from './city.ts'
+import { nearest, ray } from './sense.ts'
 import { firstName, jobTitle } from './identity.ts'
 import { roomAt } from './sim.ts'
-import { A, EV, RANK_LOCKDOWN, hourOf, type Sim } from './state.ts'
+import { A, CAUSE, EV, RANK_LOCKDOWN, hourOf, type Sim } from './state.ts'
 
 export const MAX_POSTS = 40
 // Frames between posts shown, by rank.
@@ -23,7 +24,7 @@ const URGENT = new Set<number>([EV.Scared, EV.Bitten, EV.Called, EV.Breach, EV.S
 
 // A line or more an event; {where}, {job}, {first} and {hour} are filled from the moment.
 export const LINES: Partial<Record<number, readonly string[]>> = {
-  [EV.Scared]: ['there is something wrong with that person {where}', 'saw one. an actual one. {where}. running', 'do NOT go out {where} right now', 'that was not a person. that was NOT a person {where}', 'someone is eating someone {where}. I am not joking', 'running. do not ask. just run'],
+  [EV.Scared]: ['there is something wrong with that person {where}', 'saw one. an actual one. {where}. running', 'do NOT go out {where} right now', 'that was not a person. that was NOT a person {where}', 'someone is eating someone {where}. I am not joking', 'running. do not ask. just run', 'its eyes. there was nothing in its eyes {where}', 'I dropped everything and ran {where}', 'it looked right at me {where} and started walking', 'heard the moan before I saw it {where}'],
   [EV.Bitten]: ['it bit me. it actually bit me', 'bitten {where}. it hurts. it really hurts', 'it got my arm. there is so much blood', 'I feel cold. is that normal after a bite?'],
   [EV.Cured]: ['they say I am clear. I can go home', 'the ward let me out. I am still me', 'discharged. never biting my nails again', 'the doctors fixed me. hug your medics'],
   [EV.Gawk]: ['police everywhere {where}, going to look', 'what is going on {where}?', 'everyone is filming something {where}', 'big crowd {where}. cannot see a thing'],
@@ -54,7 +55,7 @@ export const LINES: Partial<Record<number, readonly string[]>> = {
   [EV.Scavenged]: ['took a rifle off a body. forgive me', 'there was a gun by the body. it is mine now', 'they did not need it any more', 'picked up a rifle and a bad feeling'],
   [EV.Rescue]: ['the army is here! going out to them', 'soldiers {where}. we are saved', 'trucks! real army trucks {where}', 'helicopters overhead. finally'],
   [EV.Fired]: ['THE SOLDIERS ARE SHOOTING PEOPLE', 'they are not here to save us. they shot {first}', 'they are shooting at anything that moves', 'do not go to the soldiers. do NOT'],
-  [EV.Fire]: ['fire {where}! smoke over the roofs', 'something is burning {where}', 'the whole street smells of smoke {where}', 'flames {where}. where is the brigade?'],
+  [EV.Fire]: ['fire {where}! smoke over the roofs', 'something is burning {where}', 'the whole street smells of smoke {where}', 'flames {where}. where is the brigade?', 'fire {where} and it is spreading fast', 'get out get out get out. fire {where}', 'my eyes are streaming. smoke everywhere {where}', 'the alarm did not even go off {where}'],
   [EV.Doused]: ['pulled someone out of the flames. they will live', 'put a person out. a person', 'my hands are still shaking from the heat', 'one more out alive'],
   [EV.Rebuilt]: ['wall mended. good as new', 'another repair done', 'bricks, mortar, done', 'you would never know there was a hole'],
   [EV.FireCall]: ['called the fire brigade', 'the brigade says they are on the way', 'told them the address twice', 'I can hear the engine coming'],
@@ -67,6 +68,26 @@ export const MOOD = {
 } as const
 
 // `text` is the post in English; the line it was made from and what filled it are kept so the page can say it in another language.
+// What someone idle says of what they can see from where they stand: a body (by how it died), a fire, a zombie.
+export const SEEN = {
+  zombieShot: ['one of those things is lying dead {where}. shot through', 'stepped around a dead one {where}. it still looks angry', 'someone put one down {where}. good', 'do they stay dead? this one {where} has not moved. I checked twice', 'a dead one {where}. it used to be somebody'],
+  zombieStarved: ['found one {where} just... withered. nothing left of it', 'they starve too. there is a dried-up one {where}', 'a thin dead one {where}. so they do run out'],
+  shot: ['there is a body {where}. bullet wounds', 'someone was shot {where}. nobody has covered them', 'walked past a body {where}. I did not look at the face', 'a person, shot, just left {where}'],
+  gunned: ['the soldiers left bodies {where}. people. not those things', 'they were shot by the army {where}. hands still up', 'uniforms did this. bodies {where}'],
+  murdered: ['a murder {where}. the body is still warm', 'someone killed a neighbour {where}. over food, they say', 'there is a body {where} and it was not the dead that did it', 'police tape and a sheet {where}. I knew them'],
+  starved: ['someone starved to death {where}. in this town', 'a body {where}, thin as paper. nobody brought food', 'they died hungry {where}. the shop is two streets away', 'found my neighbour {where}. they had not eaten in days'],
+  heart: ['someone collapsed {where} and the medics came too late', 'an old man died {where}. his heart, they think', 'a body {where}, no wounds. just gone'],
+  eaten: ['what is left of someone {where}. do not look', 'they ate them. there is a body {where} and it is not whole', 'I am going to be sick. the body {where}', 'bite marks everywhere on the body {where}'],
+  burned: ['a burnt body {where}. I can still smell it', 'someone did not get out of the fire {where}', 'all black. you cannot tell who it was {where}', 'the fire took someone {where}. the brigade was too late'],
+  body: ['there is a body {where}. just lying there', 'nobody is collecting the dead {where}', 'saw my first body today {where}'],
+  fire: ['standing {where} watching a building burn', 'the heat {where} is unreal. stay back', 'windows popping {where}. the roof will go next', 'filmed the fire {where}. my hands smell of smoke', 'whose place is that burning {where}?', 'ash falling like snow {where}'],
+  zombie: ['one of them is right there {where}. it has not seen me', 'it walks wrong. you can tell from far off {where}', 'hiding {where}. I can hear it breathing. do they breathe?', 'watched one bump into a door for a minute {where}', 'they are slower than I thought and worse than I thought {where}', 'that was my bus driver {where}. it is not him any more'],
+} as const
+// How far off a body or a fire is noticed, how far a zombie, and how often what is seen is what gets posted.
+export const SEE_R = 6
+export const SEE_ZOMBIE_R = 10
+export const SEEN_P = 0.75
+
 export type Post = { slot: number; text: string; tick: number; line: string; where: string; job: string; first: string; hour: number; shout: boolean }
 
 function whereOf(sim: Sim, i: number): string {
@@ -79,6 +100,24 @@ function whereOf(sim: Sim, i: number): string {
   return kind === K.Shop ? 'in a shop' : kind === K.Farm ? 'in the fields' : kind === K.Hospital ? 'in the hospital' : 'at work'
 }
 
+// The nearest thing in sight worth a post, as a key of SEEN, or null.
+function witness(sim: Sim, slot: number): keyof typeof SEEN | null {
+  const c = sim.pos[slot], cx = c % W, cy = Math.floor(c / W)
+  let seen: keyof typeof SEEN | null = null, least = Infinity
+  for (let y = Math.max(0, cy - SEE_R); y <= Math.min(H - 1, cy + SEE_R); y++) for (let x = Math.max(0, cx - SEE_R); x <= Math.min(W - 1, cx + SEE_R); x++) {
+    const n = y * W + x, far = (x - cx) ** 2 + (y - cy) ** 2
+    if (far >= least || (!sim.body[n] && !sim.fire[n]) || !ray(sim, c, n, false)) continue
+    least = far
+    if (!sim.body[n]) { seen = 'fire'; continue }
+    const b = sim.body[n] - 1, cause = sim.cause[b], shot = cause === CAUSE.Shot || cause === CAUSE.Executed
+    if (cause === CAUSE.Burned) seen = 'burned'
+    else if (sim.was[b] === A.Zombie) seen = cause === CAUSE.ZombieStarved ? 'zombieStarved' : 'zombieShot'
+    else seen = shot ? 'shot' : cause === CAUSE.Gunned ? 'gunned' : cause === CAUSE.Murdered ? 'murdered' : cause === CAUSE.Starved ? 'starved'
+      : cause === CAUSE.Heart ? 'heart' : cause === CAUSE.Eaten ? 'eaten' : 'body'
+  }
+  return seen ?? (nearest(sim, c, SEE_ZOMBIE_R, true) !== NONE ? 'zombie' : null)
+}
+
 // The post an event makes, or null: by the dice, and never from a zombie, the dead or a criminal.
 export function postFor(sim: Sim, ev: number, slot: number, roll: () => number): Post | null {
   if (slot < 0 || roll() >= POST_P[ev]) return null
@@ -87,7 +126,8 @@ export function postFor(sim: Sim, ev: number, slot: number, roll: () => number):
   let lines = LINES[ev]
   if (ev === EV.Mood) {
     const doom = sim.rank >= DOOM_RANK || sim.fear >= DOOM_FEAR
-    lines = doom ? (sim.tally[EV.Armed] + sim.tally[EV.Raided] > 0 && roll() < 0.5 ? MOOD.rifles : MOOD.doom) : sim.outbreak ? MOOD.worried : MOOD.calm
+    const seen = roll() < SEEN_P ? witness(sim, slot) : null
+    lines = seen ? SEEN[seen] : doom ? (sim.tally[EV.Armed] + sim.tally[EV.Raided] > 0 && roll() < 0.5 ? MOOD.rifles : MOOD.doom) : sim.outbreak ? MOOD.worried : MOOD.calm
   }
   if (!lines) return null
   const hour = Math.floor(hourOf(sim.tick))
