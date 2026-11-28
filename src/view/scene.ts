@@ -4,7 +4,7 @@
 import { AdditiveBlending, BoxGeometry, CanvasTexture, CircleGeometry, ConeGeometry, IcosahedronGeometry, PlaneGeometry, BufferAttribute, BufferGeometry, DataTexture, DirectionalLight, HemisphereLight, InstancedMesh, Color, LineBasicMaterial, LineSegments, Mesh, MeshLambertMaterial, Object3D, Points, PointsMaterial, RingGeometry, Vector3, MeshBasicMaterial, LinearFilter, NearestFilter, OrthographicCamera, RGBAFormat, SRGBColorSpace, Scene, WebGLRenderer } from 'three'
 import { H, PALETTE, T, W, isDoor, isOpenLot, type City } from '../sim/city.ts'
 import { CONVOY_N, VEHICLE } from '../sim/army.ts'
-import { hourOf, lightLevel, type Sim } from '../sim/sim.ts'
+import { CAUSE, hourOf, lightLevel, type Sim } from '../sim/sim.ts'
 import { TILE, cameraSide, type View } from './iso.ts'
 import { buildings } from './buildings.ts'
 import { props } from './props.ts'
@@ -261,7 +261,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       sim.changed.length = 0
       // A stain, a broken door or a hole is a new colour on the ground.
       if (sim.repaint) {
-        grain(city, (land.material.map!.image as { data: Uint8Array }).data)
+        grain(city, (land.material.map!.image as { data: Uint8Array }).data, sim)
         land.material.map!.needsUpdate = true
         sim.repaint = false
       }
@@ -442,11 +442,13 @@ function lamplight(city: City): DataTexture {
 
 // The ground's colours with a little grain: each cell a touch lighter or darker than its
 // neighbours, by its place, so grass, tarmac and floors are not flat sheets of one colour.
-function grain(city: City, pixels: Uint8Array): Uint8Array {
-  const base = new Uint8Array(city.base.buffer)
+function grain(city: City, pixels: Uint8Array, sim?: Sim): Uint8Array {
+  const base = new Uint8Array(city.base.buffer), under = sim && new Uint8Array(sim.ground.buffer)
   for (let c = 0; c < W * H; c++) {
     const by = 1 + ((Math.imul(c, GRAIN_MIX) >>> 24) / 255 - 0.5) * GRAIN
-    for (let k = 0; k < 3; k++) pixels[c * 4 + k] = Math.min(255, base[c * 4 + k] * by)
+    // Under a body the cell keeps its own colour: the blood is the splash drawn over it, not a red square. A burnt body's cell stays charred.
+    const from = under && sim.body[c] && sim.cause[sim.body[c] - 1] !== CAUSE.Burned ? under : base
+    for (let k = 0; k < 3; k++) pixels[c * 4 + k] = Math.min(255, from[c * 4 + k] * by)
     pixels[c * 4 + 3] = 255
   }
   return pixels

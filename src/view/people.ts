@@ -2,7 +2,7 @@
 // shoes): legs, torso, head, hair or hat, arms, and a mark of blood and a thing carried. Skin stays skin; who someone is shows in what they wear, what they
 // hold and how they stand. Each part is one instanced box, posed here every paint.
 
-import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Group, InstancedMesh, MeshLambertMaterial, Points, PointsMaterial } from 'three'
+import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, Group, InstancedMesh, MeshLambertMaterial, Points, PointsMaterial } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { model } from './props.ts'
 import { O, PALETTE, T, W, isDoor } from '../sim/city.ts'
@@ -19,6 +19,37 @@ const MATRIX = 16
 // Below this zoom a figure is legs, torso and head, standing still: the rest is too small to see.
 const DETAIL_ZOOM = 2.5
 const POOLS_MAX = 8000
+// A pool of blood is a splash, not a disc: a lobed, ragged rim with a few drops flung clear of it. One shape, turned
+// and stretched differently on every cell so no two pools match.
+const SPLASH = { rim: 44, reach: 0.34, lobes: 0.3, drops: 7, far: [0.42, 0.66], drop: [0.03, 0.075], dropSides: 7, seed: 0x2545f491 } as const
+const POOL_MIX = 0x9e3779b1
+const POOL_SIZE = [0.8, 1.25] as const
+function splash(): BufferGeometry {
+  let state: number = SPLASH.seed
+  // ponytail: a tiny generator of its own, so the shape is the same on every load without touching the game's dice.
+  const roll = (): number => ((state = Math.imul(state ^ (state >>> 15), 0x2c1b3c6d) + 0x9e3779b9 | 0) >>> 0) / 2 ** 32
+  const flat: number[] = []
+  const fan = (cx: number, cz: number, sides: number, radius: (turn: number) => number): void => {
+    for (let k = 0; k < sides; k++) {
+      const a = k / sides * Math.PI * 2, b = (k + 1) / sides * Math.PI * 2, ra = radius(k / sides), rb = radius((k + 1) % sides / sides)
+      // Wound so the face looks up.
+      flat.push(cx, 0, cz, cx + Math.sin(a) * ra, 0, cz + Math.cos(a) * ra, cx + Math.sin(b) * rb, 0, cz + Math.cos(b) * rb)
+    }
+  }
+  // The rim: a few broad lobes, finer ripples on them, and a jag here and there.
+  const waves = [[3, roll()], [5, roll()], [9, roll()]].map(([n, at]) => [n, at * Math.PI * 2, roll()])
+  const jags = Array.from({ length: SPLASH.rim }, () => roll() < 0.18 ? 0.12 + roll() * 0.14 : 0)
+  fan(0, 0, SPLASH.rim, turn => SPLASH.reach * (1 + waves.reduce((sum, [n, at, weight]) => sum + Math.sin(turn * Math.PI * 2 * n + at) * weight, 0) * SPLASH.lobes) + jags[Math.round(turn * SPLASH.rim) % SPLASH.rim])
+  for (let k = 0; k < SPLASH.drops; k++) {
+    const a = roll() * Math.PI * 2, far = SPLASH.far[0] + roll() * (SPLASH.far[1] - SPLASH.far[0]), size = SPLASH.drop[0] + roll() * (SPLASH.drop[1] - SPLASH.drop[0])
+    fan(Math.sin(a) * far, Math.cos(a) * far, SPLASH.dropSides, () => size)
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(flat), 3))
+  // Flat on the ground, so lit from straight above.
+  geometry.setAttribute('normal', new BufferAttribute(new Float32Array(flat.length).map((_, k) => k % 3 === 1 ? 1 : 0), 3))
+  return geometry
+}
 // A shot or a bite shows in the pose for this many ticks after it.
 const POSE_TICKS = 8
 const HALF_PI = Math.PI / 2
@@ -118,7 +149,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
   const legL = part(limb), legR = part(limb), torso = part(trunk), head = part(skull)
   const hair = part(crown), armL = part(limb), armR = part(limb), mark = part(stand), item = part(hang), gun = part(rifle), broom = part(besom)
   const coarse = [legL, legR, torso, head], fine = [hair, armL, armR, mark, item, gun, broom]
-  const pools = new InstancedMesh(new CylinderGeometry(0.46, 0.46, 0.02, 10), new MeshLambertMaterial({ color: '#6b0c0c' }), POOLS_MAX)
+  const pools = new InstancedMesh(splash(), new MeshLambertMaterial({ color: '#6b0c0c' }), POOLS_MAX)
   pools.frustumCulled = false
   // A phone's flash: a point of light drawn as a soft burst with four rays, always facing
   // the view, adding its light to whatever is behind it.
@@ -439,10 +470,16 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         if (count === POOLS_MAX) break
         if (sim.kind[b] !== A.None || sim.body[sim.pos[b]] !== b + 1 || sim.cause[b] === CAUSE.Burned || tile[sim.pos[b]] === T.DoorOpen) continue
         const o = count++ * MATRIX
+        // Turned and stretched by the cell, and a hair higher or lower so pools that overlap do not flicker.
+        const mix = Math.imul(sim.pos[b] + 1, POOL_MIX) >>> 0
+        const turn = (mix & 0xff) / 256 * Math.PI * 2, span = POOL_SIZE[1] - POOL_SIZE[0]
+        const sx = POOL_SIZE[0] + (mix >>> 8 & 0xff) / 255 * span, sz = POOL_SIZE[0] + (mix >>> 16 & 0xff) / 255 * span
         pm.fill(0, o, o + MATRIX)
-        pm[o] = pm[o + 5] = pm[o + 10] = pm[o + 15] = 1
+        pm[o] = Math.cos(turn) * sx; pm[o + 2] = -Math.sin(turn) * sx
+        pm[o + 8] = Math.sin(turn) * sz; pm[o + 10] = Math.cos(turn) * sz
+        pm[o + 5] = pm[o + 15] = 1
         pm[o + 12] = sim.pos[b] % W + 0.5
-        pm[o + 13] = 0.02
+        pm[o + 13] = 0.02 + (mix >>> 24 & 7) * 0.002
         pm[o + 14] = Math.floor(sim.pos[b] / W) + 0.5
       }
       pools.count = count
