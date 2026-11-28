@@ -59,7 +59,7 @@ test('every post line, place and headline has its Korean', async () => {
   const { readFileSync } = await import('node:fs')
   // The headlines are written where they are chosen: read them out of the desk's own source.
   const source = (name: string): string => readFileSync(new URL(name, import.meta.url), 'utf8')
-  const headlines = [...source('./news.ts').split('export function look')[1].matchAll(/(?:text = |\? |: )(?:set\()?'([^']+)'/g)].map(m => m[1])
+  const headlines = [...source('./news.ts').split('export function look')[1].matchAll(/'([A-Z][^']{8,})'/g)].map(m => m[1])
   const places = [...source('./feed.ts').split('function whereOf')[1].split('export function')[0].matchAll(/'([a-z ]{4,})'/g)].map(m => m[1])
   assert.ok(headlines.length > 30 && places.length === 7, `${headlines.length} headlines, ${places.length} places`)
   const all = [...Object.values(LINES).flat(), ...Object.values(MOOD).flat(), ...FILLER, ...headlines, ...places]
