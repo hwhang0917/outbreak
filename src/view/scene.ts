@@ -91,6 +91,8 @@ export type CityView = {
   resize(width: number, height: number): void
   // `mark` is a cell to ring when nobody is chosen (a rack, a fridge, a shelf looked at), or -1.
   render(view: View, chosen: number, alpha: number, mark: number): void
+  // Whether buildings are roofed over when the view is far out (an option of the page's).
+  setRoofs(on: boolean): void
   // Where a slot's figure was last drawn, on the ground.
   where(slot: number): [number, number]
   // Where a point on the roofs (x, z on the ground) falls on the page, in CSS pixels, as of the last paint.
@@ -235,6 +237,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
   const ring = new Mesh(new RingGeometry(RING[0], RING[1], 24).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: PALETTE.ring }))
   scene.add(land, sky, sun, outdoors.group, walls, windows, doors, rubble, wrecks, roofs, furniture, lamps, folk.group, shots.mesh, rooms, pools, heads, fireGlow, flames, embers, smoke, mist, trucks, tanks, choppers, rotors, muzzles, barricade, ring)
 
+  let roofed = true
   return {
     resize(width, height) {
       renderer.setSize(width, height, false)
@@ -248,9 +251,10 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       spot.set(x, ROOF_Y, z).project(camera)
       return [(spot.x + 1) / 2 * canvas.clientWidth, (1 - spot.y) / 2 * canvas.clientHeight]
     },
+    setRoofs(on) { roofed = on },
     render(view, chosen, alpha, mark) {
       camera.zoom = view.zoom
-      roofs.visible = view.zoom < ROOF_ZOOM
+      roofs.visible = roofed && view.zoom < ROOF_ZOOM
       furniture.visible = !roofs.visible
       for (const c of sim.changed) { setCell(c); relight(c) }
       swing()
@@ -262,7 +266,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
         sim.repaint = false
       }
       folk.update(alpha, view.zoom)
-      outdoors.update(view.zoom >= ROOF_ZOOM)
+      outdoors.update(!roofs.visible)
       // A shot is a moment: its line, and the flame at the muzzle, show for a tick or two only.
       young.length = 0
       for (let k = 0; k < sim.flashes.length; k += 3) if (sim.tick - sim.flashes[k + 2] <= SHOT_TICKS) young.push(sim.flashes[k], sim.flashes[k + 1], sim.flashes[k + 2])

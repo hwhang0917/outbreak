@@ -893,6 +893,10 @@ async function start({ seed, people, police }: Start): Promise<void> {
 
   // The options: kept in the browser, applied at once. A change of language redraws
   // everything the page has written.
+  const roofsBox = $<HTMLInputElement>('opt-roofs')
+  roofsBox.checked = options.roofs
+  scene.setRoofs(options.roofs)
+  roofsBox.onchange = () => { options.roofs = roofsBox.checked; saveOptions(options); scene.setRoofs(options.roofs); paint() }
   const labelsBox = $<HTMLInputElement>('opt-labels'), languageBox = $<HTMLSelectElement>('opt-language')
   const relabel = (): void => {
     translatePage()
