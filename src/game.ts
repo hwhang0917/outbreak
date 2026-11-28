@@ -19,7 +19,7 @@ import { SIZE } from './sim/size.ts'
 import { DEFAULT_SIZE, MAP_SIZES, type MapSize } from './sim/sizes.ts'
 import { pendingStart, requestStart, type Start } from './store.ts'
 import { loadOptions, saveOptions } from './store.ts'
-import { getLanguage, setLanguage, t, translatePage, type Language, headlineText, postText } from './i18n.ts'
+import { getLanguage, setLanguage, t, translatePage, type Language, detailText, headlineText, postText } from './i18n.ts'
 import { BatteryMedium, ChevronLeft, ChevronRight, Circle, Signal, Wifi, CircleQuestionMark, Dna, FastForward, Ghost, Newspaper, Pause, Play, Skull, Smartphone, Star, Swords, Users, createElement, createIcons } from 'lucide'
 import boring from 'boring-avatars-vanilla'
 import { createScene } from './view/scene.ts'
@@ -939,7 +939,9 @@ async function start({ seed, people, police }: Start): Promise<void> {
       headlineAt = sim.tick
       const at = sim.tick, when = make('time')
       tell(when, () => clock(at))
-      item.append(when, words)
+      const story = make('p')
+      tell(story, () => detailText(told_))
+      item.append(when, words, story)
       newsList.prepend(item)
       told = ['newswin', item]
     }

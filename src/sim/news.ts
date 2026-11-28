@@ -18,6 +18,60 @@ export const FILLER = [
   'Bake sale raises record sum for the care home', 'Missing cat found asleep in the fire station', 'Park benches "more popular than ever", council says', 'College announces new evening classes', 'Farmers predict a bumper crop', 'Cafe queue named longest in the district', 'Street lamps to be repainted next spring', 'Local restaurant adds a third soup', 'Police remind residents to lock their doors', 'Quiet week expected, says everyone',
 ] as const
 
+// What the news window prints under a headline: a line or two of the story, the same for every wording of it.
+const STORIES: [string[], string][] = [
+  [['QUARANTINE'], 'The army has sealed the city. No one goes in, no one comes out. This station is going off the air.'],
+  [['No survivors'], 'There is no one left to read this.'],
+  [['EMERGENCY BROADCAST: stay indoors, bar your doors, help is not coming'], 'The dead outnumber the living. Do not open your door to anyone. Keep quiet and keep the lights off.'],
+  [['Danger rises: {0}'], 'The police have raised the alert after the latest reports. Residents are asked to stay where they are.'],
+  [['Danger eases: {0}'], 'The police have lowered the alert. Officers remain on the streets for now.'],
+  [['Horde breaks through a wall', 'Wall falls: the dead pour through'], 'A crowd of the infected wore down a wall by weight of numbers. Walls can no longer be counted on.'],
+  [['Prison break: inmates walk out as the guards fall'], 'With too few guards left on the block, the cells stand open. The public is warned not to approach anyone in prison clothes.'],
+  [['Mob breaks into the police armory'], 'Residents forced the armory door and took rifles from the racks. The station could not hold them back.'],
+  [['Police call up the men of the district: report to the station'], 'Every able man is to collect a rifle at the station and return home to guard his door.'],
+  [['The call-up is over'], 'The racks are empty or the danger has passed. No more rifles will be handed out.'],
+  [['First bite reported: victim "attacked by a stranger"'], 'The victim says the attacker did not speak and did not stop. Police are treating it as an assault.'],
+  [['The bitten are turning, doctors confirm'], 'Patients with bite wounds become violent within minutes. Anyone bitten should go to the hospital at once.'],
+  [['Starvation toll reaches {0}'], 'Shops are bare and fridges are empty. The council has no food left to give out.'],
+  [['Murder in the street: toll now {0}'], 'A resident was killed in the open. Police are looking for an armed suspect.'],
+  [['Rifle stolen from the police armory overnight'], 'A thief slipped past the desk while the station slept. The weapon has not been recovered.'],
+  [['Heart attack toll reaches {0}'], 'Medics say they are reaching collapses too late. Call as soon as someone falls.'],
+  [['Fire claims a life: toll now {0}'], 'The brigade could not reach everyone in time. Leave a burning building at once.'],
+  [['Fire breaks out; brigade called', 'Blaze reported: engines on their way', 'Smoke over the rooftops as fire takes hold'], 'Firefighters are on their way. Neighbours have gathered outside to watch.'],
+  [['Police make {0} arrests in an hour'], 'The holding cells are filling up. Those caught face days in the prison.'],
+  [['Looting spreads across the city', 'Shops stripped as looters roam', 'Break-ins reported in every district'], 'Unstaffed shops and empty homes are being emptied. Police say they cannot be everywhere.'],
+  [['Police fire {0} shots in an hour'], 'Officers are shooting the infected on sight. Keep away from police lines.'],
+  [['Residents take up rifles', 'Armed residents guard their doors'], 'Rifles from the station are now in private hands across the district.'],
+  [['Residents open fire in the streets', 'Gunfire between the houses as residents fight back'], 'Armed residents are shooting the infected from their doorsteps. Stray rounds are a danger to everyone.'],
+  [['Hunger: hundreds leave home for food', 'Empty fridges drive hundreds into the streets'], 'Families with nothing at home are heading for the shops, whatever the danger outside.'],
+  [['Crime wave as the hungry turn to theft', 'Theft soars as food runs short'], 'People who have never broken the law are breaking into shops and homes for a meal.'],
+  [['Fright grips the city after a spate of crime', 'Residents afraid to walk the streets'], 'Witnesses are hurrying home and staying there. Streets empty early.'],
+  [['Purses empty: many cannot buy a meal', 'No money, no meal: residents go without'], 'With workplaces shut there are no wages. Shops are turning customers away.'],
+  [['Shop shelves bare across the city', 'Nothing left to buy: shops run dry'], 'Deliveries from the farms have not kept up. Shopkeepers ask customers to take only what they need.'],
+  [['Bite victim recovers in hospital', 'Ward discharges a bite patient, cured'], 'Doctors say early treatment makes the difference. The patient has gone home.'],
+  [['Medics revive a collapsed pensioner', 'Heart stopped, then started: medics save a life'], 'A crew reached the patient within minutes and restarted the heart at the scene.'],
+  [['The last zombie has fallen'], 'No infected remain in the city. Residents are coming out of their homes.'],
+  [['Good harvest reaches the shops', 'Farm carts fill the shop shelves', 'Fresh produce arrives from the fields'], 'Farm workers have been hauling food into town all day. Shelves are full again.'],
+  [['Council votes to repaint the benches'], 'The vote was seven to two. The colour is still to be decided.'],
+  [['Mild and dry, say forecasters'], 'A good day to be outdoors, with light winds expected into the evening.'],
+  [['Local eleven draw nil-nil again'], 'It is the fourth goalless game in a row. The manager called it "solid".'],
+  [['Market stall wins prize for largest marrow'], 'The winning vegetable weighed more than the judge.'],
+  [['Roadworks on the ring road to last "a little longer"'], 'No end date was given. Drivers are advised to be patient.'],
+  [['Library extends opening hours'], 'Readers can now stay until eight in the evening on weekdays.'],
+  [['Bake sale raises record sum for the care home'], 'Organisers thank everyone who baked, bought or simply ate.'],
+  [['Missing cat found asleep in the fire station'], 'The cat had been living on the crew sofa for three days. Nobody minded.'],
+  [['Park benches "more popular than ever", council says'], 'A count last week found most benches taken by noon.'],
+  [['College announces new evening classes'], 'Courses begin next month. Places are limited.'],
+  [['Farmers predict a bumper crop'], 'Good weather has the fields well ahead of last year.'],
+  [['Cafe queue named longest in the district'], 'Regulars say the coffee is worth the wait.'],
+  [['Street lamps to be repainted next spring'], 'The council promises the lights will stay on throughout.'],
+  [['Local restaurant adds a third soup'], 'The cook describes it as "like the other two, but different".'],
+  [['Police remind residents to lock their doors'], 'Officers say most break-ins come through an unlocked door.'],
+  [['Quiet week expected, says everyone'], 'Nothing is planned and nothing is expected to happen.'],
+]
+export const DETAIL: Record<string, string> = {}
+for (const [lines, detail] of STORIES) for (const line of lines) DETAIL[line] = detail
+
 export type Sample = { tick: number; alive: number; bitten: number; zombies: number; dead: number }
 export type Headline = { tick: number; text: string; line: string; values: (string | number)[] }
 export type Desk = {

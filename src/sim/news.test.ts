@@ -64,4 +64,7 @@ test('every post line, place and headline has its Korean', async () => {
   assert.ok(headlines.length > 30 && places.length === 7, `${headlines.length} headlines, ${places.length} places`)
   const all = [...Object.values(LINES).flat(), ...Object.values(MOOD).flat(), ...FILLER, ...headlines, ...places]
   assert.deepEqual(all.filter(line => !hasKorean(line as string)), [])
+  // And every headline has its story, with its Korean.
+  const { DETAIL } = await import('./news.ts')
+  assert.deepEqual([...FILLER, ...headlines].filter(line => !DETAIL[line] || !hasKorean(DETAIL[line])), [])
 })

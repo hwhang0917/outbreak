@@ -4,7 +4,7 @@
 // each keeps its line and what filled it, and is said again here in Korean.
 
 import type { Post } from './sim/feed.ts'
-import type { Headline } from './sim/news.ts'
+import { DETAIL, type Headline } from './sim/news.ts'
 
 export type Language = 'en' | 'ko'
 let language: Language = 'en'
@@ -330,6 +330,55 @@ const KO: Record<string, string> = {
   'Farm carts fill the shop shelves': '농장 수레가 상점 진열대를 채우다',
   'Fresh produce arrives from the fields': '밭에서 신선한 농산물 도착',
   'No money, no meal: residents go without': '돈도 끼니도 없다: 굶는 주민들',
+  // The story under each headline in the news window.
+  'The army has sealed the city. No one goes in, no one comes out. This station is going off the air.': '군이 도시를 봉쇄했습니다. 누구도 들어오거나 나갈 수 없습니다. 본 방송은 여기서 송출을 중단합니다.',
+  'There is no one left to read this.': '이 소식을 읽을 사람은 남아 있지 않습니다.',
+  'The dead outnumber the living. Do not open your door to anyone. Keep quiet and keep the lights off.': '좀비가 산 사람보다 많아졌습니다. 누구에게도 문을 열지 마십시오. 소리를 내지 말고 불을 끄십시오.',
+  'The police have raised the alert after the latest reports. Residents are asked to stay where they are.': '경찰이 최근 신고에 따라 경보 단계를 올렸습니다. 주민들은 현재 위치에 머물러 주시기 바랍니다.',
+  'The police have lowered the alert. Officers remain on the streets for now.': '경찰이 경보 단계를 낮췄습니다. 당분간 경찰은 거리에 계속 배치됩니다.',
+  'A crowd of the infected wore down a wall by weight of numbers. Walls can no longer be counted on.': '감염자 무리가 수로 밀어붙여 벽을 무너뜨렸습니다. 이제 벽도 믿을 수 없습니다.',
+  'With too few guards left on the block, the cells stand open. The public is warned not to approach anyone in prison clothes.': '교도관이 부족해지자 감방 문이 열렸습니다. 수감복 차림의 사람에게 접근하지 마십시오.',
+  'Residents forced the armory door and took rifles from the racks. The station could not hold them back.': '주민들이 무기고 문을 부수고 거치대의 소총을 가져갔습니다. 경찰서는 이를 막지 못했습니다.',
+  'Every able man is to collect a rifle at the station and return home to guard his door.': '건강한 남성은 모두 경찰서에서 소총을 받아 집으로 돌아가 문을 지켜야 합니다.',
+  'The racks are empty or the danger has passed. No more rifles will be handed out.': '거치대가 비었거나 위험이 지나갔습니다. 소총 지급은 더 이상 없습니다.',
+  'The victim says the attacker did not speak and did not stop. Police are treating it as an assault.': '피해자는 가해자가 말도 하지 않고 멈추지도 않았다고 말했습니다. 경찰은 폭행 사건으로 보고 있습니다.',
+  'Patients with bite wounds become violent within minutes. Anyone bitten should go to the hospital at once.': '물린 환자는 몇 분 안에 난폭해집니다. 물린 사람은 즉시 병원으로 가야 합니다.',
+  'Shops are bare and fridges are empty. The council has no food left to give out.': '상점은 비었고 냉장고도 비었습니다. 시의회가 나눠 줄 식량도 남지 않았습니다.',
+  'A resident was killed in the open. Police are looking for an armed suspect.': '주민 한 명이 길에서 살해됐습니다. 경찰은 무장한 용의자를 찾고 있습니다.',
+  'A thief slipped past the desk while the station slept. The weapon has not been recovered.': '경찰서가 잠든 사이 도둑이 창구를 지나쳤습니다. 무기는 아직 회수되지 않았습니다.',
+  'Medics say they are reaching collapses too late. Call as soon as someone falls.': '의료진은 쓰러진 환자에게 너무 늦게 도착하고 있다고 말합니다. 누군가 쓰러지면 바로 신고하십시오.',
+  'The brigade could not reach everyone in time. Leave a burning building at once.': '소방대가 모두를 제때 구하지 못했습니다. 불이 난 건물에서는 즉시 나오십시오.',
+  'Firefighters are on their way. Neighbours have gathered outside to watch.': '소방관들이 출동 중입니다. 이웃들이 밖에 모여 지켜보고 있습니다.',
+  'The holding cells are filling up. Those caught face days in the prison.': '유치장이 차고 있습니다. 붙잡힌 사람들은 교도소에서 며칠을 보내게 됩니다.',
+  'Unstaffed shops and empty homes are being emptied. Police say they cannot be everywhere.': '직원 없는 상점과 빈집이 털리고 있습니다. 경찰은 모든 곳을 지킬 수는 없다고 밝혔습니다.',
+  'Officers are shooting the infected on sight. Keep away from police lines.': '경찰이 감염자를 발견 즉시 사살하고 있습니다. 경찰 통제선에 가까이 가지 마십시오.',
+  'Rifles from the station are now in private hands across the district.': '경찰서에서 나온 소총이 이제 지역 곳곳의 주민 손에 있습니다.',
+  'Armed residents are shooting the infected from their doorsteps. Stray rounds are a danger to everyone.': '무장한 주민들이 집 앞에서 감염자를 쏘고 있습니다. 유탄은 모두에게 위험합니다.',
+  'Families with nothing at home are heading for the shops, whatever the danger outside.': '집에 먹을 것이 없는 가족들이 바깥의 위험을 무릅쓰고 상점으로 향하고 있습니다.',
+  'People who have never broken the law are breaking into shops and homes for a meal.': '법을 어겨 본 적 없는 사람들이 한 끼를 위해 상점과 집에 침입하고 있습니다.',
+  'Witnesses are hurrying home and staying there. Streets empty early.': '목격자들은 서둘러 귀가해 집에 머물고 있습니다. 거리는 일찍 비고 있습니다.',
+  'With workplaces shut there are no wages. Shops are turning customers away.': '직장이 문을 닫아 임금이 끊겼습니다. 상점은 손님을 돌려보내고 있습니다.',
+  'Deliveries from the farms have not kept up. Shopkeepers ask customers to take only what they need.': '농장의 배달이 수요를 따라가지 못하고 있습니다. 상점 주인들은 필요한 만큼만 사 달라고 당부합니다.',
+  'Doctors say early treatment makes the difference. The patient has gone home.': '의사들은 조기 치료가 관건이라고 말합니다. 환자는 집으로 돌아갔습니다.',
+  'A crew reached the patient within minutes and restarted the heart at the scene.': '구급대가 몇 분 만에 도착해 현장에서 심장을 다시 뛰게 했습니다.',
+  'No infected remain in the city. Residents are coming out of their homes.': '도시에 감염자가 남아 있지 않습니다. 주민들이 집 밖으로 나오고 있습니다.',
+  'Farm workers have been hauling food into town all day. Shelves are full again.': '농장 일꾼들이 하루 종일 식량을 실어 날랐습니다. 진열대가 다시 가득 찼습니다.',
+  'The vote was seven to two. The colour is still to be decided.': '표결 결과는 7 대 2였습니다. 색상은 아직 정해지지 않았습니다.',
+  'A good day to be outdoors, with light winds expected into the evening.': '야외 활동하기 좋은 날이며 저녁까지 약한 바람이 예상됩니다.',
+  'It is the fourth goalless game in a row. The manager called it "solid".': '4경기 연속 무득점 경기입니다. 감독은 "탄탄했다"고 평했습니다.',
+  'The winning vegetable weighed more than the judge.': '우승한 채소는 심사위원보다 무거웠습니다.',
+  'No end date was given. Drivers are advised to be patient.': '종료 날짜는 발표되지 않았습니다. 운전자들의 인내가 필요합니다.',
+  'Readers can now stay until eight in the evening on weekdays.': '이제 평일에는 저녁 8시까지 이용할 수 있습니다.',
+  'Organisers thank everyone who baked, bought or simply ate.': '주최 측은 굽고, 사고, 먹어 준 모든 분께 감사를 전했습니다.',
+  'The cat had been living on the crew sofa for three days. Nobody minded.': '고양이는 사흘 동안 대원들의 소파에서 지냈습니다. 아무도 개의치 않았습니다.',
+  'A count last week found most benches taken by noon.': '지난주 조사에서 정오면 벤치 대부분이 차 있었습니다.',
+  'Courses begin next month. Places are limited.': '강좌는 다음 달에 시작합니다. 정원은 한정돼 있습니다.',
+  'Good weather has the fields well ahead of last year.': '좋은 날씨 덕에 밭 작황이 작년보다 훨씬 앞서 있습니다.',
+  'Regulars say the coffee is worth the wait.': '단골들은 기다릴 만한 커피라고 말합니다.',
+  'The council promises the lights will stay on throughout.': '시의회는 공사 중에도 불은 계속 켜 두겠다고 약속했습니다.',
+  'The cook describes it as "like the other two, but different".': '요리사는 "다른 두 가지와 비슷하지만 다르다"고 설명했습니다.',
+  'Officers say most break-ins come through an unlocked door.': '경찰은 침입 사건 대부분이 잠기지 않은 문으로 일어난다고 밝혔습니다.',
+  'Nothing is planned and nothing is expected to happen.': '예정된 일도 없고 일어날 일도 없을 것으로 보입니다.',
   'Fire station': '소방서', 'Park': '공원', 'Day': '일차', 'am': '오전', 'pm': '오후',
 }
 
@@ -351,6 +400,8 @@ export function postText(post: Post): string {
   return post.shout ? `${text}!!!` : text
 }
 // A headline in the language of the page, its figures put back where the line has them.
+// The story under a headline, in the language of the page.
+export const detailText = (h: Headline): string => t(DETAIL[h.line] ?? '')
 export const headlineText = (h: Headline): string =>
   language === 'en' ? h.text : t(h.line).replace(/\{(\d)\}/g, (_, k) => t(String(h.values[Number(k)])))
 
