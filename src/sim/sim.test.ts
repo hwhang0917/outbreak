@@ -1,0 +1,78 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { FAMILY_MAX, K, NONE, T, generate } from './city.ts'
+import { DAY_TICKS, OLD_AGE, POLL, S, START_HOUR, TICKS_PER_HOUR, createSim, hourOf, lightLevel, step, type Sim } from './sim.ts'
+
+const roomAt = (sim: Sim, i: number): number => {
+  const { tile, id } = sim.city, c = sim.pos[i]
+  return tile[c] === T.Floor || tile[c] === T.Field ? id[c] : NONE
+}
+const runTo = (sim: Sim, hour: number): void => {
+  do step(sim); while (sim.tick % DAY_TICKS !== hour * TICKS_PER_HOUR)
+}
+
+test('the people are housed by the spec: grown, a family a home, the old in the care home', () => {
+  for (const [seed, ask] of [[1, 10000], [7, 10000], [1, 500]]) {
+    const city = generate(seed, ask)
+    const sim = createSim(city)
+    assert.ok(sim.n > 0 && sim.n <= ask, `${sim.n} housed of ${ask} on seed ${seed}`)
+    const family = new Map<number, number>()
+    for (let i = 0; i < sim.n; i++) {
+      const home = city.rooms[sim.home[i]]
+      assert.ok(sim.age[i] >= 18)
+      assert.equal(roomAt(sim, i), sim.home[i], 'the day opens at home')
+      if (home.kind === K.Senior) {
+        assert.ok(sim.age[i] >= OLD_AGE[0] && sim.work[i] === NONE)
+        continue
+      }
+      assert.equal(home.kind, K.Home)
+      family.set(sim.home[i], (family.get(sim.home[i]) ?? 0) + 1)
+      if (sim.work[i] !== NONE) assert.ok(sim.wake[i] < sim.back[i])
+    }
+    for (const size of family.values()) assert.ok(size <= FAMILY_MAX)
+    if (ask === 500) assert.equal(sim.n, 500, 'a small city houses all who were asked for')
+  }
+})
+
+test('the same seed lives the same morning', () => {
+  const a = createSim(generate(3)), b = createSim(generate(3))
+  for (let k = 0; k < 2 * TICKS_PER_HOUR; k++) { step(a); step(b) }
+  assert.deepEqual(a.pos, b.pos)
+})
+
+test('a quiet day: to work in the morning, home at night, through doors that shut behind them', () => {
+  const city = generate(1)
+  const sim = createSim(city)
+  assert.equal(hourOf(sim.tick), START_HOUR)
+  const shutBehind = (): void => {
+    for (let c = 0; c < city.tile.length; c++) if (city.tile[c] === T.DoorOpen) assert.ok(sim.crowd[c] > 0, 'an open door with nobody in it')
+  }
+
+  runTo(sim, 13)
+  let due = 0, there = 0
+  for (let i = 0; i < sim.n; i++) {
+    // All but those out on a trip, or late back from one and on the way.
+    if (sim.work[i] === NONE || sim.until[i] > sim.tick || sim.state[i] === S.Going) continue
+    due++
+    if (roomAt(sim, i) === sim.work[i]) there++
+  }
+  assert.ok(due > 1000 && there === due, `${there} of ${due} at work at one o'clock`)
+  shutBehind()
+
+  runTo(sim, 3)
+  let home = 0, abroad = 0
+  for (let i = 0; i < sim.n; i++) {
+    if (roomAt(sim, i) === sim.home[i]) home++
+    // Only a late shopper is out at three: a stay at the shops can run twelve hours.
+    // (or one whose stay has just run out, before their next poll).
+    else if (sim.state[i] === S.Idle) { assert.ok(sim.until[i] + POLL > sim.tick); abroad++ }
+  }
+  assert.ok(home > 0.95 * sim.n, `${home} of ${sim.n} home at three in the morning`)
+  assert.ok(abroad > 0, 'somebody went out')
+  shutBehind()
+  assert.equal(sim.crowd.reduce((sum, k) => sum + k, 0), sim.n, 'everybody stands on one cell')
+})
+
+test('the light by the hour', () => {
+  assert.deepEqual([12, 6.5, 20, 22, 23, 3, 5.9, 7].map(lightLevel), [0, 1, 1, 2, 3, 3, 3, 0])
+})

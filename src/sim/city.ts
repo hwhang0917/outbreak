@@ -9,6 +9,7 @@ export const NONE = -1
 
 export const T = { Street: 0, Ground: 1, Field: 2, Wall: 3, Floor: 4, DoorClosed: 5, DoorOpen: 6, DoorBroken: 7, Hole: 8 } as const
 export const Z = { Downtown: 0, Suburb: 1, Rural: 2 } as const
+export const O = { None: 0, Bed: 1, Fridge: 2, Desk: 3, Counter: 4, Shelf: 5, Cell: 6, Ward: 7, Rack: 8 } as const
 export const K = { Home: 0, Office: 1, Shop: 2, Farm: 3, Station: 4, Hospital: 5, College: 6, Senior: 7, Prison: 8, FireStation: 9 } as const
 
 export const PEOPLE = 10000
@@ -33,6 +34,28 @@ export const CELLS_PER_DOOR = 40
 export const DISTRICT = 40
 export const SCHOOL_LOT_W = [26, 36] as const
 export const LAMP_EVERY = 26
+export const FAMILY_MAX = 6
+
+// How furniture is laid over a room, by a cell's offset from the room's corner.
+const SPARSE = (dx: number, dy: number): boolean => dx % 2 === 0 && dy % 2 === 0
+const BETWEEN = (dx: number, dy: number): boolean => dx % 2 === 1 && dy % 2 === 1
+const STAGGERED = (dx: number, dy: number): boolean => (dx + dy) % 2 === 0
+type Lay = { obj: number; on: (dx: number, dy: number) => boolean; max?: number }
+// What a room of each kind holds (spec §1.4): one of each `one`, corner-first, then
+// the `many` on their pattern. The spec fixes the kinds and the staggered wards; the
+// other patterns are this port's.
+const FURNISH: Record<number, { one: number[]; many: Lay[] }> = {
+  [K.Home]: { one: [O.Fridge], many: [{ obj: O.Bed, on: SPARSE, max: FAMILY_MAX }] },
+  [K.Office]: { one: [], many: [{ obj: O.Desk, on: SPARSE }] },
+  [K.Shop]: { one: [O.Counter], many: [{ obj: O.Shelf, on: SPARSE }] },
+  [K.Farm]: { one: [], many: [] },
+  [K.Station]: { one: [], many: [{ obj: O.Desk, on: SPARSE }, { obj: O.Cell, on: BETWEEN }] },
+  [K.Hospital]: { one: [], many: [{ obj: O.Ward, on: STAGGERED }] },
+  [K.College]: { one: [], many: [{ obj: O.Desk, on: SPARSE }] },
+  [K.Senior]: { one: [O.Fridge], many: [{ obj: O.Bed, on: SPARSE }] },
+  [K.Prison]: { one: [], many: [{ obj: O.Cell, on: STAGGERED }] },
+  [K.FireStation]: { one: [], many: [{ obj: O.Desk, on: SPARSE }] },
+}
 // Odds of a district's kind, as [kind, weight] (spec §1.2 step 5).
 const KIND_ODDS = [
   [[K.Home, 60], [K.Office, 25], [K.Shop, 15]],
@@ -64,7 +87,9 @@ export function pack(hex: string): number {
 
 export type Rect = { x: number; y: number; w: number; h: number }
 export type Room = Rect & { kind: number; building: number; cells: number; doors: number[] }
-export type Building = Rect & { kind: number; zone: number; rooms: number[]; doors: number[]; anchor: number }
+// `doors` are the street doors and `gates` the street cell each is walked to from: straight
+// out of the door, or for a side door straight down the side of the house to the front.
+export type Building = Rect & { kind: number; zone: number; rooms: number[]; doors: number[]; gates: number[]; anchor: number }
 export type City = {
   seed: number
   people: number
@@ -74,6 +99,8 @@ export type City = {
   base: Uint32Array
   // The room of a floor or field cell, the segment of a street cell, the building of a wall or door.
   id: Int32Array
+  // The furniture on a floor cell (O).
+  obj: Uint8Array
   segs: Rect[]
   buildings: Building[]
   rooms: Room[]
@@ -109,6 +136,7 @@ export function generate(seed: number, people: number = PEOPLE): City {
     tile: new Uint8Array(W * H).fill(T.Ground),
     base: new Uint32Array(W * H),
     id: new Int32Array(W * H).fill(NONE),
+    obj: new Uint8Array(W * H),
     segs: [], buildings: [], rooms: [], lamps: new Int32Array(0),
   }
 
@@ -122,6 +150,7 @@ export function generate(seed: number, people: number = PEOPLE): City {
   const plans = plan(city, rng, blocks)
   civic(plans)
   for (const p of plans) build(city, rng, p)
+  furnish(city)
 
   paint(city)
   city.lamps = lamps(city)
@@ -184,8 +213,13 @@ function plan(city: City, rng: Rng, blocks: Rect[]): Plan[] {
     const long = alongX ? b.w : b.h, short = alongX ? b.h : b.w
     // Two rows back to back when there is depth for both, else one row through the block.
     const rows = short >= 2 * MIN_LOT ? 2 : 1
+    let front = 0
     for (let row = 0; row < rows; row++) {
-      const depth = rows === 1 ? short : Math.min(int(rng, LOT_DEPTH[zone]), short >> 1)
+      let depth = rows === 1 ? short : Math.min(int(rng, LOT_DEPTH[zone]), short >> 1)
+      // The back row takes what the front row left when that is no deeper than a lot may
+      // be, so no strip of dead ground lies down the middle of the block.
+      if (row === 1 && short - front <= LOT_DEPTH[zone][1]) depth = short - front
+      if (row === 0) front = depth
       for (let a = 0; a < long;) {
         const school = district.kind === K.College && !district.college
         let width = int(rng, school ? SCHOOL_LOT_W : LOT_W[zone])
@@ -241,7 +275,7 @@ function civic(plans: Plan[]): void {
 function build(city: City, rng: Rng, p: Plan): void {
   const { tile, id } = city
   const bi = city.buildings.length
-  const b: Building = { x: p.x, y: p.y, w: p.w, h: p.h, kind: p.kind, zone: p.zone, rooms: [], doors: [], anchor: NONE }
+  const b: Building = { x: p.x, y: p.y, w: p.w, h: p.h, kind: p.kind, zone: p.zone, rooms: [], doors: [], gates: [], anchor: NONE }
   city.buildings.push(b)
 
   // The anchor: the street cell straight out from a cell on the front.
@@ -321,31 +355,74 @@ function build(city: City, rng: Rng, p: Plan): void {
   }
 
   // Street doors: floor inside and open ground outside. Downtown only the front (or a
-  // street) will do, for a yard walled in by the neighbours leads nowhere.
+  // street) will do, for a yard walled in by the neighbours leads nowhere; and a back
+  // door onto a yard has no straight way round to the street.
   const front: number[] = [], sides: number[] = []
+  const outside = new Map<number, number>()
   const edge = (x: number, y: number, ox: number, oy: number): void => {
     const c = cell(x, y), out = tile[cell(x + ox, y + oy)]
     if (tile[cell(x - ox, y - oy)] !== T.Floor) return
-    const isFront = ox === p.fx && oy === p.fy
+    outside.set(c, cell(x + ox, y + oy))
+    const isFront = ox === p.fx && oy === p.fy, isSide = ox * p.fx + oy * p.fy === 0
     if (isFront) front.push(c)
-    else if (out === T.Street || (out === T.Ground && p.zone !== Z.Downtown)) sides.push(c)
+    else if (out === T.Street || (out === T.Ground && isSide && p.zone !== Z.Downtown)) sides.push(c)
+  }
+  const street = (c: number): void => {
+    open(c)
+    b.doors.push(c)
+    const out = outside.get(c)!
+    b.gates.push(anchorFrom(out % W, Math.floor(out / W)))
   }
   for (let x = p.x + 1; x < p.x + p.w - 1; x++) { edge(x, p.y, 0, -1); edge(x, p.y + p.h - 1, 0, 1) }
   for (let y = p.y + 1; y < p.y + p.h - 1; y++) { edge(p.x, y, -1, 0); edge(p.x + p.w - 1, y, 1, 0) }
-  const main = draw(front)
-  open(main)
-  b.doors.push(main)
-  b.anchor = anchorFrom(main % W, Math.floor(main / W))
+  street(draw(front))
+  b.anchor = b.gates[0]
   const want = Math.max(1, Math.round(floor / CELLS_PER_DOOR))
   for (const pool of [front, sides]) {
     while (b.doors.length < want) {
       const free = pool.filter(apart)
       if (!free.length) break
-      const c = draw(free)
-      open(c)
-      b.doors.push(c)
+      street(draw(free))
     }
   }
+}
+
+// Furniture on the floor cells of every room, off the doorsteps (nobody settles beside
+// a door, so nothing to stand on goes there), and the rack in the station's smallest room.
+function furnish(city: City): void {
+  const { tile, obj } = city
+  const free = (r: Room): number[] => {
+    const all: number[] = [], clear: number[] = []
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
+      const c = cell(x, y)
+      if (obj[c] !== O.None) continue
+      all.push(c)
+      if (![c - 1, c + 1, c - W, c + W].some(n => isDoor(tile[n]))) clear.push(c)
+    }
+    // A room that is all doorsteps is furnished all the same.
+    return clear.length ? clear : all
+  }
+  for (const r of city.rooms) {
+    const { one, many } = FURNISH[r.kind]
+    for (const o of one) {
+      const cells = free(r)
+      if (cells.length) obj[cells[0]] = o
+    }
+    for (const lay of many) {
+      const cells = free(r)
+      let placed = 0
+      for (const c of cells) {
+        if (placed === (lay.max ?? Infinity)) break
+        if (lay.on(c % W - r.x, Math.floor(c / W) - r.y)) { obj[c] = lay.obj; placed++ }
+      }
+      if (!placed && cells.length) obj[cells[0]] = lay.obj
+    }
+  }
+  const station = city.buildings.find(b => b.kind === K.Station)
+  if (!station) return
+  const armory = station.rooms.map(r => city.rooms[r]).reduce((a, b) => b.cells < a.cells ? b : a)
+  for (let y = armory.y; y < armory.y + armory.h; y++) for (let x = armory.x; x < armory.x + armory.w; x++) obj[cell(x, y)] = O.None
+  obj[free(armory)[0]] = O.Rack
 }
 
 // The base colour of every cell, by tile, zone and the kind of its building.

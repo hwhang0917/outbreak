@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { H, K, MIN_BUILDING, MIN_ROOM, RING_W, T, W, cell, generate, isDoor, pack } from './city.ts'
+import { H, K, MIN_BUILDING, MIN_ROOM, O, RING_W, T, W, cell, generate, isDoor, pack } from './city.ts'
 
 const SEEDS = [1, 2, 3, 7, 42, 1234, 99999]
 
@@ -61,6 +61,8 @@ test('every building has a street door, an anchor on the street and rooms with d
       assert.equal(city.tile[b.anchor], T.Street)
       if (b.kind === K.Farm) continue
       assert.ok(b.doors.length >= 1)
+      assert.equal(b.gates.length, b.doors.length)
+      for (const g of b.gates) assert.equal(city.tile[g], T.Street)
       for (const r of b.rooms) assert.ok(city.rooms[r].doors.length >= 1)
     }
   }
@@ -79,4 +81,30 @@ test('the city has its civic buildings, one of each', () => {
 
 test('a packed colour reads R, G, B, A in memory', () => {
   assert.deepEqual([...new Uint8Array(new Uint32Array([pack('#102030')]).buffer)], [0x10, 0x20, 0x30, 0xff])
+})
+
+test('every room has the furniture of its kind, on floor cells, and the station one rack', () => {
+  const needs: Record<number, number[]> = {
+    [K.Home]: [O.Bed, O.Fridge], [K.Office]: [O.Desk], [K.Shop]: [O.Counter, O.Shelf], [K.Farm]: [],
+    [K.Station]: [O.Desk, O.Cell], [K.Hospital]: [O.Ward], [K.College]: [O.Desk],
+    [K.Senior]: [O.Bed, O.Fridge], [K.Prison]: [O.Cell], [K.FireStation]: [O.Desk],
+  }
+  for (const seed of SEEDS) {
+    const city = generate(seed)
+    const armory = city.id[city.obj.indexOf(O.Rack)]
+    assert.equal(city.obj.filter(o => o === O.Rack).length, 1, `seed ${seed}`)
+    assert.equal(city.rooms[armory].kind, K.Station)
+    for (let c = 0; c < W * H; c++) if (city.obj[c]) assert.equal(city.tile[c], T.Floor)
+    city.rooms.forEach((r, ri) => {
+      if (ri === armory) return
+      const has = new Set<number>()
+      for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) has.add(city.obj[cell(x, y)])
+      for (const o of needs[r.kind]) assert.ok(has.has(o), `a kind ${r.kind} room ${r.w}x${r.h} lacks object ${o} on seed ${seed}`)
+    })
+  }
+})
+
+test('the hospital has ward beds by the dozen', () => {
+  const city = generate(1)
+  assert.ok(city.obj.filter(o => o === O.Ward).length >= 40)
 })
