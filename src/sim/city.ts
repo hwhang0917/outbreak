@@ -71,6 +71,8 @@ const OFFICE_VENDING = 36
 const SPARSE = (dx: number, dy: number): boolean => dx % 2 === 0 && dy % 2 === 0
 const BETWEEN = (dx: number, dy: number): boolean => dx % 2 === 1 && dy % 2 === 1
 const STAGGERED = (dx: number, dy: number): boolean => (dx + dy) % 2 === 0
+// Rows of desks with an aisle between each and the next, where whoever sits at them sits.
+const ROWS = (dx: number, dy: number): boolean => dy % 2 === 1 && dx % 3 !== 2
 // `beds` is for a room people sleep in: how many it needs. Where the pattern leaves it
 // short, more are laid on the cells between, down to the last bare cell or two.
 type Lay = { obj: number; on: (dx: number, dy: number, room: Rect) => boolean; beds?: (room: Room) => number }
@@ -82,7 +84,7 @@ const BLOCK = (dx: number, dy: number, room: Rect): boolean => dx >= 1 && dy >= 
 // other patterns are this port's.
 const FURNISH: Record<number, { one: number[]; many: Lay[] }> = {
   [K.Home]: { one: [O.Fridge], many: [{ obj: O.Bed, on: SPARSE, beds: () => FAMILY_MAX }] },
-  [K.Office]: { one: [], many: [{ obj: O.Desk, on: SPARSE }] },
+  [K.Office]: { one: [], many: [{ obj: O.Desk, on: ROWS }] },
   [K.Shop]: { one: [O.Counter], many: [{ obj: O.Shelf, on: SPARSE }] },
   [K.Farm]: { one: [], many: [] },
   [K.Park]: { one: [], many: [] },
@@ -91,7 +93,7 @@ const FURNISH: Record<number, { one: number[]; many: Lay[] }> = {
   [K.Restaurant]: { one: [], many: [{ obj: O.Table, on: SPARSE }] },
   [K.Station]: { one: [], many: [{ obj: O.Desk, on: SPARSE }, { obj: O.Cell, on: BLOCK }] },
   [K.Hospital]: { one: [], many: [{ obj: O.Ward, on: STAGGERED }] },
-  [K.College]: { one: [], many: [{ obj: O.Desk, on: SPARSE }] },
+  [K.College]: { one: [], many: [{ obj: O.Desk, on: ROWS }] },
   [K.Senior]: { one: [O.Fridge], many: [{ obj: O.Bed, on: SPARSE, beds: room => Math.floor(room.cells * SENIOR_FILL) }] },
   [K.Prison]: { one: [], many: [{ obj: O.Cell, on: BLOCK }] },
   [K.FireStation]: { one: [], many: [{ obj: O.Desk, on: SPARSE }] },

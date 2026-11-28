@@ -37,6 +37,8 @@ export const CAPACITY_CELLS = 1.5
 export const VENUE_CELLS = 9
 export const VENUE_STAFF_MIN = 2
 const VENUES = new Set<number>([K.Shop, K.Cafe, K.Restaurant])
+// Not in the spec either: the workplaces where everyone has a desk of their own.
+const DESKED = new Set<number>([K.Office, K.College])
 export const NURSES_PER_ROOM = 1
 export const OLD_OUT = 0.5
 export const TRIP_P = 1 / 400
@@ -227,6 +229,16 @@ function populate(sim: Sim, ask: number): void {
   })
   const staff = new Uint16Array(rooms.length)
   // The nearest of a few rooms of the kind that has a place left, or no job.
+  const desks = new Map<number, number>()
+  const desksIn = (r: number): number => {
+    if (!desks.has(r)) {
+      const room = rooms[r]
+      let count = 0
+      for (let y = room.y; y < room.y + room.h; y++) for (let x = room.x; x < room.x + room.w; x++) if (city.obj[y * W + x] === O.Desk) count++
+      desks.set(r, count)
+    }
+    return desks.get(r)!
+  }
   const hire = (i: number, kind: number): void => {
     const list = byKind.get(kind)
     if (!list) return
@@ -235,7 +247,8 @@ function populate(sim: Sim, ask: number): void {
     for (let k = 0; k < WORK_CANDIDATES; k++) {
       const r = list[Math.floor(rng() * list.length)], room = rooms[r]
       // A shop, a café or a restaurant takes far fewer hands for its floor than an office or a field: they were standing in each other's way.
-      const places = kind === K.Senior ? NURSES_PER_ROOM : VENUES.has(kind) ? Math.max(VENUE_STAFF_MIN, Math.floor(room.cells / VENUE_CELLS)) : Math.floor(room.cells / CAPACITY_CELLS)
+      // An office or a college has a place for every desk and no more: the rest stood about in a knot.
+      const places = kind === K.Senior ? NURSES_PER_ROOM : DESKED.has(kind) ? Math.max(1, desksIn(r)) : VENUES.has(kind) ? Math.max(VENUE_STAFF_MIN, Math.floor(room.cells / VENUE_CELLS)) : Math.floor(room.cells / CAPACITY_CELLS)
       const far = Math.abs(room.x - h.x) + Math.abs(room.y - h.y)
       if (staff[r] < places && far < least) { least = far; best = r }
     }
