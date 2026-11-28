@@ -984,7 +984,8 @@ async function start({ seed, people, police }: Start): Promise<void> {
     // What a slow frame cannot run is dropped, not owed: the city slows rather than stalls.
     owed = Math.min(owed - ticks, 1)
     if (ticks) advance(ticks)
-    if (waiting.length && ++sincePost >= POST_EVERY[sim.rank]) { sincePost = 0; show(waiting.shift()!) }
+    // Posts come out only while the clock runs: a paused city says nothing.
+    if (ticks && waiting.length && ++sincePost >= POST_EVERY[sim.rank]) { sincePost = 0; show(waiting.shift()!) }
     if (following && chosen !== NONE) {
       // By where the figure is drawn, so the view glides with it and does not hop from cell to cell.
       const [x, z] = scene.where(chosen)
