@@ -60,7 +60,8 @@ export const WEALTH = { Poor: 0, Middle: 1, Rich: 2 } as const
 export const WEALTH_SHARE = [[0.6, 0.92], [0.1, 0.55], [0.35, 0.85]] as const
 const WEALTH_SALT = 9
 const HOME_BEDS = [FAMILY_MAX, 5, 4] as const
-const HOME_THINGS: readonly number[][] = [[], [O.Table, O.Sofa], [O.Table, O.Sofa, O.Tv, O.Wardrobe, O.Plant]]
+// The cell in front of a thing turned so many quarter turns, and the walls in that order: north, west, south, east.
+const FRONT = [W, 1, -W, -1] as const
 // A home keeps this share of its floor bare whatever it owns.
 const HOME_BARE = 0.34
 // An office this big has a copier and a water cooler, and one this big a vending machine as well.
@@ -158,6 +159,8 @@ export type City = {
   window: Uint8Array
   // Per room: how well off a home is (WEALTH); nothing for a room that is no home.
   wealth: Uint8Array
+  // Per cell: which way its furniture is turned, in quarter turns: its back to the north, west, south, east.
+  spin: Uint8Array
   segs: Rect[]
   buildings: Building[]
   rooms: Room[]
@@ -199,7 +202,7 @@ export function generate(seed: number, people: number = PEOPLE): City {
     tile: new Uint8Array(W * H).fill(T.Ground),
     base: new Uint32Array(W * H),
     id: new Int32Array(W * H).fill(NONE),
-    obj: new Uint8Array(W * H), window: new Uint8Array(W * H), wealth: new Uint8Array(0),
+    obj: new Uint8Array(W * H), window: new Uint8Array(W * H), wealth: new Uint8Array(0), spin: new Uint8Array(W * H),
     segs: [], buildings: [], rooms: [], lamps: new Int32Array(0),
   }
 
@@ -530,14 +533,68 @@ function furnish(city: City): void {
   }
   city.rooms.forEach((r, ri) => {
     let { one, many } = FURNISH[r.kind]
-    let things: readonly number[] = []
     if (r.kind === K.Home) {
       const roll = hash(city.seed, r.building, WEALTH_SALT)
       // A house is all of a kind: its rooms draw together, by the building, and the odds are the zone's.
       const share = WEALTH_SHARE[city.buildings[r.building].zone]
       const wealth = city.wealth[ri] = roll < share[0] ? WEALTH.Poor : roll < share[1] ? WEALTH.Middle : WEALTH.Rich
-      many = [{ obj: O.Bed, on: SPARSE, beds: () => HOME_BEDS[wealth] }]
-      things = HOME_THINGS[wealth]
+      // A home is laid out as one: everything with its back to a wall, the middle of the floor left to walk on.
+      const open = new Set(free(r))
+      const bare = Math.max(BARE_LEFT, Math.floor(r.cells * HOME_BARE))
+      const put = (c: number, o: number, spin: number): void => { obj[c] = o; city.spin[c] = spin; open.delete(c) }
+      // The cells along each wall, in order, with the turn that puts a back to it; the longest wall first.
+      const walls = [0, 1, 2, 3].map(spin => {
+        const cells: number[] = []
+        for (let k = 0; k < (spin % 2 ? r.h : r.w); k++) {
+          const c = spin === 0 ? cell(r.x + k, r.y) : spin === 2 ? cell(r.x + k, r.y + r.h - 1) : spin === 1 ? cell(r.x, r.y + k) : cell(r.x + r.w - 1, r.y + k)
+          if (open.has(c)) cells.push(c)
+        }
+        return { spin, cells }
+      }).sort((a, b) => b.cells.length - a.cells.length)
+      const against = (): [number, number] | null => {
+        for (const wall of walls) for (const c of wall.cells) if (open.has(c)) return [c, wall.spin]
+        return null
+      }
+      // The beds, heads to the wall: side by side in a poor home, a cell between them in a better one, until
+      // there are as many as the home sleeps; then closer if the walls run out.
+      let beds = 0
+      for (const step of wealth === WEALTH.Poor ? [1] : [2, 1]) for (const wall of walls) for (let k = 0; k < wall.cells.length; k += step) {
+        const c = wall.cells[k]
+        if (beds < HOME_BEDS[wealth] && open.has(c) && (open.size > bare || !beds)) { put(c, O.Bed, wall.spin); beds++ }
+      }
+      const fridge = against() ?? (open.size ? [open.values().next().value as number, 0] as [number, number] : null)
+      if (fridge) put(fridge[0], O.Fridge, fridge[1])
+      if (wealth !== WEALTH.Poor) {
+        // The sofa against a wall with the television against the wall it faces; with no such pair of cells, the sofa alone.
+        let sat = false
+        for (const wall of walls) {
+          for (const c of wall.cells) {
+            if (sat || open.size <= bare + 1 || !open.has(c)) continue
+            let far = c
+            while (tile[far + FRONT[wall.spin]] === T.Floor && city.id[far + FRONT[wall.spin]] === ri) far += FRONT[wall.spin]
+            // A rich home's sofa wants its television: room to sit between them, and the far cell free.
+            if (wealth === WEALTH.Rich && (far === c || far === c + FRONT[wall.spin] || !open.has(far))) continue
+            put(c, O.Sofa, wall.spin)
+            if (wealth === WEALTH.Rich) put(far, O.Tv, (wall.spin + 2) % 4)
+            sat = true
+          }
+        }
+        if (!sat && open.size > bare) { const at = against(); if (at) put(at[0], O.Sofa, at[1]) }
+        // The table out on the floor, as near the middle as there is room.
+        let best = NONE, least = Infinity
+        for (const c of open) {
+          const x = c % W, y = Math.floor(c / W)
+          if (x === r.x || y === r.y || x === r.x + r.w - 1 || y === r.y + r.h - 1) continue
+          const far = Math.abs(x - r.x - (r.w - 1) / 2) + Math.abs(y - r.y - (r.h - 1) / 2)
+          if (far < least) { least = far; best = c }
+        }
+        if (best !== NONE && open.size > bare) put(best, O.Table, 0)
+        if (wealth === WEALTH.Rich) for (const o of [O.Wardrobe, O.Plant]) {
+          const at = against()
+          if (at && open.size > bare) put(at[0], o, at[1])
+        }
+      }
+      return
     }
     if (r.kind === K.Office && r.cells >= OFFICE_MACHINES) one = r.cells >= OFFICE_VENDING ? [O.Copier, O.Cooler, O.Vending] : [O.Copier, O.Cooler]
     // A restaurant's smallest room is its kitchen, with the stoves; the rest is tables. One room
@@ -582,13 +639,6 @@ function furnish(city: City): void {
         const between = cells.filter(c => obj[c] === O.None).sort((a, b) => +!STAGGERED(a % W - r.x, Math.floor(a / W) - r.y) - +!STAGGERED(b % W - r.x, Math.floor(b / W) - r.y))
         for (let k = 0; placed < most && k < between.length - BARE_LEFT; k++) { obj[between[k]] = lay.obj; placed++ }
       }
-    }
-    // What else a home owns goes where the beds have left room, the floor never less than part bare.
-    for (const o of things) {
-      const cells = free(r)
-      if (cells.length <= Math.max(BARE_LEFT, r.cells * HOME_BARE)) break
-      // Against a wall for choice: the last of the free cells are the far wall's.
-      obj[cells[cells.length - 1]] = o
     }
   })
   const station = city.buildings.find(b => b.kind === K.Station)

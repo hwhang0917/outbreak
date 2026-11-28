@@ -43,9 +43,12 @@ export async function props(city: City): Promise<{ furniture: Group; lamps: Inst
     const mesh = new InstancedMesh(geometry, material, cells.length)
     for (let i = 0; i < cells.length; i++) {
       at.position.set(cells[i] % W + 0.5, 0, Math.floor(cells[i] / W) + 0.5)
+      // Turned as the city has it: a quarter turn at a time, its back to a wall.
+      at.rotation.set(0, city.spin[cells[i]] * Math.PI / 2, 0)
       at.updateMatrix()
       mesh.setMatrixAt(i, at.matrix)
     }
+    at.rotation.set(0, 0, 0)
     return mesh
   }
 
