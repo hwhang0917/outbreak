@@ -99,7 +99,7 @@
     #menu[hidden] { display: none; }
     #menu button { all: unset; cursor: pointer; padding: 7px 12px; border-radius: var(--round-small); }
     #menu button:hover, #menu button:focus-visible { background: #3f5053; color: var(--hot); }
-    #labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; }
+    #labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; user-select: none; -webkit-user-select: none; }
     #labels span { position: absolute; left: 0; top: 0; padding: 1px 6px; border-radius: var(--round-small); background: rgb(12 12 16 / 0.72); font-size: 12px; white-space: nowrap; will-change: transform; }
     #pause svg { fill: currentColor; grid-area: 1 / 1; }
     #pause .icon-play, #pause[aria-pressed=true] .icon-pause { display: none; }

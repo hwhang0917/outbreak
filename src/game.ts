@@ -267,6 +267,9 @@ setup.onclose = () => {
   requestStart({ seed: Number(seedBox.value), size: sizeBox.value as MapSize, people: Number(popBox.value), police: Number(policeBox.value) })
 }
 // The menu: opened from its button or by Escape, shut by a choice, a click elsewhere or Escape again.
+// The browser's own right-click menu has no business in a game: its Select All swept up every label on the map.
+// It is kept only where there is something to type in.
+addEventListener('contextmenu', e => { if (!(e.target instanceof HTMLInputElement)) e.preventDefault() })
 const menu = $('menu'), menuButton = $('menu-open')
 const showMenu = (open: boolean): void => { menu.hidden = !open; menuButton.setAttribute('aria-expanded', String(open)) }
 menuButton.onclick = () => showMenu(menu.hasAttribute('hidden'))
