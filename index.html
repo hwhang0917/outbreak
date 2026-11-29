@@ -120,14 +120,21 @@
     #status:hover { filter: brightness(1.15); }
     #status:focus-visible { outline: 2px solid var(--hot); }
     #danger { color: var(--hot); letter-spacing: 1px; font-size: 15px; font-weight: 600; text-transform: uppercase; }
-    #ticker { flex: 1; min-width: 0; display: grid; align-content: center; padding: 2px 12px; text-align: center; overflow: hidden; }
+    #ticker { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: center; justify-content: center; padding: 2px 12px; overflow: hidden; }
+    /* Which it is, before the words: a newspaper for the news desk's headline, a phone for a post. */
+    #ticker svg { flex: none; width: 20px; height: 20px; display: none; }
+    #ticker[data-kind=news] .of-news, #ticker[data-kind=post] .of-post { display: block; }
+    #ticker[data-kind=news] svg { color: var(--hot); }
     #ticker { cursor: pointer; }
     #ticker:hover { filter: brightness(1.2); }
     #ticker:focus-visible { outline: 2px solid var(--hot); outline-offset: -4px; }
     /* The line the bottom bar was showing when it was clicked. */
     .marked { outline: 2px solid var(--hot); outline-offset: -2px; background: rgb(255 210 63 / 0.14); border-radius: var(--round-small); }
-    #news { color: var(--hot); font-weight: 600; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #news.old { color: var(--ink); font-weight: 400; opacity: 0.75; }
+    #news { color: var(--ink); font-weight: 400; font-size: 18px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #news.old { opacity: 0.75; }
+    /* A line that has had its time fades out, icon and all; the bar is still there to click. */
+    #ticker > * { transition: opacity 0.8s; }
+    #ticker.gone > * { opacity: 0; }
     /* A warning: a panel that comes up in the middle, a fifth of the way down, and goes again. */
     #toast { position: fixed; left: 50%; top: 20%; transform: translate(-50%, -50%); z-index: 25; padding: 8px 16px; color: #ffd0c8; background: #5a2a26; border-color: #c97a70 #3a1410 #3a1410 #c97a70; pointer-events: none; opacity: 0; transition: opacity 0.25s; }
     #toast.show { opacity: 1; }
@@ -320,8 +327,6 @@
     #army button[value=cancel] { background: var(--face); border: 2px solid; border-color: var(--lit) var(--shade) var(--shade) var(--lit); }
     #army button { cursor: pointer; }
 
-    @media (prefers-reduced-motion: no-preference) { #news.fresh { animation: flash 0.6s 3; } }
-    @keyframes flash { 50% { opacity: 0.2; } }
   </style>
 </head>
 <body>
@@ -364,6 +369,7 @@
       <span class="meter" style="--c: var(--hot)" title="Public fear: how frightened the city is" data-i18n-title><i data-lucide="ghost"></i><span class="track"><span id="bar-fear" class="fill"></span></span><b id="fear"></b></span>
     </button>
     <div id="ticker" class="sunk" role="button" tabindex="0" title="Open this in its window" data-i18n-title>
+      <i data-lucide="newspaper" class="of-news"></i><i data-lucide="smartphone" class="of-post"></i>
       <div id="news" aria-live="polite"></div>
     </div>
     <div id="when" class="raised">

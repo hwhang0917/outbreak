@@ -49,6 +49,9 @@ const FOLLOW_ZOOM = 4
 // The furniture a click shows the stock of; and what the stock window's bars for a till and a household are full at.
 const STOCKED = new Set<number>([O.Rack, O.RackShot, O.Fridge, O.Shelf, O.Counter, O.Stove])
 const TILL_BAR = 500
+// The bottom bar's line: how long a letter takes to appear, and how long the line stays before it fades.
+const TYPE_MS = 28
+const TICKER_MS = 14000
 // What the prison's own inmates are, by how dangerous.
 const MENACE_NAME = ['', 'A petty offender.', 'A serious offender.', 'A dangerous offender.'] as const
 // The armory's two weapons, in the colours of their racks.
@@ -457,12 +460,35 @@ async function start({ seed, people, police }: Start): Promise<void> {
     feed.prepend(li)
     while (feed.childElementCount > MAX_POSTS) feed.lastElementChild!.remove()
     // With no news lately, the bottom bar shows what people are saying.
-    if (sim.tick - headlineAt > NEWS_OLD_HOURS * TICKS_PER_HOUR) { tell($('news'), () => `${handle(sim, post.slot)}: ${postText(post)}`); told = ['social', li] }
+    if (sim.tick - headlineAt > NEWS_OLD_HOURS * TICKS_PER_HOUR) announce('post', () => `${handle(sim, post.slot)}: ${postText(post)}`, 'social', li)
   }
   // What the bottom bar is showing: the window that keeps it and its line there. A click on the bar opens
   // that window with the line in view and marked.
   let told: [string, HTMLElement] | null = null
   const ticker = $('ticker')
+  // A line comes up on the bottom bar a letter at a time, stays a while, and fades; the window keeps it.
+  let typing: { text: () => string; from: number } | null = null, shownAt = -Infinity
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+  function announce(kind: 'news' | 'post', text: () => string, win: string, item: HTMLElement): void {
+    told = [win, item]
+    ticker.dataset.kind = kind
+    ticker.classList.remove('gone')
+    shownAt = performance.now()
+    // The words are kept, to be said again in another language; typed out unless motion is to be spared.
+    tell($('news'), text)
+    if (still) return
+    typing = { text, from: shownAt }
+    $('news').textContent = ''
+  }
+  // Each frame: the next letters of a line being typed, and the fading of one that has had its time.
+  function tick(now: number): void {
+    if (typing) {
+      const whole = typing.text(), letters = Math.floor((now - typing.from) / TYPE_MS)
+      say($('news'), whole.slice(0, letters))
+      if (letters >= whole.length) typing = null
+    }
+    if (now - shownAt > TICKER_MS && !ticker.classList.contains('gone') && $('news').textContent) ticker.classList.add('gone')
+  }
   ticker.onclick = () => {
     const win = wins.get(told?.[0] ?? 'newswin')!
     if (!win.open) open(win)
@@ -959,9 +985,6 @@ async function start({ seed, people, police }: Start): Promise<void> {
       const news = $('news'), item = make('li'), told_ = desk.headlines.at(-1)!, words = make('div')
       tell(news, () => headlineText(told_))
       tell(words, () => headlineText(told_))
-      news.classList.remove('fresh')
-      void news.offsetWidth
-      news.classList.add('fresh')
       headlineAt = sim.tick
       const at = sim.tick, when = make('time')
       tell(when, () => clock(at))
@@ -969,7 +992,7 @@ async function start({ seed, people, police }: Start): Promise<void> {
       tell(story, () => detailText(told_))
       item.append(when, words, story)
       newsList.prepend(item)
-      told = ['newswin', item]
+      announce('news', () => headlineText(told_), 'newswin', item)
     }
     // The events since the last frame, each perhaps a post.
     for (let k = 0; k < sim.events.length; k += 2) {
@@ -990,6 +1013,7 @@ async function start({ seed, people, police }: Start): Promise<void> {
   addEventListener('keyup', e => held.delete(e.key.toLowerCase()))
   addEventListener('blur', () => held.clear())
   const frame = (now: number): void => {
+    tick(now)
     // The clock stands still behind a window that takes the whole page: New Game, Options, the reports.
     if (!document.querySelector('dialog:modal')) owed += (now - last) / 1000 * TICK_HZ * PACE * SPEEDS[speedBox.selectedIndex]
     if (held.size) {
