@@ -1017,7 +1017,21 @@ async function start({ seed, people, police }: Start): Promise<void> {
   const hand = $<HTMLInputElement>('tool-hand'), zombieTool = $<HTMLInputElement>('tool-zombie'), fireTool = $<HTMLInputElement>('tool-fire'), hammerTool = $<HTMLInputElement>('tool-hammer')
   let moved = 0
   canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); moved = 0 }
+  // With a tool in hand the cell under the pointer is washed in its colour: where a click would land.
+  const aim = (e: PointerEvent | null): void => {
+    const colour = zombieTool.checked ? PALETTE.zombie : fireTool.checked ? PALETTE.fire : hammerTool.checked ? PALETTE.rack : ''
+    let cell = NONE
+    if (e && colour) {
+      const [gx, gy] = groundAt(view, e.offsetX, e.offsetY, canvas.clientWidth, canvas.clientHeight)
+      const x = Math.floor(gx), y = Math.floor(gy)
+      if (x >= 0 && x < W && y >= 0 && y < H) cell = y * W + x
+    }
+    scene.hover(cell, colour)
+    paint()
+  }
+  canvas.onpointerleave = () => aim(null)
   canvas.onpointermove = e => {
+    aim(e)
     if (!canvas.hasPointerCapture(e.pointerId)) return
     moved += Math.abs(e.movementX) + Math.abs(e.movementY)
     // Dragging the view lets go of whoever it followed.
