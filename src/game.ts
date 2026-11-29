@@ -469,6 +469,7 @@ async function start(asked: Start): Promise<void> {
     say($('pace'), speed ? `${speed}×` : t('paused'))
     $('when').dataset.pace = speed > 1 ? 'fast' : speed ? 'play' : 'paused'
     $('pause').setAttribute('aria-pressed', String(!speed))
+    $('paused').hidden = speed > 0
     speedButtons.forEach((button, k) => button.setAttribute('aria-pressed', String(k === speedBox.selectedIndex)))
     // The menu's button shows a speed picked from it.
     const beyond = narrow.matches ? speed > 0 : speedBox.selectedIndex > SPEEDS_SHOWN
