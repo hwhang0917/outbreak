@@ -548,12 +548,20 @@ def sheet(scene, count):
     bpy.ops.render.render(write_still=True, scene=scene.name)
 
 
+LOW_POLY = ('tree', 'bench', 'scarecrow', 'street-lamp')
+LOW_SUFFIX = '-low'
+
+
 def run():
     os.makedirs(OUT, exist_ok=True)
     scene = fresh_scene()
     report = {}
     objects = []
-    for i, (name, boxes) in enumerate(variants().items()):
+    models = variants()
+    # The plain shapes of what stands out of doors, for a slow machine: the same boxes with no bevel, a dozen triangles each.
+    for name in LOW_POLY:
+        models[name + LOW_SUFFIX] = [box[:7] + (0.0,) for box in models[name]]
+    for i, (name, boxes) in enumerate(models.items()):
         obj = make(name, boxes)
         scene.collection.objects.link(obj)
         objects.append(obj)

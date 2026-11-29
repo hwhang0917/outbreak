@@ -7,7 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { H, K, T, W, Z, zoneAt } from '../sim/city.ts'
 import { A, CROP_RIPE, S, SOIL, type Sim } from '../sim/sim.ts'
 import { scatter } from './buildings.ts'
-import { block, model } from './props.ts'
+import { LOW_SUFFIX, block, model } from './props.ts'
 
 // One lawn cell in so many bears a tuft; one park cell in so many a tree, or a bench.
 const GRASS_EVERY = 3
@@ -43,7 +43,8 @@ export async function land(sim: Sim): Promise<{ group: Group; update(near: boole
   const fixed = async (name: string, cells: number[]): Promise<InstancedMesh> => {
     const detailed = await model(loader, name)
     const mesh = new InstancedMesh(detailed, material, cells.length)
-    kinds.push([mesh, detailed, block(detailed)])
+    // Grass has no plain model: one box does for a tuft, which that setting does not draw from afar anyway.
+    kinds.push([mesh, detailed, name === 'grass' ? block(detailed) : await model(loader, name + LOW_SUFFIX)])
     cells.forEach((c, k) => mesh.setMatrixAt(k, stand(c, true).matrix))
     mesh.frustumCulled = false
     return mesh

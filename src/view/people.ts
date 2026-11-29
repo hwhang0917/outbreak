@@ -33,10 +33,11 @@ const DOT_PX_MAX = 7
 const DOT_Y = 0.5
 // On the lowest quality, close in, a figure is three squares one on another: legs, body and head. How high each sits,
 // and how big each is, in cells (and the least, in pixels).
-const BLOCK_Y = [0.14, 0.42, 0.68] as const
-const BLOCK_CELLS = 0.26
+// (Four, the two in the middle the body: short legs, a long body, a short head.)
+const BLOCK_Y = [0.1, 0.29, 0.48, 0.67] as const
+const BLOCK_CELLS = 0.19
 // A square drawn that wide is a slab; each is drawn this much of its height across, so the three make a figure.
-const BLOCK_WIDE = 0.5
+const BLOCK_WIDE = 0.7
 const BLOCK_TEXELS = 16
 // The white edge round whoever is chosen, as dots: this many pixels all round.
 const HALO_PX = 2
@@ -349,7 +350,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
           }
           const legs = UNIFORM[kind]?.[1] ?? TROUSERS[i * 3 % TROUSERS.length], face = kind === A.Zombie ? ZOMBIE_SKIN[i % ZOMBIE_SKIN.length] : SKIN[i % SKIN.length]
           for (let k = 0; k < BLOCK_Y.length; k++) {
-            const part = k === 0 ? legs : k === 1 ? colour : face
+            const part = k === 0 ? legs : k === BLOCK_Y.length - 1 ? face : colour
             at[count * 3] = x; at[count * 3 + 1] = BLOCK_Y[k]; at[count * 3 + 2] = z
             tint[count * 3] = part[0]; tint[count * 3 + 1] = part[1]; tint[count * 3 + 2] = part[2]
             count++

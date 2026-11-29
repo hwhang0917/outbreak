@@ -31,6 +31,8 @@ const DEBRIS_MAX = 20000
 const NOTHING = new Matrix4().makeScale(0, 0, 0)
 const SCORCHED = new Color(0.5, 0.47, 0.45), UNBURNT = new Color(1, 1, 1)
 const CELL_BARS = 'cell-bars'
+// What stands out of doors has a plain model of its own for a slow machine (the same shape, unbevelled), by this ending.
+export const LOW_SUFFIX = '-low'
 const CELL_GATE = 'cell-gate'
 // A cage's gate swings open this far (radians) on the hinge at one end of its edge, this much of the way a paint.
 const GATE_OPEN = 1.9
@@ -153,7 +155,7 @@ export async function props(city: City): Promise<{ furniture: Group; lamps: Inst
   const heaps = scatter(await model(loader, DEBRIS_MODEL), material, DEBRIS_MAX)
   furniture.add(heaps.mesh)
   const lampModel = await model(loader, LAMP_MODEL), lamps = place(lampModel, city.lamps)
-  kinds.push([lamps, lampModel, block(lampModel)])
+  kinds.push([lamps, lampModel, await model(loader, LAMP_MODEL + LOW_SUFFIX)])
   const gone = new Map<number, [InstancedMesh, number, Matrix4]>()
   const wreck = (c: number): void => {
     const stand = stands.get(c)
