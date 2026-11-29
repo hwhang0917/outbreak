@@ -7,7 +7,8 @@ import { int } from './rng.ts'
 import { find, nearest, ray } from './sense.ts'
 import { advance, die, emit, moveTo, roomAt, spot, turn } from './sim.ts'
 import { A, BLOCKED_REPLAN, CAUSE, EV, FORCE_AGE, S, SCAN, SIGHT, apart, type Sim } from './state.ts'
-import { RANGE, RESPOND_LINGER, RESPOND_NEAR, SHOT_COOL } from './police.ts'
+import { RANGE, RESPOND_LINGER, RESPOND_NEAR, SHOT_COOL, call } from './police.ts'
+import { reportFire } from './fire.ts'
 import { ablaze } from './fire.ts'
 
 export const BODY_SAMPLE = 16
@@ -142,6 +143,9 @@ function decide(sim: Sim, i: number): void {
   const { rooms } = sim.city
   const c = sim.pos[i], state = sim.state[i]
   const here = roomAt(sim.city, c)
+  // Not in the spec: a medic who sees a zombie calls the police, and one who sees a fire the brigade.
+  if (sim.zombies > 0) { const seen = nearest(sim, c, SIGHT[A.Civ], true); if (seen !== NONE) call(sim, sim.pos[seen], i) }
+  reportFire(sim, i)
   // A restrained patient in the room is put down before anything else.
   if (here !== NONE && rooms[here].kind === K.Hospital) {
     for (let k = sim.restrained.length - 1; k >= 0; k--) {
@@ -284,6 +288,11 @@ export function guard(sim: Sim, i: number): void {
   if (sim.infect[i] > 0 && --sim.infect[i] === 0) { turn(sim, i); return }
   if (sim.cool[i] > 0) sim.cool[i]--
   const c = sim.pos[i]
+  // A guard who sees a zombie beyond the reach of a shot calls the police too, and one who sees a fire the brigade.
+  if ((sim.tick + i) % SCAN === 0) {
+    if (sim.zombies > 0) { const seen = nearest(sim, c, SIGHT[A.Civ], true); if (seen !== NONE) call(sim, sim.pos[seen], i) }
+    reportFire(sim, i)
+  }
   if (sim.zombies > 0 && sim.cool[i] === 0 && (sim.tick + i) % SCAN === 0) {
     const z = nearest(sim, c, RANGE, true)
     if (z !== NONE && ray(sim, c, sim.pos[z], true)) {

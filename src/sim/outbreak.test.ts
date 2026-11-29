@@ -237,3 +237,16 @@ test('a zombie set down in the hospital is loose in it, not strapped to a bed an
   run(sim, 30)
   assert.notEqual(sim.cause[z], CAUSE.Sedated, 'no medic put it down as a patient')
 })
+
+test('a zombie in the fire station: the firefighters call the police, who are sent', async () => {
+  const { EV } = await import('./state.ts')
+  const sim = createSim(generate(1, 300), { hour: 10, police: 12, medics: 0, guards: 0, firefighters: 8 })
+  run(sim, 40)
+  const room = sim.city.rooms[sim.firehouse[0]]
+  assert.equal(sim.tally[EV.Called], 0)
+  assert.ok(place(sim, (room.y + (room.h >> 1)) * W + room.x + (room.w >> 1)))
+  run(sim, 40)
+  assert.ok(sim.tally[EV.Called] >= 1, 'nobody called the police')
+  // And an officer is on the way to it.
+  assert.ok([...Array(sim.n).keys()].some(i => sim.kind[i] === A.Police && sim.state[i] === S.Respond), 'no officer answers')
+})

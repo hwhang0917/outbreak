@@ -9,7 +9,7 @@ import { CALL_EVERY, advance, die, emit, flee, go, moveTo, spot, turn } from './
 import { find } from './sense.ts'
 import { callUp } from './armory.ts'
 import { CRIME_MURDER } from './life.ts'
-import { ablaze } from './fire.ts'
+import { ablaze, reportFire } from './fire.ts'
 import { ward } from './medic.ts'
 import {
   A, BH, BLOCKED_REPLAN, BUCKET, BW, CAUSE, DAY_TICKS, EV, FORCE_AGE, LOSE, POLL, RANK_LINES, RANK_OVERRUN, RANK_STATION_EMPTIES,
@@ -348,6 +348,8 @@ export function officer(sim: Sim, i: number): void {
   const c = sim.pos[i], tick = sim.tick
 
   if ((tick + i) % SCAN === 0) {
+    // An officer who sees a fire raises the brigade's alarm.
+    reportFire(sim, i)
     // From the street a zombie indoors is left alone.
     const z = sim.zombies ? nearest(sim, c, SIGHT[A.Police], true, tile[c] !== T.Floor && !isDoor(tile[c])) : NONE
     if (z !== NONE) {

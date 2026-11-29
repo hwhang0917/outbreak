@@ -12,7 +12,7 @@ import {
 } from './state.ts'
 import { DOWN_TICKS, MEDIC_CLEAR, MEDIC_WAIT, ward } from './medic.ts'
 import { KITCHEN_LEFT, KITCHEN_MULT } from './life.ts'
-import { CALL_STALE, RESPOND_LINGER, RESPOND_NEAR } from './police.ts'
+import { CALL_STALE, RESPOND_LINGER, RESPOND_NEAR, call } from './police.ts'
 
 export const FIRE_EVERY = 10
 export const FUEL_FLOOR = 45
@@ -190,6 +190,34 @@ export function douse(sim: Sim, i: number): void {
 // The civilian's scan with no zombie in sight: a fire near, walls or no (the smoke is
 // seen over the roof), is a fright, a call to the brigade, and for those inside the
 // burning building, or whose home burns, the way straight out.
+// The nearest burning cell within sight of someone, or NONE.
+function fireSeen(sim: Sim, i: number): number {
+  const c = sim.pos[i], cx = c % W, cy = Math.floor(c / W), sight = SIGHT[A.Civ]
+  let any = false
+  const bx = Math.floor(cx / BUCKET), by = Math.floor(cy / BUCKET), reach = Math.ceil(sight / BUCKET)
+  for (let y = Math.max(0, by - reach); y <= Math.min(BH - 1, by + reach) && !any; y++) {
+    for (let x = Math.max(0, bx - reach); x <= Math.min(BW - 1, bx + reach); x++) if (sim.bFire[y * BW + x]) { any = true; break }
+  }
+  if (!any) return NONE
+  let at = NONE, least = sight * sight + 1
+  for (const f of sim.blaze) {
+    const far = (f % W - cx) ** 2 + (Math.floor(f / W) - cy) ** 2
+    if (far < least) { least = far; at = f }
+  }
+  return at
+}
+// Not in the spec: the services look out for each other. A police officer, a medic or a guard who sees a fire raises
+// the brigade's alarm as a resident would (one a bucket every CALL_EVERY).
+export function reportFire(sim: Sim, i: number): void {
+  if (!sim.blaze.length || sim.ruin) return
+  const at = fireSeen(sim, i)
+  const b = bucketOf(sim.pos[i])
+  if (at === NONE || sim.tick - sim.fireCalled[b] < CALL_EVERY) return
+  sim.fireCalled[b] = sim.tick
+  sim.alarms.push(at, sim.tick)
+  emit(sim, EV.FireCall, i)
+}
+
 export function seeFire(sim: Sim, i: number): void {
   const { city } = sim
   const c = sim.pos[i], cx = c % W, cy = Math.floor(c / W), sight = SIGHT[A.Civ]
@@ -353,7 +381,10 @@ export function firefighter(sim: Sim, i: number): void {
     }
   }
   if (scan && sim.zombies > 0) {
-    const z = nearest(sim, c, MEDIC_CLEAR, true)
+    // A zombie in sight, however far: the police are called, as a resident would call them.
+    const seen = nearest(sim, c, SIGHT[A.Civ], true)
+    if (seen !== NONE) call(sim, sim.pos[seen], i)
+    const z = seen === NONE ? NONE : nearest(sim, c, MEDIC_CLEAR, true)
     if (z !== NONE) {
       // A zombie this near, whatever they were doing: the alarm goes back on the queue, and they run.
       if (sim.mark[i]) sim.alarms.push(sim.city.buildings[sim.mark[i] - 1].anchor, sim.tick)
