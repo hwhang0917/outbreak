@@ -391,7 +391,7 @@ async function start(asked: Start): Promise<void> {
   more.append(...speedButtons.slice(SPEEDS_SHOWN + 1))
   // The first speeds have buttons in the row, or on a narrow window lead the menu with the rest.
   const tuck = (): void => {
-    if (narrow.matches) more.prepend(...speedButtons.slice(1, SPEEDS_SHOWN + 1))
+    if (narrow.matches && !mobile) more.prepend(...speedButtons.slice(1, SPEEDS_SHOWN + 1))
     else moreButton.before(...speedButtons.slice(1, SPEEDS_SHOWN + 1))
   }
   tuck()
@@ -523,6 +523,14 @@ async function start(asked: Start): Promise<void> {
   $('menu-options').onclick = () => { showMenu(false); if (mobile) open(wins.get('options')!); else wins.get('options')!.showModal() }
   // About: the licence as it is in the repository, and the open source the game stands on, a tab each.
   $('menu-about').onclick = () => { showMenu(false); if (mobile) open(wins.get('about')!); else wins.get('about')!.showModal() }
+  // And the clock and the people's counts head it, off the map: a touch on the counts opens the people, and shuts the menu.
+  if (mobile) {
+    const hud = make('div')
+    hud.id = 'menu-hud'
+    hud.append($('when'), $('status'))
+    menu.prepend(hud)
+    $('status').addEventListener('click', () => showMenu(false))
+  }
   // On a phone the top bar's buttons are entries in the menu: each presses the button it stands for.
   for (const item of menu.querySelectorAll<HTMLElement>('[data-for]')) item.onclick = () => { showMenu(false); $(item.dataset.for!).click() }
   $('about-license').textContent = license
@@ -548,7 +556,7 @@ async function start(asked: Start): Promise<void> {
     $('paused').hidden = speed > 0 || ended
     speedButtons.forEach((button, k) => button.setAttribute('aria-pressed', String(k === speedBox.selectedIndex)))
     // The menu's button shows a speed picked from it.
-    const beyond = narrow.matches ? speed > 0 : speedBox.selectedIndex > SPEEDS_SHOWN
+    const beyond = narrow.matches && !mobile ? speed > 0 : speedBox.selectedIndex > SPEEDS_SHOWN
     moreButton.setAttribute('aria-pressed', String(beyond))
     say(moreButton, beyond ? `${speed}×` : '…')
     // The button shows what pressing it will do (its two icons are switched by aria-pressed in the page's styles).

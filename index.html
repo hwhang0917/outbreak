@@ -130,20 +130,26 @@
     /* A phone (marked by the script). The top bar is the menu button and the stars: its other buttons are entries in
        the menu, there is no turning the view, and no key to show a letter for. */
     :root[data-mobile] #menu .on-mobile { display: flex; }
-    :root[data-mobile] #menu button { padding: 12px 14px; font-size: 16px; }
-    :root[data-mobile] #menu { max-height: 80dvh; overflow-y: auto; min-width: 200px; }
+    :root[data-mobile] #menu > button { padding: 12px 14px; font-size: 16px; }
+    :root[data-mobile] #menu { max-height: 80dvh; overflow-y: auto; min-width: 270px; }
+    /* The clock and the people's counts head the menu (the script moves them there), and the bar they were in is gone. */
+    :root[data-mobile] #bottom { display: none; }
+    #menu-hud { display: grid; gap: 6px; padding: 2px 2px 8px; margin-bottom: 4px; border-bottom: 2px solid var(--shade); }
+    #menu-hud #status { width: auto; }
+    #menu-hud #when { padding: 8px 10px; }
+    /* The faster speeds open downward there: above the row is the edge of the screen. */
+    #menu-hud #speed-more { bottom: auto; top: calc(100% + 4px); }
     :root[data-mobile] #turn-left, :root[data-mobile] #turn-right, :root[data-mobile] #shortcuts, :root[data-mobile] kbd { display: none; }
     /* The New Game window fits the screen, its rows of choices wrapping. */
     :root[data-mobile] #setup { width: min(430px, 94vw); padding: 16px; }
     :root[data-mobile] #setup .seg { flex-wrap: wrap; }
     /* With only the menu button in the top bar, the stars sit beside it, in the bar's own row. */
     :root[data-mobile] #wanted { top: 8px; }
-    /* The tools along the bottom, a thumb's width each; the people and the clock sit on top of them. */
+    /* The tools along the bottom, a thumb's width each. */
     :root[data-mobile] { --tools-height: 68px; }
     :root[data-mobile] #tools { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); border-radius: 0; }
     :root[data-mobile] #tools .tool { display: grid; }
     :root[data-mobile] #tools .btn { width: 100%; height: calc(var(--tools-height) - 12px); font-size: 28px; }
-    :root[data-mobile] #bottom { bottom: calc(var(--tools-height) + env(safe-area-inset-bottom)); }
     /* Windows are drawers: the width of the screen, up from the bottom over the tools. */
     :root[data-mobile] dialog.win, :root[data-mobile] dialog.win:modal { left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important; width: 100% !important; max-width: none; height: auto; margin: 0; max-height: 80dvh; border-radius: 14px 14px 0 0; z-index: 12; }
     :root[data-mobile] dialog.win .body { box-sizing: border-box; }
@@ -165,9 +171,9 @@
     /* A person's card is kept low, so whoever it is about can still be seen over it. */
     :root[data-mobile] #person { max-height: 46dvh; }
     :root[data-mobile] #social .phone { width: 100%; box-sizing: border-box; border-radius: 0; }
-    #menu button { all: unset; cursor: pointer; padding: 7px 8px 7px 12px; border-radius: var(--round-small); display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+    #menu > button { all: unset; cursor: pointer; padding: 7px 8px 7px 12px; border-radius: var(--round-small); display: flex; align-items: center; justify-content: space-between; gap: 18px; }
     #menu kbd { font: inherit; font-size: 11px; line-height: 1; min-width: 10px; text-align: center; padding: 3px 5px; border-radius: 3px; background: rgb(0 0 0 / 0.55); color: var(--hot); }
-    #menu button:hover, #menu button:focus-visible { background: #3f5053; color: var(--hot); }
+    #menu > button:hover, #menu > button:focus-visible { background: #3f5053; color: var(--hot); }
     #labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; user-select: none; -webkit-user-select: none; }
     #labels span { position: absolute; left: 0; top: 0; padding: 1px 6px; border-radius: var(--round-small); background: rgb(12 12 16 / 0.72); font-size: 12px; white-space: nowrap; will-change: transform; }
     #pause svg { fill: currentColor; grid-area: 1 / 1; }
@@ -495,7 +501,7 @@
     <button id="menu-options" type="button" role="menuitem"><span data-i18n>Options</span><kbd>O</kbd></button>
     <button id="menu-about" type="button" role="menuitem"><span data-i18n>About</span><kbd>A</kbd></button>
     <button class="on-mobile" type="button" role="menuitem" data-for="dna-open"><span data-i18n>Strains</span></button>
-    <button class="on-mobile" type="button" role="menuitem" data-for="social-open"><span>Zomstagram</span></button>
+    <button class="on-mobile" type="button" role="menuitem" data-for="social-open"><span data-i18n>Zomstagram</span></button>
     <button class="on-mobile" type="button" role="menuitem" data-for="news-open"><span data-i18n>News</span></button>
     <button class="on-mobile" type="button" role="menuitem" data-for="deaths-open"><span data-i18n>Death report</span></button>
     <button class="on-mobile" type="button" role="menuitem" data-for="army-open"><span data-i18n>Send the army</span></button>
@@ -621,7 +627,7 @@
   <dialog id="social" class="win" style="right: 8px; top: 50px">
     <div class="phone">
       <div class="statusbar" aria-hidden="true"><span id="phone-time"></span><span class="notch"></span><span class="right"><i data-lucide="signal"></i><i data-lucide="wifi"></i><i data-lucide="battery-medium"></i></span></div>
-      <div class="title"><span>Zomstagram</span><button id="feed-order" type="button" aria-pressed="false" title="Newest first" data-i18n-title><i data-lucide="arrow-down-wide-narrow" class="newest"></i><i data-lucide="arrow-up-narrow-wide" class="oldest"></i></button><button type="button" data-close aria-label="Close">✕</button></div>
+      <div class="title"><span data-i18n>Zomstagram</span><button id="feed-order" type="button" aria-pressed="false" title="Newest first" data-i18n-title><i data-lucide="arrow-down-wide-narrow" class="newest"></i><i data-lucide="arrow-up-narrow-wide" class="oldest"></i></button><button type="button" data-close aria-label="Close">✕</button></div>
       <ol id="feed" aria-label="Posts"></ol>
       <button id="feed-top" type="button" title="Scroll to top" data-i18n-title aria-label="Scroll to top" hidden><i data-lucide="arrow-up"></i><span data-i18n>Top</span></button>
       <nav aria-hidden="true"><span>🏠</span><span>🔍</span><span>➕</span><span>♡</span><span>👤</span></nav>
