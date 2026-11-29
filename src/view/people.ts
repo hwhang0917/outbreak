@@ -9,6 +9,7 @@ import { model } from './props.ts'
 import { H, O, PALETTE, T, W, isBunk, isDoor } from '../sim/city.ts'
 import { ARMY_COOL, CONVOY_N, VEHICLE } from '../sim/army.ts'
 import { CIV_SHOT_COOL } from '../sim/life.ts'
+import { REPAIR_TICKS } from '../sim/fire.ts'
 import { SHOT_COOL } from '../sim/police.ts'
 import { A, ACT, CAUSE, FOOD_FULL, GUN, S, asleep, type Sim } from '../sim/sim.ts'
 import { BITE_COOL } from '../sim/zombie.ts'
@@ -19,6 +20,8 @@ const PLACES = 3
 const MATRIX = 16
 // Below this zoom a figure is legs, torso and head, standing still: the rest is too small to see.
 const DETAIL_ZOOM = 2.5
+// Hammer blows a tick.
+const HAMMER = 0.06
 // Further out than this a figure is a few pixels across: each is drawn as one dot of its colour, with no parts to pose.
 const DOT_ZOOM = 1.2
 // A dot's width in cells, and the least it is in pixels; and how high off the ground it sits.
@@ -140,13 +143,13 @@ const STRAIN = { runner: rgb(PALETTE.runner), instant: rgb(PALETTE.instant), swa
 type Part = { mesh: InstancedMesh; m: Float32Array; c: Float32Array }
 
 // `where` is where a slot's figure was last drawn (x, z on the ground): the ring and the camera go by it.
-export async function people(sim: Sim): Promise<{ group: Group; update(alpha: number, zoom: number): void; where(slot: number): [number, number] }> {
+export async function people(sim: Sim): Promise<{ group: Group; update(alpha: number, zoom: number): void; where(slot: number): [number, number]; works: number[] }> {
   const slots = sim.kind.length
   const { tile, obj } = sim.city
   // A box hanging from its pivot (a limb) and one standing on it (a torso, a head).
   const hang = new BoxGeometry(1, 1, 1).translate(0, -0.5, 0), stand = new BoxGeometry(1, 1, 1).translate(0, 0.5, 0)
   const loader = new GLTFLoader()
-  const [limb, trunk, skull, crown, rifle, besom] = await Promise.all(['part-limb', 'part-torso', 'part-head', 'part-hair', 'rifle', 'broom'].map(name => model(loader, name)))
+  const [limb, trunk, skull, crown, rifle, besom, maul] = await Promise.all(['part-limb', 'part-torso', 'part-head', 'part-hair', 'rifle', 'broom', 'hammer'].map(name => model(loader, name)))
   // The Blender parts carry their own light and dark (eyes, belt, shoes), which the tint multiplies.
   const shaded = new MeshLambertMaterial({ vertexColors: true }), plain = new MeshLambertMaterial()
   const group = new Group()
@@ -159,8 +162,8 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
     return { mesh, m: mesh.instanceMatrix.array as Float32Array, c: mesh.instanceColor!.array as Float32Array }
   }
   const legL = part(limb), legR = part(limb), torso = part(trunk), head = part(skull)
-  const hair = part(crown), armL = part(limb), armR = part(limb), mark = part(stand), item = part(hang), gun = part(rifle), broom = part(besom)
-  const coarse = [legL, legR, torso, head], fine = [hair, armL, armR, mark, item, gun, broom]
+  const hair = part(crown), armL = part(limb), armR = part(limb), mark = part(stand), item = part(hang), gun = part(rifle), broom = part(besom), mallet = part(maul)
+  const coarse = [legL, legR, torso, head], fine = [hair, armL, armR, mark, item, gun, broom, mallet]
   const pools = new InstancedMesh(splash(), new MeshLambertMaterial({ color: '#6b0c0c' }), POOLS_MAX)
   pools.frustumCulled = false
   // A phone's flash: a point of light drawn as a soft burst with four rays, always facing
@@ -194,6 +197,8 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
   // Where each stood a tick ago and stands now, to glide between; and the way each faces.
   const from = new Int32Array(slots).fill(-1), to = new Int32Array(slots).fill(-1), yaw = new Float32Array(slots)
   let seen = -1
+  // The cells being mended this frame and how far along each is (0 to 1), in pairs.
+  const works: number[] = []
   // Per cell, the frame in which a sleeper last took its lower berth.
   const berth = new Uint32Array(W * H)
   let frame = 0
@@ -217,6 +222,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
   return {
     group,
     where: slot => [drawnX[slot], drawnZ[slot]],
+    works,
     update(alpha, zoom) {
       const n = sim.n, detail = zoom >= DETAIL_ZOOM
       if (sim.tick !== seen) {
@@ -224,6 +230,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         for (let i = 0; i < n; i++) { from[i] = to[i] < 0 ? sim.pos[i] : to[i]; to[i] = sim.pos[i] }
       }
       frame++
+      works.length = 0
       const far = zoom < DOT_ZOOM
       for (const p of coarse) { p.mesh.count = n; p.mesh.visible = !far }
       for (const p of fine) { p.mesh.count = n; p.mesh.visible = detail }
@@ -312,7 +319,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         const swing = moving ? Math.sin(t * rate + i) * reach : 0
         let legs = swing, other = -swing, left = -swing * 0.7, right = swing * 0.7, lying = false
         // The head may nod or turn apart from the body; the whole figure may sway or sink.
-        let nod = 0, look = 0, sway = 0, sink = 0
+        let nod = 0, look = 0, sway = 0, sink = 0, hammering = false
         // The tool in hand, if the work has one, and how it is held.
         let tool = ACT.None as number, wield = 0, twist = 0
         lean = running ? 0.25 : 0
@@ -372,7 +379,20 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         } else if (state === S.Carry) { left = right = -2.4; lean = 0.12 }
         else if (state === S.Hold) { right = -1.3 }
         else if (state === S.Douse) { right = -1.3; left = -0.3 }
-        else if (state === S.Build && sim.mark[i]) right = -1.2 + Math.sin(t * 0.8) * 0.6
+        else if (state === S.Build && sim.mark[i]) {
+          // Hammering, turned to the work: the arm drawn back slowly and brought down fast, the body going with each blow.
+          const beat = (t * HAMMER + i) % 1, blow = beat < 0.7 ? beat / 0.7 : 1 - (beat - 0.7) / 0.3
+          right = -0.7 - blow * 1.7
+          left = -0.9
+          lean = 0.12 + (1 - blow) * 0.14
+          nod = 0.3
+          hammering = true
+          const job = sim.quarry[i] - 1
+          yaw[i] = Math.atan2(job % W + 0.5 - ox, Math.floor(job / W) + 0.5 - oz)
+          c1 = Math.cos(yaw[i]); s1 = Math.sin(yaw[i])
+          // What is being mended, and how far along it is, for the scene to draw.
+          works.push(job, 1 - sim.cool[i] / REPAIR_TICKS)
+        }
         else if (state === S.Collect || state === S.Respond) lean = moving ? 0.3 : 0
         // A hand out to the door; a hand to the mouth at the fridge, and a nod with each bite.
         else if (isDoor(tile[c])) right = -1.4
@@ -507,6 +527,10 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         else hide(mark, i)
         // What is carried: a rifle, a looter's sack, a firefighter's tank.
         // The broom is a model of its own too, held out in front and worked across the floor.
+        // The hammer goes with the arm that swings it.
+        if (hammering) put(mallet, i, PIVOT.armR, WHOLE, right)
+        else hide(mallet, i)
+        paint(mallet, i, WHITE)
         if (tool === ACT.Clean) put(broom, i, BROOM_AT, WHOLE, wield)
         else hide(broom, i)
         paint(broom, i, WHITE)

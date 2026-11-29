@@ -372,6 +372,16 @@ def variants():
         # A broom, hanging from the hands that hold it: a long handle, a binding, and a wide head of bristles.
         'broom': [(-0.012, -0.012, -0.60, 0.012, 0.012, 0.0, WOOD_LIGHT, 0.004), (-0.17, -0.045, -0.62, 0.17, 0.045, -0.57, DARK, 0.008),
                   (-0.19, -0.06, -0.76, 0.19, 0.06, -0.61, GOLD, 0.012)],
+        # A hammer, hanging from the shoulder of the arm that swings it: the handle out of the fist, the head at its end.
+        'hammer': [(-0.012, -0.24, -0.285, 0.012, 0.03, -0.26, WOOD_LIGHT, 0.004), (-0.035, -0.30, -0.33, 0.035, -0.22, -0.215, STEEL, 0.01)],
+        # Work in hand on a cell: two trestles with a plank across, a toolbox, a cone. They stand at its edges, clear of what is mended.
+        'works-frame': [(-0.50, -0.48, 0.0, -0.46, -0.44, 0.34, WOOD_LIGHT, 0.0), (-0.22, -0.48, 0.0, -0.18, -0.44, 0.34, WOOD_LIGHT, 0.0), (-0.52, -0.50, 0.34, -0.16, -0.42, 0.38, WOOD, 0.0),
+                        (0.18, -0.48, 0.0, 0.22, -0.44, 0.34, WOOD_LIGHT, 0.0), (0.46, -0.48, 0.0, 0.50, -0.44, 0.34, WOOD_LIGHT, 0.0), (0.16, -0.50, 0.34, 0.52, -0.42, 0.38, WOOD, 0.0),
+                        (-0.54, -0.52, 0.38, 0.54, -0.40, 0.41, GOLD, 0.0), (0.30, 0.34, 0.0, 0.50, 0.46, 0.12, '#c8402f', 0.01), (0.36, 0.38, 0.12, 0.44, 0.42, 0.15, DARK, 0.0),
+                        (-0.48, 0.34, 0.0, -0.34, 0.48, 0.03, DARK, 0.0), (-0.45, 0.37, 0.03, -0.37, 0.45, 0.22, ORANGE, 0.03, 2)],
+        # New courses of a wall going up: a unit block of fresh brick, lighter than the old, with its mortar lines. Scaled to its height.
+        'works-wall': [(-0.5, -0.5, 0.0, 0.5, 0.5, 1.0, '#8d8a94', 0.0), (-0.505, -0.505, 0.24, 0.505, 0.505, 0.27, '#5e5c66', 0.0), (-0.505, -0.505, 0.49, 0.505, 0.505, 0.52, '#5e5c66', 0.0),
+                       (-0.505, -0.505, 0.74, 0.505, 0.505, 0.77, '#5e5c66', 0.0), (-0.48, -0.48, 1.0, 0.48, 0.48, 1.03, '#b9b6bf', 0.0)],
         # A rifle, hanging from the hand that holds it: stock, body, magazine, barrel.
         'rifle': [(-0.022, -0.03, -0.12, 0.022, 0.05, 0.0, WOOD, 0.006), (-0.02, -0.022, -0.30, 0.02, 0.03, -0.10, DARK, 0.005),
                   (-0.014, 0.03, -0.24, 0.014, 0.085, -0.16, DARK, 0.004), (-0.01, -0.01, -0.44, 0.01, 0.012, -0.30, STEEL, 0.003),

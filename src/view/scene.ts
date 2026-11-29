@@ -6,7 +6,7 @@ import { H, O, PALETTE, T, W, isDoor, isOpenLot, type City } from '../sim/city.t
 import { CONVOY_N, VEHICLE } from '../sim/army.ts'
 import { CAUSE, hourOf, lightLevel, type Sim } from '../sim/sim.ts'
 import { TILE, cameraSide, type View } from './iso.ts'
-import { buildings } from './buildings.ts'
+import { buildings, scatter } from './buildings.ts'
 import { props } from './props.ts'
 import { CHOPPER_Y, DROP_TICKS, people } from './people.ts'
 import { model } from './props.ts'
@@ -20,6 +20,10 @@ const MAX_PIXEL_RATIO = 2
 const BACKGROUND = '#0c0c10'
 // Below this zoom a building is a roof; from it on, low walls and the furniture inside.
 export const ROOF_ZOOM = 1.5
+// The most repairs drawn at once, the stages a wall goes up in, and how wide its new courses are beside the old wall.
+const WORKS_MAX = 256
+const STAGES = 3
+const COURSE_WIDTH = 0.96
 // The box over the cell a tool points at: how solid it is.
 const HOVER_OPACITY = 0.35
 // A touch wider than a cell and higher than what it wraps; and how tall furniture and bare ground count as.
@@ -247,6 +251,9 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
   scene.add(land, sky, sun, outdoors.group, walls, windows, doors, rubble, wrecks, roofs, furniture, lamps, folk.group, shots.mesh, rooms, pools, heads, fireGlow, flames, embers, smoke, mist, trucks, tanks, choppers, rotors, muzzles, barricade, ring)
 
   let roofed = true
+  const trestles = scatter(await model(fleet, 'works-frame'), shaded, WORKS_MAX), courses = scatter(await model(fleet, 'works-wall'), shaded, WORKS_MAX)
+  const mending: number[] = [], spare = new Object3D()
+  scene.add(trestles.mesh, courses.mesh)
   // Drawn over everything, so it shows on a wall's cell as well as on open floor.
   // A box a little larger than the cell, as tall as whatever stands on it, with its edges drawn: it wraps a wall or a table rather than lying under it.
   const aimBox = new BoxGeometry(HOVER_WIDTH, 1, HOVER_WIDTH)
@@ -294,6 +301,22 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
         sim.repaint = false
       }
       folk.update(alpha, view.zoom)
+      // Work in hand: trestles and a toolbox on every cell being mended, and on a holed wall the new courses going up, a third at a time.
+      for (const c of mending) { trestles.drop(c); courses.drop(c) }
+      mending.length = 0
+      for (let k = 0; k < folk.works.length && mending.length < WORKS_MAX; k += 2) {
+        const c = folk.works[k], stage = Math.min(STAGES, 1 + Math.floor(folk.works[k + 1] * STAGES))
+        if (mending.includes(c)) continue
+        mending.push(c)
+        spare.position.set(c % W + 0.5, 0, Math.floor(c / W) + 0.5)
+        spare.scale.set(1, 1, 1)
+        spare.updateMatrix()
+        trestles.put(c, spare.matrix)
+        if (city.tile[c] !== T.Hole) continue
+        spare.scale.set(COURSE_WIDTH, stage / (STAGES + 1), COURSE_WIDTH)
+        spare.updateMatrix()
+        courses.put(c, spare.matrix)
+      }
       outdoors.update(!roofs.visible)
       // A shot is a moment: its line, and the flame at the muzzle, show for a tick or two only.
       young.length = 0
