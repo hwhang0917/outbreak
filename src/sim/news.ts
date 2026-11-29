@@ -18,6 +18,7 @@ export const FILLER = [
   'Roadworks on the ring road to last "a little longer"', 'Library extends opening hours',
   'Bake sale raises record sum for the care home', 'Missing cat found asleep in the fire station', 'Park benches "more popular than ever", council says', 'College announces new evening classes', 'Farmers predict a bumper crop', 'Cafe queue named longest in the district', 'Street lamps to be repainted next spring', 'Local restaurant adds a third soup', 'Police remind residents to lock their doors', 'Quiet week expected, says everyone',
   'Stray dog adopted by the police station', 'Record turnout at the allotment show', 'Bus timetable to change again', 'Care home choir wins regional prize', 'Fire brigade rescues kite from tree', 'Pothole on the high street turns one year old', 'Hospital opens a new waiting room', 'Shopkeepers report a run on umbrellas', 'Prison garden yields its first carrots', 'Office workers vote on the best vending machine', 'Town clock found to be four minutes fast', 'Students campaign for longer lunch', 'Farmers hold annual scarecrow contest', 'New bench unveiled in the park',
+  'Man loses argument with self-checkout, vows return', 'Local goose appoints itself traffic warden', 'Office microwave queue reaches the stairs', 'Resident wins nothing in raffle for ninth year', 'Cafe introduces a larger size of small coffee', 'Survey finds most residents "fine, thanks"', 'Man who said he would be five minutes still not back', 'Pigeon enters library, borrows nothing', 'Neighbours agree hedge is "about the right height"', 'Council installs sign warning of other sign', 'Queue forms for no clear reason, grows', 'Expert confirms it is "a bit chilly for the time of year"',
 ] as const
 
 // What the news window prints under a headline: a line or two of the story, the same for every wording of it.
@@ -84,6 +85,18 @@ const STORIES: [string[], string][] = [
   [['Students campaign for longer lunch'], 'The college says it will think about it after lunch.'],
   [['Farmers hold annual scarecrow contest'], 'This year the winning entry scared two of the judges.'],
   [['New bench unveiled in the park'], 'It faces the old bench. Both were occupied by noon.'],
+  [['Man loses argument with self-checkout, vows return'], 'The machine declined to comment. A human assistant was called twice.'],
+  [['Local goose appoints itself traffic warden'], 'Three cars and one cyclist were held for several minutes without charge.'],
+  [['Office microwave queue reaches the stairs'], 'Witnesses say one man reheated soup for a full six minutes.'],
+  [['Resident wins nothing in raffle for ninth year'], 'He says he remains "quietly confident" about the tenth.'],
+  [['Cafe introduces a larger size of small coffee'], 'It is the same size as the medium. The price is not.'],
+  [['Survey finds most residents "fine, thanks"'], 'A minority described themselves as "not bad" and one as "can not complain".'],
+  [['Man who said he would be five minutes still not back'], 'His tea has been described as "stone cold" by those at the scene.'],
+  [['Pigeon enters library, borrows nothing'], 'Staff say it stayed for an hour in the quiet section and left without a word.'],
+  [['Neighbours agree hedge is "about the right height"'], 'The dispute had run for eleven years. Both sides are said to be exhausted.'],
+  [['Council installs sign warning of other sign'], 'A third sign is under consideration.'],
+  [['Queue forms for no clear reason, grows'], 'By midday forty people had joined. Nobody at the front could say what it was for.'],
+  [['Expert confirms it is "a bit chilly for the time of year"'], 'The finding is based on standing outside briefly.'],
 ]
 export const DETAIL: Record<string, string> = {}
 for (const [lines, detail] of STORIES) for (const line of lines) DETAIL[line] = detail
