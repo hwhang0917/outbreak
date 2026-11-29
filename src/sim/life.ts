@@ -231,7 +231,8 @@ export function provide(sim: Sim, i: number, night: boolean, indoors: boolean): 
     let beside = NONE, least = Infinity
     for (const side of [1, -1, W, -W]) {
       const n = fridge + side
-      if (sim.city.tile[n] !== T.Floor || obj[n] !== O.None || sim.city.id[n] !== home) continue
+      // Not a cell someone lies dead on: nobody steps over a body, and a household would starve waiting to.
+      if (sim.city.tile[n] !== T.Floor || obj[n] !== O.None || sim.city.id[n] !== home || sim.body[n]) continue
       const far = apart(n, c) + sim.crowd[n]
       if (far < least) { least = far; beside = n }
     }

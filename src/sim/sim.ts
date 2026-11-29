@@ -13,7 +13,7 @@ import { HEART_P, collapse, guard, medic, staff, ward } from './medic.ts'
 import { FIRE_EVERY, SPRAY_TICKS, ablaze, alight, build, burnTick, dropJob, enlistBrigade, firefighter, frenzy, isBuilder, seeFire, sendBrigade, takeJob } from './fire.ts'
 import { MAX_SQUADS, command, meetArmy, soldier, toTheEdge } from './army.ts'
 import { ARMS_PER_OFFICER, MUSTER_FLEE, RAID_FLEE, RAID_HOLD, armUp, atRack, raids } from './armory.ts'
-import { INMATES_MIN, INMATES_PER, MENACE_DAYS, MENACE_SHARE, A, ACT, ALARM_TICKS, AWARE_TICKS, BH, BITE_SLOW_MAX, BLOCKED_RANDOM, BLOCKED_REPLAN, BW, CAUSE, DAY_TICKS, DISPATCH_EVERY, EV, FEAR_HALF, FEAR_UNIT, FEAR_W, FIREFIGHTERS, FLASH_TICKS, GUARDS, IDLE_SHUFFLE, MAX_EVENTS, MEDICS, NEVER, OLD_AGE, OLD_EVERY, POLICE, POLL, S, REST_BED, REST_FLOOR, SCAN, SCARE_FADE, SCARE_HOME, SCARE_MAX, SIGHT, SPARE, STARVING, TIRED, TIRED_MAX, START_HOUR, TICKS_PER_HOUR, TRIP, ZOMBIE_FOOD, apart, bucketOf, dayOf, inMap, isNight, isOld, hourOf, type Sim, SHOTGUN_SHARE } from './state.ts'
+import { HUNGRY, INMATES_MIN, INMATES_PER, MENACE_DAYS, MENACE_SHARE, A, ACT, ALARM_TICKS, AWARE_TICKS, BH, BITE_SLOW_MAX, BLOCKED_RANDOM, BLOCKED_REPLAN, BW, CAUSE, DAY_TICKS, DISPATCH_EVERY, EV, FEAR_HALF, FEAR_UNIT, FEAR_W, FIREFIGHTERS, FLASH_TICKS, GUARDS, IDLE_SHUFFLE, MAX_EVENTS, MEDICS, NEVER, OLD_AGE, OLD_EVERY, POLICE, POLL, S, REST_BED, REST_FLOOR, SCAN, SCARE_FADE, SCARE_HOME, SCARE_MAX, SIGHT, SPARE, STARVING, TIRED, TIRED_MAX, START_HOUR, TICKS_PER_HOUR, TRIP, ZOMBIE_FOOD, apart, bucketOf, dayOf, inMap, isNight, isOld, hourOf, type Sim, SHOTGUN_SHARE } from './state.ts'
 
 export * from './state.ts'
 
@@ -408,7 +408,9 @@ function barred(sim: Sim, i: number, n: number): boolean {
   if (sim.zed[n] || sim.line[n] || sim.fire[n]) return true
   const b = sim.body[n] - 1
   if (b < 0 || sim.was[b] === A.Zombie || isDoor(sim.city.tile[n])) return false
-  return sim.kind[i] === A.Civ && !sim.armed[i] && !sim.crook[i] && sim.state[i] !== S.Flee
+  // Not in the spec: hunger gets the better of it. A body on the one way to a front door, or beside a fridge, kept a
+  // whole household from its food till it starved on the step.
+  return sim.kind[i] === A.Civ && !sim.armed[i] && !sim.crook[i] && sim.state[i] !== S.Flee && sim.food[i] >= HUNGRY
 }
 
 // The hospital's rooms that are wards: where its beds are, the medics are based and the bitten are brought. Its reception and
@@ -673,8 +675,14 @@ function poll(sim: Sim, i: number): void {
   if (sim.tick < sim.until[i]) return
   if (sim.builder[i] && state === S.Idle && !night && sim.damage.length && takeJob(sim, i)) return
   // Lockdown, ruin, a panic or a fright past the line: home is where one wants to be.
-  const indoors = sim.locked || sim.ruin || sim.fear >= FEAR_LOCK || sim.fright[i] > SCARE_HOME
-  const working = !night && !indoors && work !== NONE && now >= sim.wake[i] && now < sim.back[i]
+  // (Not in the spec: the city's fear keeps people home only once there is an outbreak to be afraid of. In peace a bad
+  // fire or a murder could frighten the whole city indoors for days, and with nobody at work the care homes starved.)
+  const indoors = sim.locked || sim.ruin || (sim.outbreak && sim.fear >= FEAR_LOCK) || sim.fright[i] > SCARE_HOME
+  // Not in the spec: nobody goes to work a day from starving, or too tired to stand. With a long way to go and a slow
+  // walk for being tired, a worker could spend every hour between the job and the road, never home long enough to
+  // eat or sleep, and starve with food in the fridge and coins in the purse. Such a day is spent at home instead.
+  const spent = sim.food[i] < STARVING || sim.tired[i] >= TIRED_MAX
+  const working = !night && !indoors && !spent && work !== NONE && now >= sim.wake[i] && now < sim.back[i]
   const want = working ? work : home
   // Nobody is sent into a building that burns, home or work: they wait where they are till it is cold.
   if (here !== want && sim.blaze.length && ablaze(sim, want)) return
