@@ -460,16 +460,20 @@ async function start(asked: Start): Promise<void> {
   }
   // Pause and resume: back to the speed it ran at.
   let resumeAt = SPEED_START
+  // Over: the zone sterilised, or nobody left. The clock has stopped for good, and no key or button starts it again.
+  let ended = false
   const pause = (): void => {
     if (speedBox.selectedIndex) { resumeAt = speedBox.selectedIndex; speedBox.selectedIndex = 0 } else speedBox.selectedIndex = resumeAt
     pace()
   }
   function pace(): void {
+    if (ended) speedBox.selectedIndex = 0
     const speed = SPEEDS[speedBox.selectedIndex]
-    say($('pace'), speed ? `${speed}×` : t('paused'))
+    say($('pace'), speed ? `${speed}×` : t(ended ? 'Game over' : 'paused'))
     $('when').dataset.pace = speed > 1 ? 'fast' : speed ? 'play' : 'paused'
     $('pause').setAttribute('aria-pressed', String(!speed))
-    $('paused').hidden = speed > 0
+    // A game that is over is not paused: its own notice says so.
+    $('paused').hidden = speed > 0 || ended
     speedButtons.forEach((button, k) => button.setAttribute('aria-pressed', String(k === speedBox.selectedIndex)))
     // The menu's button shows a speed picked from it.
     const beyond = narrow.matches ? speed > 0 : speedBox.selectedIndex > SPEEDS_SHOWN
@@ -959,13 +963,14 @@ async function start(asked: Start): Promise<void> {
   }
 
   // The end (spec §17): nobody alive after an outbreak with the army not in the city, or the zone sterilised.
-  let ended = false
   const finish = (): void => {
     const sterile = sim.army === 3
     if (ended || !(sterile || (sim.outbreak && sim.alive === 0 && sim.army !== 1 && sim.army !== 2))) return
     ended = true
-    speedBox.selectedIndex = 0
     pace()
+    for (const button of $('speeds').querySelectorAll('button')) button.disabled = true
+    // There is nothing to come back to: the game put away is dropped, and no more are.
+    dropGame()
     say($('end-text'), t(sterile ? 'Zone sterilised' : 'No survivors'))
     $('end').hidden = false
   }
@@ -1183,7 +1188,7 @@ async function start(asked: Start): Promise<void> {
   loading.hidden = true
   let keptAt = -1
   const keep = (): void => {
-    if (sim.tick === keptAt) return
+    if (ended || sim.tick === keptAt) return
     keptAt = sim.tick
     const game: KeptGame = { save: snapshot(sim, desk), view: { ...view }, posts: timeline }
     keepGame({ start: { ...asked, resume: false }, tick: sim.tick, alive: sim.alive }, game).catch(error => console.error(error))
