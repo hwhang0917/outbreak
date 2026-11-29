@@ -483,7 +483,7 @@ export function postText(post: Post): string {
   if (language === 'en') return post.text
   const hour = `${t(post.hour < 12 ? 'am' : 'pm')} ${post.hour % 12 || 12}시`
   const text = t(post.line).replace('{where}', t(post.where)).replace('{job}', t(post.job)).replace('{first}', post.first).replace('{hour}', hour)
-  return post.shout ? `${text}!!!` : text
+  return `${post.shout ? `${text}!!!` : text}${post.emoji ? ` ${post.emoji}` : ''}`
 }
 // A headline in the language of the page, its figures put back where the line has them.
 // The story under a headline, in the language of the page.

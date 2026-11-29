@@ -68,6 +68,26 @@ export const MOOD = {
 } as const
 
 // `text` is the post in English; the line it was made from and what filled it are kept so the page can say it in another language.
+// Not in the spec: a post ends in an emoji this often, drawn from those that suit how it feels.
+export const EMOJI_P = 0.4
+export const EMOJI = {
+  plain: ['🙂', '👍', '✨', '😌', '🙃'], glad: ['😊', '🎉', '🙌', '💪', '😁', '🥳'], afraid: ['😱', '😨', '😰', '🏃', '💀', '🧟'],
+  sad: ['😢', '😞', '💔', '🥺', '😔'], hungry: ['🍞', '😩', '🥫', '😫'], angry: ['😠', '😤', '🤬', '👊'], fire: ['🔥', '🚒', '😱', '💨'],
+  hurt: ['🚑', '😵', '🩹', '💉'], armed: ['🔫', '😬', '🛡️'], work: ['☕', '💼', '😴', '🥱'], money: ['💸', '💰', '🤑'], watch: ['👀', '📸', '😮'],
+} as const
+const EV_FEEL: Partial<Record<number, keyof typeof EMOJI>> = {
+  [EV.Scared]: 'afraid', [EV.Bitten]: 'hurt', [EV.Cured]: 'glad', [EV.Gawk]: 'watch', [EV.Shop]: 'plain', [EV.Called]: 'afraid', [EV.Shot]: 'afraid',
+  [EV.Pickup]: 'hurt', [EV.Arrived]: 'work', [EV.Breach]: 'afraid', [EV.Hungry]: 'hungry', [EV.Loot]: 'sad', [EV.Looted]: 'angry', [EV.Starving]: 'hungry',
+  [EV.Arrested]: 'angry', [EV.Armed]: 'armed', [EV.Raided]: 'armed', [EV.RaidEmpty]: 'sad', [EV.CivShot]: 'armed', [EV.Paid]: 'money', [EV.Broke]: 'sad',
+  [EV.Crook]: 'angry', [EV.Haul]: 'glad', [EV.Break]: 'glad', [EV.Witness]: 'afraid', [EV.Collapse]: 'hurt', [EV.Revived]: 'glad', [EV.Lost]: 'sad',
+  [EV.Scavenged]: 'armed', [EV.Rescue]: 'glad', [EV.Fired]: 'afraid', [EV.Fire]: 'fire', [EV.Doused]: 'glad', [EV.Rebuilt]: 'glad', [EV.FireCall]: 'fire',
+}
+const MOOD_FEEL = { calm: 'plain', worried: 'afraid', doom: 'sad', rifles: 'armed' } as const
+const SEEN_FEEL = {
+  zombieShot: 'watch', zombieStarved: 'watch', shot: 'afraid', gunned: 'angry', murdered: 'afraid', starved: 'sad', heart: 'sad', eaten: 'afraid',
+  burned: 'fire', body: 'sad', fire: 'fire', zombie: 'afraid',
+} as const
+
 // What someone idle says of what they can see from where they stand: a body (by how it died), a fire, a zombie.
 export const SEEN = {
   zombieShot: ['one of those things is lying dead {where}. shot through', 'stepped around a dead one {where}. it still looks angry', 'someone put one down {where}. good', 'do they stay dead? this one {where} has not moved. I checked twice', 'a dead one {where}. it used to be somebody'],
@@ -88,7 +108,7 @@ export const SEE_R = 6
 export const SEE_ZOMBIE_R = 10
 export const SEEN_P = 0.75
 
-export type Post = { slot: number; text: string; tick: number; line: string; where: string; job: string; first: string; hour: number; shout: boolean }
+export type Post = { slot: number; text: string; tick: number; line: string; where: string; job: string; first: string; hour: number; shout: boolean; emoji: string }
 
 function whereOf(sim: Sim, i: number): string {
   const { tile, rooms } = sim.city
@@ -123,11 +143,13 @@ export function postFor(sim: Sim, ev: number, slot: number, roll: () => number):
   if (slot < 0 || roll() >= POST_P[ev]) return null
   const kind = sim.kind[slot]
   if (kind === A.Zombie || kind === A.None || (sim.crook[slot] === 2 && (ev === EV.Loot || ev === EV.Scavenged))) return null
-  let lines = LINES[ev]
+  let lines = LINES[ev], feel: keyof typeof EMOJI = EV_FEEL[ev] ?? 'plain'
   if (ev === EV.Mood) {
     const doom = sim.rank >= DOOM_RANK || sim.fear >= DOOM_FEAR
     const seen = roll() < SEEN_P ? witness(sim, slot) : null
-    lines = seen ? SEEN[seen] : doom ? (sim.tally[EV.Armed] + sim.tally[EV.Raided] > 0 && roll() < 0.5 ? MOOD.rifles : MOOD.doom) : sim.outbreak ? MOOD.worried : MOOD.calm
+    const mood = doom ? (sim.tally[EV.Armed] + sim.tally[EV.Raided] > 0 && roll() < 0.5 ? 'rifles' : 'doom') : sim.outbreak ? 'worried' : 'calm'
+    lines = seen ? SEEN[seen] : MOOD[mood]
+    feel = seen ? SEEN_FEEL[seen] : MOOD_FEEL[mood]
   }
   if (!lines) return null
   const hour = Math.floor(hourOf(sim.tick))
@@ -136,5 +158,8 @@ export function postFor(sim: Sim, ev: number, slot: number, roll: () => number):
   let text = line.replace('{where}', where).replace('{job}', job).replace('{first}', first).replace('{hour}', `${hour % 12 || 12}${hour < 12 ? 'am' : 'pm'}`)
   const shout = URGENT.has(ev) && roll() < SHOUT_P[sim.rank]
   if (shout) text = `${text.toUpperCase()}!!!`
-  return { slot, text, tick: sim.tick, line, where, job, first, hour, shout }
+  // An emoji on the end, now and then, to suit what is said.
+  const emoji = roll() < EMOJI_P ? EMOJI[feel][Math.floor(roll() * EMOJI[feel].length)] : ''
+  if (emoji) text = `${text} ${emoji}`
+  return { slot, text, tick: sim.tick, line, where, job, first, hour, shout, emoji }
 }
