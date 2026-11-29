@@ -105,6 +105,19 @@ const GRAIN_MIX = 0x9e3779b1
 // The convoy: so many vehicles drawn at most, and how fast a rotor turns (radians a tick).
 const VEHICLES_MAX = 64
 const ROTOR_SPIN = 1.3
+// A stove being cooked on: a flame under its pot and a little steam off it. Where the pot stands on the stove as it
+// is modelled (across, up, and towards its front), the flame's size and flicker, and the steam's puffs: how many,
+// how far they climb, how big they get and how many ticks the climb takes.
+const STOVES_MAX = 256
+const POT_AT = [0.18, 0.52, 0.02] as const
+const FLAME_SIZE = [0.27, 0.035, 0.27] as const
+const FLAME_FLICKER = 1.9
+const FLAME_COLOUR = '#ff9a2e'
+const STEAM_PUFFS = 3
+const STEAM_RISE = 0.7
+const STEAM_SIZE = [0.07, 0.2] as const
+const STEAM_TICKS = 22
+const STEAM_OFF_POT = 0.2
 // A helicopter's searchlight at night: how wide its spot on the ground, how far from under the helicopter the spot
 // swings and how fast (radians a tick), and how bright the beam and the spot.
 const SEARCH_SPOT = 2.2
@@ -195,6 +208,9 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
   for (let k = 0; k < FLAMES_MAX * TONGUES; k++) flames.setColorAt(k, tongue[k % TONGUES])
   const smoke = new InstancedMesh(new IcosahedronGeometry(0.5, 1), new MeshBasicMaterial({ color: '#2f2f33', transparent: true, opacity: 0.38, depthWrite: false }), SMOKE_MAX * PUFFS)
   const embers = new InstancedMesh(box, new MeshBasicMaterial({ color: '#ffd76a', transparent: true, blending: AdditiveBlending, depthWrite: false }), FLAMES_MAX * EMBERS)
+  const burners = new InstancedMesh(box, new MeshBasicMaterial({ color: FLAME_COLOUR }), STOVES_MAX)
+  const steam = new InstancedMesh(new IcosahedronGeometry(0.5, 1), new MeshBasicMaterial({ color: '#f2f2f2', transparent: true, opacity: 0.3, depthWrite: false }), STOVES_MAX * STEAM_PUFFS)
+  burners.frustumCulled = steam.frustumCulled = false
   const mist = new InstancedMesh(new IcosahedronGeometry(0.5, 1), new MeshBasicMaterial({ color: '#f4fbff', transparent: true, opacity: 0.5, depthWrite: false }), MIST_MAX * MIST_PUFFS)
   smoke.frustumCulled = embers.frustumCulled = mist.frustumCulled = false
   // Night: a pool of lamplight on the ground under every lamp, its head lit, and the floors of lit rooms.
@@ -296,7 +312,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
     barricade.setMatrixAt(k, at.matrix)
   })
   at.rotation.set(0, 0, 0)
-  scene.add(land, sky, sun, outdoors.group, walls, windows, doors, ...cracks, rubble, wrecks, roofs, beams, spots, furniture, lamps, folk.group, shots.mesh, rooms, pools, heads, fireGlow, flames, embers, smoke, mist, trucks, tanks, choppers, rotors, muzzles, barricade)
+  scene.add(land, sky, sun, outdoors.group, walls, windows, doors, ...cracks, rubble, wrecks, roofs, beams, spots, burners, steam, furniture, lamps, folk.group, shots.mesh, rooms, pools, heads, fireGlow, flames, embers, smoke, mist, trucks, tanks, choppers, rotors, muzzles, barricade)
 
   let roofed = true
   let quality = QUALITY.high
@@ -403,6 +419,9 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       renderer.setSize(canvas.clientWidth, canvas.clientHeight, false)
       folk.setFigures(quality.figures)
       smoke.visible = mist.visible = embers.visible = quality.haze
+      // What is on a stove goes under the roof with the stove.
+      burners.visible = furniture.visible
+      steam.visible = quality.haze && furniture.visible
       smears.mesh.visible = quality.soot
       grain(city, (land.material.map!.image as { data: Uint8Array }).data, sim, !quality.grain)
       land.material.map!.needsUpdate = true
@@ -531,6 +550,32 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       }
       smoke.count = puffs
       smoke.instanceMatrix.needsUpdate = true
+      // The stoves with a cook at them: the flame flickers under the pot, and steam climbs off it and thins out.
+      let lit = 0
+      for (let i = 0; i < sim.n && lit < STOVES_MAX; i++) {
+        const c = sim.pos[i]
+        if (sim.act[i] !== ACT.Cook || sim.kind[i] !== A.Civ || city.obj[c] !== O.Stove) continue
+        // The pot is to one side of the stove, which may be turned.
+        const turn = city.spin[c] * Math.PI / 2, cos = Math.cos(turn), sin = Math.sin(turn)
+        const x = c % W + 0.5 + POT_AT[0] * cos + POT_AT[2] * sin, z = Math.floor(c / W) + 0.5 - POT_AT[0] * sin + POT_AT[2] * cos
+        const flicker = 0.8 + 0.2 * Math.sin(t * FLAME_FLICKER + c)
+        at.position.set(x, POT_AT[1], z)
+        at.scale.set(FLAME_SIZE[0] * flicker, FLAME_SIZE[1], FLAME_SIZE[2] * flicker)
+        at.updateMatrix()
+        burners.setMatrixAt(lit, at.matrix)
+        for (let p = 0; p < STEAM_PUFFS; p++) {
+          const up = (t / STEAM_TICKS + p / STEAM_PUFFS + (c % 5) / 5) % 1
+          at.position.set(x, POT_AT[1] + STEAM_OFF_POT + up * STEAM_RISE, z)
+          // Swelling as it climbs, then gone to nothing at the top, since a puff cannot fade by itself.
+          at.scale.setScalar((STEAM_SIZE[0] + (STEAM_SIZE[1] - STEAM_SIZE[0]) * up) * Math.min(1, (1 - up) * 3))
+          at.updateMatrix()
+          steam.setMatrixAt(lit * STEAM_PUFFS + p, at.matrix)
+        }
+        lit++
+      }
+      burners.count = lit
+      steam.count = lit * STEAM_PUFFS
+      burners.instanceMatrix.needsUpdate = steam.instanceMatrix.needsUpdate = true
       // The convoy. A truck drives the ring to its entry point and parks, and a tank stands
       // by it. A helicopter flies in, hovers while its squad goes down the ropes, and flies off.
       let nTrucks = 0, nTanks = 0, nChoppers = 0
