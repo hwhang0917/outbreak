@@ -202,6 +202,11 @@ document.documentElement.toggleAttribute('data-mobile', mobile)
 const MOBILE_QUALITY = 'low', MOBILE_SIZE: MapSize = 'small'
 // A drawer's handle moved less than this many pixels was tapped, not pulled.
 const DRAWER_PULL = 24
+// Let go, a drawer settles in this long (as its style has it); it goes to the whole screen, or away, once pulled this
+// share of the way there; and one opened already full is taken to stand this much of the screen high.
+const DRAWER_SETTLE_MS = 220
+const DRAWER_SNAP = 0.35
+const DRAWER_OWN = 0.6
 // The windows that stay live as drawers: the rest stop the clock while they are up.
 const LIVE_DRAWERS = new Set(['person', 'stock', 'social'])
 
@@ -416,14 +421,41 @@ async function start(asked: Start): Promise<void> {
       const grip = make('div', '', 'grip')
       grip.setAttribute('role', 'button')
       grip.setAttribute('aria-label', t('Make this fill the screen'))
-      let from = 0
-      grip.onpointerdown = e => { from = e.clientY; grip.setPointerCapture(e.pointerId) }
-      grip.onpointerup = e => {
-        const pulled = e.clientY - from, full = win.classList.contains('full')
-        if (Math.abs(pulled) < DRAWER_PULL) win.classList.toggle('full')
-        else if (pulled < 0) win.classList.add('full')
-        else if (full) win.classList.remove('full')
-        else win.close()
+      // The drawer follows the finger on its handle, and let go it settles: high up, to the whole screen; low
+      // down, away; between, back to its own size. A tap is a pull up, or back down from full.
+      let from = 0, began = 0, own = 0, held = false
+      const settle = (to: 'full' | 'own' | 'shut'): void => {
+        win.classList.remove('dragging')
+        win.classList.add('settling')
+        win.style.height = `${to === 'full' ? innerHeight : to === 'own' ? own : 0}px`
+        setTimeout(() => {
+          win.classList.remove('settling')
+          win.style.height = ''
+          win.classList.toggle('full', to === 'full')
+          if (to === 'shut') win.close()
+        }, DRAWER_SETTLE_MS)
+      }
+      grip.onpointerdown = e => {
+        from = e.clientY
+        began = win.getBoundingClientRect().height
+        // Its own size is what it stands at when it is not filling the screen.
+        if (!win.classList.contains('full')) own = began
+        else if (!own) own = innerHeight * DRAWER_OWN
+        held = true
+        win.classList.add('dragging')
+        grip.setPointerCapture(e.pointerId)
+      }
+      grip.onpointermove = e => { if (held) win.style.height = `${Math.min(innerHeight, Math.max(0, began - (e.clientY - from)))}px` }
+      grip.onpointerup = grip.onpointercancel = e => {
+        if (!held) return
+        held = false
+        const pulled = e.clientY - from, height = began - pulled, full = win.classList.contains('full')
+        // By the way it was pulled and how far it has come of the way between its own size and the whole screen.
+        const rise = (height - own) / Math.max(1, innerHeight - own)
+        if (Math.abs(pulled) < DRAWER_PULL) settle(full ? 'own' : 'full')
+        else if (pulled < 0) settle(full || rise > DRAWER_SNAP ? 'full' : 'own')
+        else if (full && rise > 1 - DRAWER_SNAP) settle('full')
+        else settle(height < own * (1 - DRAWER_SNAP) ? 'shut' : 'own')
       }
       win.prepend(grip)
       win.addEventListener('close', () => win.classList.remove('full'))
