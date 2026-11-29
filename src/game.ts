@@ -232,6 +232,7 @@ const slide = (box: HTMLInputElement, value: number, most: number): void => {
 }
 segment(sizeBox)
 segment($<HTMLSelectElement>('opt-language'))
+segment($<HTMLSelectElement>('opt-quality'))
 // The language can be picked in the options and in the New Game window, which is the first thing a visitor sees:
 // either changes both, the page's fixed text at once, and the game's own labels if one is running.
 const languageBoxes = [$<HTMLSelectElement>('opt-language'), $<HTMLSelectElement>('setup-language')]
@@ -983,6 +984,13 @@ async function start({ seed, people, police }: Start): Promise<void> {
 
   // The options: kept in the browser, applied at once. A change of language redraws
   // everything the page has written.
+  // Quality: a row of four, low to ultra.
+  const qualityBox = $<HTMLSelectElement>('opt-quality')
+  ;[...qualityBox.options].forEach(option => { option.dataset.en ??= option.text })
+  qualityBox.value = options.quality
+  redraw(qualityBox)
+  scene.setQuality(options.quality)
+  qualityBox.onchange = () => { options.quality = qualityBox.value as typeof options.quality; saveOptions(options); scene.setQuality(options.quality); paint() }
   const roofsBox = $<HTMLInputElement>('opt-roofs')
   roofsBox.checked = options.roofs
   scene.setRoofs(options.roofs)
@@ -995,6 +1003,7 @@ async function start({ seed, people, police }: Start): Promise<void> {
     $('counts').replaceChildren()
     for (const { b, el } of named) el.textContent = t(KIND_NAME[b.kind]!)
     ;[...sizeBox.options].forEach(option => { option.text = t(SIZE_NAME[option.value as MapSize]) })
+    ;[...qualityBox.options].forEach(option => { option.text = t(option.dataset.en!) })
     for (const select of segments.keys()) redraw(select)
     $('seed-label').textContent = `${t('seed')} ${seed}`
     $('feed').dataset.empty = t('No posts yet.')

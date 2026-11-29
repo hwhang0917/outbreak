@@ -27,6 +27,8 @@ const DOT_ZOOM = 1.2
 // A dot's width in cells, and the least it is in pixels; and how high off the ground it sits.
 const DOT_CELLS = 0.7
 const DOT_PX_MIN = 2
+// And the most: on the lowest quality people stay dots close in too, and a dot should stay a dot.
+const DOT_PX_MAX = 7
 const DOT_Y = 0.5
 const POOLS_MAX = 8000
 // A pool of blood is a splash, not a disc: a lobed, ragged rim with a few drops flung clear of it. One shape, turned
@@ -144,10 +146,12 @@ const ZOMBIE = rgb(PALETTE.zombie)
 const JUMPSUIT = ['#ffc98a', '#ffa64d', '#f07f1e', '#c2560a'].map(hex => [rgb(hex), rgb(hex).map(v => v * 0.82) as [number, number, number], rgb(hex)])
 const STRAIN = { runner: rgb(PALETTE.runner), instant: rgb(PALETTE.instant), swarm: rgb(PALETTE.swarm) }
 
+// How people are drawn: a dot each; legs, body and head; or all of them, arms and hair and what they hold.
+export type Figures = 'dots' | 'plain' | 'full'
 type Part = { mesh: InstancedMesh; m: Float32Array; c: Float32Array }
 
 // `where` is where a slot's figure was last drawn (x, z on the ground): the ring and the camera go by it.
-export async function people(sim: Sim): Promise<{ group: Group; update(alpha: number, zoom: number): void; where(slot: number): [number, number]; works: number[]; meshes: InstancedMesh[] }> {
+export async function people(sim: Sim): Promise<{ group: Group; update(alpha: number, zoom: number): void; where(slot: number): [number, number]; works: number[]; meshes: InstancedMesh[]; setFigures(mode: Figures): void; dotted(zoom: number): boolean }> {
   const slots = sim.kind.length
   const { tile, obj } = sim.city
   // A box hanging from its pivot (a limb) and one standing on it (a torso, a head).
@@ -201,6 +205,8 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
   // Where each stood a tick ago and stands now, to glide between; and the way each faces.
   const from = new Int32Array(slots).fill(-1), to = new Int32Array(slots).fill(-1), yaw = new Float32Array(slots)
   let seen = -1
+  // How much of a figure is drawn at all, by the quality asked for.
+  let figures: Figures = 'full'
   // The cells being mended this frame and how far along each is (0 to 1), in pairs.
   const works: number[] = []
   // Per cell, the frame in which a sleeper last took its lower berth.
@@ -227,16 +233,18 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
     group,
     where: slot => [drawnX[slot], drawnZ[slot]],
     works,
+    setFigures(mode) { figures = mode },
+    dotted: zoom => figures === 'dots' || zoom < DOT_ZOOM,
     meshes: [...coarse, ...fine].map(p => p.mesh),
     update(alpha, zoom) {
-      const n = sim.n, detail = zoom >= DETAIL_ZOOM
+      const n = sim.n, detail = figures === 'full' && zoom >= DETAIL_ZOOM
       if (sim.tick !== seen) {
         seen = sim.tick
         for (let i = 0; i < n; i++) { from[i] = to[i] < 0 ? sim.pos[i] : to[i]; to[i] = sim.pos[i] }
       }
       frame++
       works.length = 0
-      const far = zoom < DOT_ZOOM
+      const far = figures === 'dots' || zoom < DOT_ZOOM
       for (const p of coarse) { p.mesh.count = n; p.mesh.visible = !far }
       for (const p of fine) { p.mesh.count = n; p.mesh.visible = detail }
       dots.visible = far
@@ -260,7 +268,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         }
         dots.geometry.setDrawRange(0, count)
         dotAt.needsUpdate = dotColour.needsUpdate = true
-        dotLook.size = Math.max(DOT_PX_MIN, DOT_CELLS * TILE * zoom) * devicePixelRatio
+        dotLook.size = Math.min(DOT_PX_MAX, Math.max(DOT_PX_MIN, DOT_CELLS * TILE * zoom)) * devicePixelRatio
         return
       }
       const t = sim.tick + alpha

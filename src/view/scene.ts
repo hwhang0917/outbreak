@@ -8,7 +8,7 @@ import { CAUSE, hourOf, lightLevel, type Sim } from '../sim/sim.ts'
 import { TILE, cameraSide, type View } from './iso.ts'
 import { buildings, scatter } from './buildings.ts'
 import { props } from './props.ts'
-import { CHOPPER_Y, DROP_TICKS, people, splash } from './people.ts'
+import { CHOPPER_Y, DROP_TICKS, people, splash, type Figures } from './people.ts'
 import { model } from './props.ts'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { CHOPPER_TICKS, entries } from '../sim/army.ts'
@@ -20,6 +20,15 @@ const MAX_PIXEL_RATIO = 2
 const BACKGROUND = '#0c0c10'
 // Below this zoom a building is a roof; from it on, low walls and the furniture inside.
 export const ROOF_ZOOM = 1.5
+// The quality settings, from a slow machine's to a fast one's: the most device pixels drawn to a CSS pixel, how people
+// are drawn, and whether there is smoke and mist, night lighting, soot, plants, and grain in the ground.
+export type Quality = 'low' | 'mid' | 'high' | 'ultra'
+const QUALITY: Record<Quality, { ratio: number; figures: Figures; haze: boolean; lights: boolean; soot: boolean; plants: boolean; grain: boolean }> = {
+  low: { ratio: 1, figures: 'dots', haze: false, lights: false, soot: false, plants: false, grain: false },
+  mid: { ratio: 1.25, figures: 'plain', haze: false, lights: true, soot: true, plants: true, grain: true },
+  high: { ratio: 2, figures: 'full', haze: true, lights: true, soot: true, plants: true, grain: true },
+  ultra: { ratio: 4, figures: 'full', haze: true, lights: true, soot: true, plants: true, grain: true },
+}
 // Soot on a burnt floor: how dark the floor itself goes, and the smear over it: how solid, how high, how big by its cell, and how many at most.
 const SCORCH = 0.72
 const SOOT_OPACITY = 0.34
@@ -118,6 +127,8 @@ export type CityView = {
   render(view: View, chosen: number, alpha: number, mark: number, thumb?: HTMLCanvasElement): void
   // Whether buildings are roofed over when the view is far out (an option of the page's).
   setRoofs(on: boolean): void
+  // How much is drawn, for slower machines: sharpness, how people are drawn, smoke and mist, the lights of the night, soot, plants and the ground's grain.
+  setQuality(level: Quality): void
   // The cell a tool would act on, boxed in the tool's colour round whatever stands there; a negative cell clears it.
   hover(cell: number, colour?: string): void
   // Where a slot's figure was last drawn, on the ground.
@@ -264,6 +275,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
   scene.add(land, sky, sun, outdoors.group, walls, windows, doors, rubble, wrecks, roofs, furniture, lamps, folk.group, shots.mesh, rooms, pools, heads, fireGlow, flames, embers, smoke, mist, trucks, tanks, choppers, rotors, muzzles, barricade)
 
   let roofed = true
+  let quality = QUALITY.high
   // The chosen person or thing is outlined in white: its own model drawn again over the finished picture, first in flat
   // white a few pixels out every way round, then as itself on top. It is drawn last and over everything, so the line
   // shows through a wall.
@@ -289,7 +301,8 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       const thing = chosen < 0 && mark >= 0 ? stand(mark) : undefined
       rimmed = chosen >= 0 ? folk.meshes.map(mesh => rimOf(mesh, chosen)) : thing ? [rimOf(thing[0], thing[1])] : []
     }
-    if (!rimmed.length) return false
+    // People drawn as dots have no model to trace.
+    if (!rimmed.length || (chosen >= 0 && folk.dotted(zoom))) return false
     // So far across the screen and up it, in the world: the camera's own right and up.
     const e = camera.matrixWorld.elements, reach = OUTLINE_PX / (TILE * zoom)
     for (const l of rimmed) {
@@ -360,6 +373,16 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       return [(spot.x + 1) / 2 * canvas.clientWidth, (1 - spot.y) / 2 * canvas.clientHeight]
     },
     setRoofs(on) { roofed = on },
+    setQuality(level) {
+      quality = QUALITY[level]
+      renderer.setPixelRatio(Math.min(devicePixelRatio, quality.ratio))
+      renderer.setSize(canvas.clientWidth, canvas.clientHeight, false)
+      folk.setFigures(quality.figures)
+      smoke.visible = mist.visible = embers.visible = quality.haze
+      smears.mesh.visible = quality.soot
+      grain(city, (land.material.map!.image as { data: Uint8Array }).data, sim, !quality.grain)
+      land.material.map!.needsUpdate = true
+    },
     hover(cell, colour) {
       aim.visible = cell >= 0
       if (cell < 0) return
@@ -379,7 +402,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       sim.changed.length = 0
       // A stain, a broken door or a hole is a new colour on the ground.
       if (sim.repaint) {
-        grain(city, (land.material.map!.image as { data: Uint8Array }).data, sim)
+        grain(city, (land.material.map!.image as { data: Uint8Array }).data, sim, !quality.grain)
         land.material.map!.needsUpdate = true
         sim.repaint = false
       }
@@ -401,7 +424,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
         spare.updateMatrix()
         courses.put(c, spare.matrix)
       }
-      outdoors.update(!roofs.visible)
+      outdoors.update(!roofs.visible && quality.plants)
       // A shot is a moment: its line, and the flame at the muzzle, show for a tick or two only.
       young.length = 0
       for (let k = 0; k < sim.flashes.length; k += 3) if (sim.tick - sim.flashes[k + 2] <= SHOT_TICKS) young.push(sim.flashes[k], sim.flashes[k + 1], sim.flashes[k + 2])
@@ -522,10 +545,10 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       for (const mesh of [trucks, tanks, choppers, rotors]) mesh.instanceMatrix.needsUpdate = true
       barricade.visible = sim.army >= 2
       const level = lightLevel(hourOf(sim.tick))
-      pools.visible = heads.visible = level > 0
+      pools.visible = heads.visible = level > 0 && quality.lights
       lampLight.opacity = LAMP_GLOW[level]
       // Indoors the lights are on from the evening, where there is a floor to see them on.
-      rooms.visible = ROOM_GLOW[level] > 0 && !roofs.visible
+      rooms.visible = ROOM_GLOW[level] > 0 && !roofs.visible && quality.lights
       roomLight.opacity = ROOM_GLOW[level]
       const day = 1 - NIGHT_WASH[level]
       land.material.color.setScalar(day)
@@ -617,10 +640,10 @@ function lamplight(city: City): DataTexture {
 
 // The ground's colours with a little grain: each cell a touch lighter or darker than its
 // neighbours, by its place, so grass, tarmac and floors are not flat sheets of one colour.
-function grain(city: City, pixels: Uint8Array, sim?: Sim): Uint8Array {
+function grain(city: City, pixels: Uint8Array, sim?: Sim, flat = false): Uint8Array {
   const base = new Uint8Array(city.base.buffer), under = sim && new Uint8Array(sim.ground.buffer)
   for (let c = 0; c < W * H; c++) {
-    const by = 1 + ((Math.imul(c, GRAIN_MIX) >>> 24) / 255 - 0.5) * GRAIN
+    const by = flat ? 1 : 1 + ((Math.imul(c, GRAIN_MIX) >>> 24) / 255 - 0.5) * GRAIN
     // Under a body the cell keeps its own colour: the blood is the splash drawn over it, not a red square. A burnt body's cell stays charred.
     const burnt = sim !== undefined && sim.charred[c] === 1
     const from = under && (burnt || (sim.body[c] && sim.cause[sim.body[c] - 1] !== CAUSE.Burned)) ? under : base

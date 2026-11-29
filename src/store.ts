@@ -8,8 +8,8 @@ const START_KEY = 'outbreak.start'
 const OPTIONS_KEY = 'outbreak.options'
 
 export type Start = { seed: number; size: MapSize; people: number; police: number }
-export type Options = { labels: boolean; roofs: boolean; language: 'en' | 'ko' }
-const DEFAULT_OPTIONS: Options = { labels: true, roofs: true, language: 'en' }
+export type Options = { labels: boolean; roofs: boolean; quality: 'low' | 'mid' | 'high' | 'ultra'; language: 'en' | 'ko' }
+const DEFAULT_OPTIONS: Options = { labels: true, roofs: true, quality: 'high', language: 'en' }
 
 // Storage may be shut to the page (private windows, blocked site data): then nothing is kept.
 function read<V>(store: () => Storage, key: string): V | null {
