@@ -3,6 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- A phone or a small tablet (touch only, nothing to hover with, a narrow screen; a touchscreen laptop and a small
+       window on a desktop are neither) is marked here, before anything is drawn: marked by the game's script, which
+       takes a moment to load, the page showed the desktop's bars first. The script reads the mark. -->
+  <script>document.documentElement.toggleAttribute('data-mobile', matchMedia('(hover: none) and (pointer: coarse) and (max-width: 900px)').matches)</script>
   <title>Outbreak: a zombie outbreak in a living city</title>
   <meta name="description" content="A free isometric zombie simulation in your browser. Drop a zombie into a living city and watch the police, medics, fire brigade and army try to hold it.">
   <meta name="keywords" content="zombie simulation, city simulation, browser game, isometric, outbreak, sandbox, three.js">

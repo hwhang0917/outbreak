@@ -74,9 +74,6 @@ const HOUSEHOLD_BAR = 10
 const TOAST_MS = 3000
 // Under this width the bottom bar drops the news and every speed goes into the row's menu.
 const NARROW = '(max-width: 760px)'
-// A phone or a small tablet: touch only, with nothing to hover with, and a narrow screen. A touchscreen laptop and
-// a small window on a desktop are neither.
-const SMALL_SCREEN = '(hover: none) and (pointer: coarse) and (max-width: 900px)'
 // How often the game is put away while it runs; it is also put away as the page is hidden or left.
 const AUTOSAVE_MS = 30_000
 // The zoom a new game opens at, and the step of the population slider.
@@ -194,11 +191,10 @@ narrow.addEventListener('change', mark)
 mark()
 new ResizeObserver(() => document.documentElement.style.setProperty('--top-height', `${$('top').offsetHeight}px`)).observe($('top'))
 
-// A phone or a small tablet has an interface of its own (the page is marked for its styles): the tools along the
+// A phone or a small tablet has an interface of its own (the page marks itself as one, in its head, for its styles): the tools along the
 // bottom, everything else in the menu, windows as drawers up from the bottom, two fingers to zoom, no turning the
 // view. It starts on the lowest quality and the smallest map, which is what such a machine draws well.
-const mobile = matchMedia(SMALL_SCREEN).matches
-document.documentElement.toggleAttribute('data-mobile', mobile)
+const mobile = document.documentElement.hasAttribute('data-mobile')
 const MOBILE_QUALITY = 'low', MOBILE_SIZE: MapSize = 'small'
 // A drawer's handle moved less than this many pixels was tapped, not pulled.
 const DRAWER_PULL = 24
