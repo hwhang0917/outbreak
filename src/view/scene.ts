@@ -442,8 +442,9 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       furniture.visible = !roofs.visible
       for (const c of sim.changed) { setCell(c); relight(c); if (city.obj[c] === O.Debris) wreck(c); else mend(c); soot(c); strain(c, worn(c)); outdoors.scorch(c) }
       swing()
-      // The gates of the cells: open while anyone stands in one, gone once the zombies have it down.
-      sim.route.gates.forEach(({ inside, outside }, k) => swingGate(k, sim.crowd[inside] + sim.crowd[outside] > 0, sim.hp[inside] >= GATE_HP))
+      // The gates of the cells: open while one of the living stands in one (a zombie there is held by it, and it
+      // stays shut), gone once the zombies have it down.
+      sim.route.gates.forEach(({ inside, outside }, k) => swingGate(k, sim.crowd[inside] - sim.zed[inside] + sim.crowd[outside] - sim.zed[outside] > 0, sim.hp[inside] >= GATE_HP))
       // What the zombies are pounding at: a door shakes under it, a wall or a window cracks further.
       pounded.clear()
       for (let i = 0; i < sim.n; i++) if (sim.kind[i] === A.Zombie && sim.act[i] === ACT.Smash && sim.mark[i] !== sim.pos[i]) pounded.add(sim.mark[i])
