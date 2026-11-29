@@ -6,7 +6,7 @@ import { hash, int } from './rng.ts'
 import { find, nearest, ray } from './sense.ts'
 import { die, emit, go, spot } from './sim.ts'
 import {
-  A, ACT, CROP_RIPE, DAY_TICKS, BH, BUCKET, BW, CAUSE, EV, FOOD_FULL, HUNGRY, NEVER, S, SCAN, SCARE_HOME, SCARE_MAX, STARVING, TRIP, WITNESS_R, apart, dayOf,
+  A, ACT, CROP_RIPE, TICKS_PER_HOUR, DAY_TICKS, BH, BUCKET, BW, CAUSE, EV, FOOD_FULL, HUNGRY, NEVER, S, SCAN, SCARE_HOME, SCARE_MAX, STARVING, TRIP, WITNESS_R, apart, dayOf,
   hourOf, isOld, type Sim,
 } from './state.ts'
 import { call, reach, spread, wait } from './police.ts'
@@ -19,6 +19,62 @@ export const MEAL_PRICE = 3
 export const WAGE = [0, 12, 10, 10, 0, 0, 5, 10, 0, 0, 0, 0, 10, 10] as const
 export const PENSION = 4
 export const DOLE = 3
+// Not in the spec: money is neither made nor lost. The city's treasury starts with so much a resident and pays every
+// wage, pension and dole; each dawn the shops', cafés' and restaurants' takings go back to it, with a rent from each
+// resident by how well off their home is and a levy on what they have put by beyond a sum left free.
+export const TREASURY_PER_HEAD = 250
+export const RENT = [0, 1, 3] as const
+export const WEALTH_WAGE = [0.8, 1, 1.5] as const
+export const SAVINGS_FREE = 60
+export const SAVINGS_LEVY = 0.03
+// What the treasury can pay of a sum: all of it, or what is left.
+function draw(sim: Sim, amount: number): number {
+  const paid = Math.min(amount, sim.treasury)
+  sim.treasury -= paid
+  return paid
+}
+// Dawn, not in the spec: a room of the care home whose nurse has died, or never had one, is given the grown-up who
+// lives nearest and is free to take it: without a nurse nobody shops for its residents, and they starve.
+export function renurse(sim: Sim): void {
+  const { rooms } = sim.city
+  const nursed = new Uint8Array(rooms.length)
+  const fit = (i: number): boolean => sim.kind[i] === A.Civ && sim.state[i] !== S.Jailed && sim.age[i] >= WORKING[0] && sim.age[i] <= WORKING[1] && sim.home[i] !== NONE && rooms[sim.home[i]].kind === K.Home
+  for (let i = 0; i < sim.n; i++) if (sim.kind[i] === A.Civ && sim.work[i] !== NONE && rooms[sim.work[i]].kind === K.Senior) nursed[sim.work[i]] = 1
+  for (let r = 0; r < rooms.length; r++) {
+    if (rooms[r].kind !== K.Senior || nursed[r] || !sim.heads[r]) continue
+    let best = NONE, least = Infinity
+    for (const idle of [true, false]) {
+      for (let i = 0; i < sim.n; i++) {
+        if (!fit(i) || (sim.work[i] === NONE) !== idle || (sim.work[i] !== NONE && rooms[sim.work[i]].kind === K.Senior)) continue
+        const h = rooms[sim.home[i]], far = Math.abs(h.x - rooms[r].x) + Math.abs(h.y - rooms[r].y)
+        if (far < least) { least = far; best = i }
+      }
+      if (best !== NONE) break
+    }
+    if (best === NONE) return
+    sim.work[best] = r
+    // A day's hours, if they never had any.
+    if (!sim.back[best]) { sim.wake[best] = NURSE_HOURS[0] * TICKS_PER_HOUR; sim.back[best] = NURSE_HOURS[1] * TICKS_PER_HOUR }
+  }
+}
+const WORKING = [18, 64] as const
+const NURSE_HOURS = [8, 17] as const
+
+// Dawn: the day's takings out of every till but the care home's, and what each resident owes.
+export function dues(sim: Sim): void {
+  const { rooms, wealth } = sim.city
+  for (let r = 0; r < rooms.length; r++) {
+    if (!sim.till[r] || rooms[r].kind === K.Senior) continue
+    sim.treasury += sim.till[r]
+    sim.till[r] = 0
+  }
+  for (let i = 0; i < sim.n; i++) {
+    if (sim.kind[i] !== A.Civ || sim.home[i] === NONE || rooms[sim.home[i]].kind !== K.Home) continue
+    const due = Math.min(sim.money[i], RENT[wealth[sim.home[i]]] + Math.floor(Math.max(0, sim.money[i] - SAVINGS_FREE) * SAVINGS_LEVY))
+    sim.money[i] -= due
+    sim.treasury += due
+  }
+}
 export const START_MONEY = [10, 40] as const
 // Not in the spec: how much of that a poor, a middling and a rich home's people start with.
 export const WEALTH_MONEY = [0.5, 1, 2] as const
@@ -163,7 +219,7 @@ function eat(sim: Sim, i: number): void {
 // The pay a day brings to those without a job: a pension to the old, the dole to the rest.
 export function dawnPay(sim: Sim, i: number): void {
   sim.paid[i] = dayOf(sim.tick)
-  const amount = isOld(sim.age[i]) ? PENSION : DOLE
+  const amount = draw(sim, isOld(sim.age[i]) ? PENSION : DOLE)
   if (inCare(sim, i)) sim.till[sim.home[i]] += amount
   else sim.money[i] += amount
   emit(sim, EV.Paid, i)
@@ -181,7 +237,9 @@ export function clockIn(sim: Sim, i: number): void {
   const day = dayOf(sim.tick), kind = sim.city.rooms[sim.work[i]].kind
   if (sim.paid[i] === day || sim.ruin) return
   sim.paid[i] = day
-  sim.money[i] += WAGE[kind]
+  // The better-off are better paid for the same day: it is why they are better off, and what pays their rent.
+  const home = sim.home[i]
+  sim.money[i] += draw(sim, Math.round(WAGE[kind] * (home !== NONE && sim.city.rooms[home].kind === K.Home ? WEALTH_WAGE[sim.city.wealth[home]] : 1)))
   emit(sim, EV.Arrived, i)
   if (kind === K.Farm) sim.haul[i] = FARM_YIELD
 }

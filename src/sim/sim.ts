@@ -8,7 +8,7 @@ import { nearest, ray, rebuild } from './sense.ts'
 import { call, dispatch, enlist, jailed, officer, rank, spectate } from './police.ts'
 import { hive, zombie } from './zombie.ts'
 import { feedInmate, lodge, supply } from './duty.ts'
-import { arms, buyCoffee, chores, clockIn, coffeeRun, dineOut, isCook, openVenues, sitDown, dawnPay, deliver, grow, lunch, nurse, sow, provide, provision, take, unload, unloadHaul } from './life.ts'
+import { TREASURY_PER_HEAD, dues, renurse, arms, buyCoffee, chores, clockIn, coffeeRun, dineOut, isCook, openVenues, sitDown, dawnPay, deliver, grow, lunch, nurse, sow, provide, provision, take, unload, unloadHaul } from './life.ts'
 import { HEART_P, collapse, guard, medic, staff, ward } from './medic.ts'
 import { FIRE_EVERY, SPRAY_TICKS, ablaze, alight, build, burnTick, dropJob, enlistBrigade, firefighter, frenzy, isBuilder, seeFire, sendBrigade, takeJob } from './fire.ts'
 import { MAX_SQUADS, command, meetArmy, soldier, toTheEdge } from './army.ts'
@@ -60,9 +60,11 @@ export const MOOD_P = 0.001
 export const ARMED_BODY = 3
 // Where a grown-up works, by the zone of their home, as [kind, weight]; NONE is no job.
 const WORK_ODDS = [
-  [[NONE, 30], [K.Office, 50], [K.Shop, 20], [K.Senior, 3], [K.Cafe, 4], [K.Restaurant, 7]],
-  [[NONE, 45], [K.Office, 35], [K.Shop, 20], [K.Senior, 4], [K.Cafe, 3], [K.Restaurant, 5]],
-  [[NONE, 50], [K.Shop, 10], [K.Farm, 40], [K.Senior, 1], [K.Cafe, 1], [K.Restaurant, 2]],
+  // (The spec has three to five in ten without a job; with every job that is asked for now found, that left half the
+  // city idle. One or two in ten keep house or are between jobs.)
+  [[NONE, 12], [K.Office, 50], [K.Shop, 20], [K.Senior, 3], [K.Cafe, 4], [K.Restaurant, 7]],
+  [[NONE, 15], [K.Office, 35], [K.Shop, 20], [K.Senior, 4], [K.Cafe, 3], [K.Restaurant, 5]],
+  [[NONE, 18], [K.Shop, 10], [K.Farm, 40], [K.Senior, 1], [K.Cafe, 1], [K.Restaurant, 2]],
 ] as const
 // The furniture a worker goes to stand on, by the kind of room (spec §1.4).
 const SEAT: Partial<Record<number, number>> = {
@@ -118,7 +120,7 @@ export function createSim(city: City, { hour = START_HOUR, police = POLICE, medi
     alive: 0, infected: 0, zombies: 0, police: 0, medics: 0, guards: 0, dead: 0, midX: 0, midY: 0,
     toll: new Int32Array(Object.keys(CAUSE).length), tally: new Int32Array(FEAR_W.length), fear: 0, events: [],
     downs: [], restrained: [], bodies: [], free: [],
-    rack: city.obj.indexOf(O.Rack), arms: ARMS_PER_OFFICER * police, shotguns: Math.round(ARMS_PER_OFFICER * police * SHOTGUN_SHARE), callup: false, guards0: 0, police0: police, breakOut: false,
+    rack: city.obj.indexOf(O.Rack), treasury: 0, arms: ARMS_PER_OFFICER * police, shotguns: Math.round(ARMS_PER_OFFICER * police * SHOTGUN_SHARE), callup: false, guards0: 0, police0: police, breakOut: false,
     rank: 0, locked: false, ruin: false, outbreak: false,
     calls: [], flashes: [], changed: [], repaint: false,
     runner: false, instant: false, swarm: false, hivePrey: NONE, hiveSeen: -NEVER, heading: NONE, headingAt: -NEVER,
@@ -127,6 +129,7 @@ export function createSim(city: City, { hour = START_HOUR, police = POLICE, medi
   }
   populate(sim, ask)
   provision(sim)
+  sim.treasury = TREASURY_PER_HEAD * sim.n
   imprison(sim)
   sow(sim)
   openVenues(sim)
@@ -264,29 +267,37 @@ function populate(sim: Sim, ask: number): void {
   // Every room of the care home has its nurse, and she lives near: one who crossed the
   // city would arrive after the shops shut, and her residents would go hungry.
   for (const r of byKind.get(K.Senior) ?? []) {
+    if (staff[r]) continue
+    // Someone without a job for choice; with everyone in work, whoever lives nearest leaves theirs for it.
     let best = NONE, least = Infinity
-    for (const i of workers) {
-      const h = rooms[sim.home[i]]
-      const far = Math.abs(h.x - rooms[r].x) + Math.abs(h.y - rooms[r].y)
-      if (sim.work[i] === NONE && far < least) { least = far; best = i }
+    for (const idle of [true, false]) {
+      for (const i of workers) {
+        const h = rooms[sim.home[i]]
+        const far = Math.abs(h.x - rooms[r].x) + Math.abs(h.y - rooms[r].y)
+        if ((sim.work[i] === NONE) === idle && (sim.work[i] === NONE || rooms[sim.work[i]].kind !== K.Senior) && far < least) { least = far; best = i }
+      }
+      if (best !== NONE) break
     }
     if (best === NONE) break
+    if (sim.work[best] !== NONE) staff[sim.work[best]]--
     staff[r]++
     sim.work[best] = r
     sim.wake[best] = Math.round((WAKE[0] + rng() * WAKE[1]) * TICKS_PER_HOUR)
     sim.back[best] = Math.round((BACK[0] + rng() * BACK[1]) * TICKS_PER_HOUR)
   }
-  for (const i of workers) {
-    if (sim.work[i] !== NONE) continue
+  const employ = (i: number): void => {
+    if (sim.work[i] !== NONE) return
     const kind = pick(rng, WORK_ODDS[buildings[rooms[sim.home[i]].building].zone])
-    if (kind === NONE) continue
+    if (kind === NONE) return
     hire(i, kind)
     // Not in the spec: with desks and counters now rationed, the three places drawn are often full. Rather than no job
     // at all, anywhere of that kind with room, and failing that the fields, which always want hands and feed the city.
     if (sim.work[i] === NONE) hire(i, kind, true)
     if (sim.work[i] === NONE && kind !== K.Farm) hire(i, K.Farm, true)
   }
-  for (const i of students) hire(i, K.College)
+  for (const i of workers) employ(i)
+  // The college has a desk for some of the young; the rest look for work like anyone.
+  for (const i of students) { hire(i, K.College); if (sim.work[i] === NONE) hire(i, K.College, true); if (sim.work[i] === NONE) employ(i) }
 
   const night = isNight(hourOf(sim.tick))
   for (let i = 0; i < sim.n; i++) {
@@ -532,6 +543,9 @@ export function die(sim: Sim, i: number, cause: number): void {
   if (sim.line[c] && sim.state[i] === S.Hold) sim.line[c] = 0
   if (--sim.crowd[c] === 0 && tile[c] === T.DoorOpen) setTile(sim, c, T.DoorClosed)
   sim.was[i] = kind
+  // What was in the purse goes to the city.
+  sim.treasury += sim.money[i]
+  sim.money[i] = 0
   sim.kind[i] = A.None
   sim.state[i] = S.Idle
   sim.cause[i] = cause
@@ -824,7 +838,7 @@ export function step(sim: Sim): void {
   sim.night = isNight(hourOf(tick))
   rebuild(sim)
   // The canteens' delivery, at six each morning.
-  if (tick % DAY_TICKS === SUPPLY_HOUR * TICKS_PER_HOUR) supply(sim)
+  if (tick % DAY_TICKS === SUPPLY_HOUR * TICKS_PER_HOUR) { supply(sim); dues(sim); renurse(sim) }
   if (tick % DISPATCH_EVERY === 0) {
     rank(sim)
     dispatch(sim)

@@ -301,6 +301,9 @@ export type Sim = {
   free: number[]
   // The armory: the rack's cell, the weapons on it, whether the call-up is on, and the guards the prison opened with.
   rack: number
+  // Not in the spec: the city's own purse. Wages, pensions and the dole are paid out of it; the shops' takings, rents
+  // and the estates of the dead come back to it. Coins are neither made nor lost.
+  treasury: number
   arms: number
   // How many of the weapons on the rack are shotguns; the rest are pistols.
   shotguns: number

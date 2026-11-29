@@ -55,6 +55,8 @@ export const LAMP_EVERY = 26
 export const FAMILY_MAX = 6
 // The care home's residents, as a share of each room's cells.
 export const SENIOR_FILL = 0.3
+// Not in the spec: a city has at least a shop to every so many houses.
+export const HOMES_PER_SHOP = 18
 // A bedroom keeps this many cells bare, to stand on and to walk by.
 export const BARE_LEFT = 2
 
@@ -384,6 +386,16 @@ function civic(plans: Plan[]): void {
   for (let i = 0; i < kinds.length && i < downtown.length; i++) downtown[i].kind = kinds[i]
   // A city with no shop cannot feed itself: on a small map the districts' draw may leave none, and then the next biggest downtown building is one.
   if (!plans.some(p => p.kind === K.Shop) && downtown[kinds.length]) downtown[kinds.length].kind = K.Shop
+  // Not in the spec: nor can one shop in a corner feed a whole city. Where the draw has left fewer than a shop to every
+  // so many houses, offices become shops, taken evenly through the list so they are spread about; then houses, if
+  // the offices run out.
+  const homes = plans.filter(p => p.kind === K.Home).length
+  let short = Math.ceil(homes / HOMES_PER_SHOP) - plans.filter(p => p.kind === K.Shop).length
+  for (const kind of [K.Office, K.Home]) {
+    const spare = plans.filter(p => p.kind === kind && !downtown.slice(0, kinds.length).includes(p))
+    const every = Math.max(1, Math.floor(spare.length / Math.max(1, short)))
+    for (let k = every >> 1; k < spare.length && short > 0; k += every) { spare[k].kind = K.Shop; short-- }
+  }
   const houses = plans.filter(p => p.zone !== Z.Downtown && p.kind === K.Home).sort(bySize)
   if (houses[0]) houses[0].kind = K.Senior
   if (houses[1]) houses[1].kind = K.Prison

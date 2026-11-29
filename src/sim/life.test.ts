@@ -243,3 +243,15 @@ test('a medic leaves the hospital for the street when the dead are in it in numb
   assert.ok(until(sim, 400, () => sim.kind[medic] !== A.Medic || sim.city.tile[sim.pos[medic]] === T.Street), 'still indoors')
   assert.equal(sim.kind[medic], A.Medic, 'caught on the way out')
 })
+
+test('money is neither made nor lost: purses, tills and the treasury add up to the same sum for a week', () => {
+  const sim = createSim(generate(1, 1500), { hour: 6 })
+  const total = (): number => sim.treasury + sim.money.reduce((a, b) => a + b, 0) + sim.till.reduce((a, b) => a + b, 0)
+  const start = total()
+  assert.ok(sim.treasury > 0)
+  for (let d = 0; d < 7; d++) {
+    run(sim, DAY_TICKS)
+    assert.equal(total(), start, `day ${d + 1}`)
+  }
+  assert.ok(sim.treasury > 0, 'the treasury ran dry in a week of peace')
+})

@@ -23,7 +23,9 @@ export const WALL_CATCH = 0.1
 export const EMBER_P = 0.01
 // An ember carries from a wall across this many cells of ground at most.
 export const EMBER_GAP = 2
-export const FIRE_P = 0.001
+// (The spec's one in a thousand a round made a fire most days, and two or three dozen dead of them in a month of
+// peace. This is a fire or two a week.)
+export const FIRE_P = 0.0003
 export const EMPTY_MULT = 3
 export const BURN_TICKS = 120
 export const CATCH_CELL = 0.02
