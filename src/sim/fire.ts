@@ -24,6 +24,8 @@ export const SPREAD_P = 0.06
 // it. A burning wall lights the grass at its foot, but grass does not light a building.
 export const FUEL_CROP = 12
 export const FUEL_GRASS = 6
+// The ground between a field's rows: stubble and weeds, which carry the fire from one row of crop to the next.
+export const FUEL_STUBBLE = 5
 export const SPREAD_OPEN_P = 0.14
 // The lawns round the houses are short grass, and join one house's wall to the next all through the suburbs: a fire
 // creeps across a patch of them and dies, where in a field or a park (which streets bound) it runs. With lawns as
@@ -69,14 +71,16 @@ const fuel = (sim: Sim, c: number): number => {
   const { city } = sim
   const t = city.tile[c]
   if (t === T.Floor) return sim.charred[c] ? 0 : FUEL_FLOOR
-  // A farm's field burns where a crop stands; burnt grass does not burn again.
-  if (t === T.Field) return city.rooms[city.id[c]].kind === K.Farm ? (sim.crop[c] ? FUEL_CROP : 0) : sim.charred[c] ? 0 : FUEL_GRASS
+  // A farm's field burns all over, the crop longest, till it is black (and can again once it is sown); burnt grass does not burn again.
+  if (t === T.Field && city.rooms[city.id[c]].kind === K.Farm) return city.base[c] === CHAR ? 0 : sim.crop[c] ? FUEL_CROP : FUEL_STUBBLE
+  if (t === T.Field) return sim.charred[c] ? 0 : FUEL_GRASS
   if (t === T.Ground) return sim.charred[c] || zoneAt(city, c % W, Math.floor(c / W)) === Z.Downtown ? 0 : FUEL_GRASS
   return t === T.Wall ? FUEL_WALL : t === T.DoorClosed || t === T.DoorOpen ? FUEL_DOOR : 0
 }
-// The building a floor, wall or door cell is part of, or NONE.
+// The building a floor, wall or door cell is part of, or NONE. A farm's field and a park are buildings too, with no
+// walls: a fire in one is the brigade's to answer like any other. (A lawn is nobody's, and burns out by itself.)
 export const buildingOf = (city: City, c: number): number =>
-  city.tile[c] === T.Floor ? city.rooms[city.id[c]].building : city.tile[c] === T.Wall || isDoor(city.tile[c]) ? city.id[c] : NONE
+  city.tile[c] === T.Floor || city.tile[c] === T.Field ? city.rooms[city.id[c]].building : city.tile[c] === T.Wall || isDoor(city.tile[c]) ? city.id[c] : NONE
 const cheb = (a: number, b: number): number => Math.max(Math.abs(a % W - b % W), Math.abs(Math.floor(a / W) - Math.floor(b / W)))
 
 // A cell with fuel catches. False when it has none, or burns already.
@@ -295,8 +299,9 @@ export function seeFire(sim: Sim, i: number): void {
     sim.alarms.push(at, sim.tick)
     emit(sim, EV.FireCall, i)
   }
-  // Out of a burning building, whether the fire is news or not; once running, they keep on.
-  const here = city.tile[c] === T.Floor ? city.id[c] : NONE
+  // Out of a burning building, whether the fire is news or not; once running, they keep on. And out of a field or a
+  // park that burns: a farm hand does not go on hoeing with the crop alight.
+  const here = city.tile[c] === T.Floor || city.tile[c] === T.Field ? city.id[c] : NONE
   if (here === NONE || sim.state[i] === S.Flee) return
   if (buildingOf(city, at) !== city.rooms[here].building && !sim.roomFire[sim.home[i]]) return
   // Out to the street, each to a place of their own a little way off, to stand and watch:
@@ -393,8 +398,8 @@ function burst(sim: Sim, i: number, cell: number): void {
   else sim.fire[cell] -= SPRAY_HIT
 }
 
-// The nearest burning cell of the building, and a cell beside it to stand on (floor or
-// street, not burning): the firefighter's next target. False with the building cold.
+// The nearest burning cell of the building, and a cell beside it to stand on (floor, street
+// or open ground, not burning): the firefighter's next target. False with the building cold.
 function aim(sim: Sim, i: number, building: number): boolean {
   const { city } = sim
   const c = sim.pos[i]
@@ -405,7 +410,7 @@ function aim(sim: Sim, i: number, building: number): boolean {
   least = Infinity
   for (const side of SIDES) {
     const n = at + side, t = city.tile[n]
-    if ((t === T.Floor || t === T.Street) && !sim.fire[n] && apart(n, c) < least) { least = apart(n, c); stand = n }
+    if ((t === T.Floor || t === T.Street || isOpen(t)) && !sim.fire[n] && apart(n, c) < least) { least = apart(n, c); stand = n }
   }
   sim.quarry[i] = at + 1
   sim.target[i] = stand === NONE ? city.buildings[building].anchor : stand

@@ -4,6 +4,7 @@ import { K, O, T, W, generate } from './city.ts'
 import { empty, put, run, stretch, until } from './kit.ts'
 import { A, CAUSE, EV, S, createSim, setTile, spot } from './sim.ts'
 import { BURN_TICKS, FIRE_EVERY, FUEL_CROP, FUEL_FLOOR, FUEL_WALL, buildingOf, catchFire, douse, ignite } from './fire.ts'
+import { isCropCell } from './life.ts'
 import { DOWN_TICKS } from './medic.ts'
 
 // A die that never comes up, and one that lights whatever is of the same building (walls
@@ -110,13 +111,13 @@ test('a builder puts broken furniture back as it was', async () => {
   assert.equal(sim.damage.length, 0)
 })
 
-test('a standing crop burns and the fire runs through the field; bare soil does not, and a burnt field can be sown again', () => {
+test('a field burns, the fire running from row to row across the ground between; burnt, it does not burn again till sown', () => {
   const sim = empty()
   const { city } = sim
   const farm = city.rooms.findIndex(r => r.kind === K.Farm)
   const field = [...city.tile.keys()].filter(c => city.tile[c] === T.Field && city.id[c] === farm)
-  assert.ok(!ignite(sim, field[0]), 'bare soil has nothing to burn')
-  for (const c of field) sim.crop[c] = 3
+  // Crops stand on every other column; the ground between carries the fire across.
+  for (const c of field) if (isCropCell(c)) sim.crop[c] = 3
   // Every chance to spread taken, and no fire of the city's own.
   sim.rng = WITHIN
   assert.ok(ignite(sim, field[0]))
@@ -124,6 +125,40 @@ test('a standing crop burns and the fire runs through the field; bare soil does 
   assert.equal(sim.blaze.length, 0, 'burnt out')
   assert.ok(field.every(c => sim.crop[c] === 0), 'the whole crop is gone')
   assert.ok(field.every(c => !sim.charred[c]), 'and the soil can be sown again')
+  assert.ok(!ignite(sim, field[0]), 'black ground has nothing left to burn')
   assert.equal(sim.damage.length, 0, 'nothing for a builder to mend')
   assert.ok(city.tile.every(t => t !== T.Hole && t !== T.DoorBroken), 'no building was lit by it')
+})
+
+test('a fire in a farm field is the brigade\'s too: the alarm sends a crew, who put it out with crop still standing', () => {
+  const sim = createSim(generate(1, 300), { police: 0, medics: 0, guards: 0, firefighters: 8, hour: 12 })
+  const { city } = sim
+  // The farm nearest the fire station, so the crew is there while it still burns.
+  const station = city.rooms[sim.firehouse[0]]
+  const farms = city.rooms.flatMap((r, k) => r.kind === K.Farm ? [k] : [])
+  const farm = farms.reduce((a, b) => Math.hypot(city.rooms[a].x - station.x, city.rooms[a].y - station.y) <= Math.hypot(city.rooms[b].x - station.x, city.rooms[b].y - station.y) ? a : b)
+  const field = [...city.tile.keys()].filter(c => city.tile[c] === T.Field && city.id[c] === farm)
+  for (const c of field) sim.crop[c] = 3
+  const cell = field[field.length >> 1]
+  assert.equal(buildingOf(city, cell), city.rooms[farm].building)
+  assert.ok(ignite(sim, cell))
+  sim.alarms.push(cell, sim.tick)
+  let sprayed = false
+  assert.ok(until(sim, 6000, () => { sprayed ||= sim.sprays.length > 0; return sim.blaze.length === 0 }), 'cold')
+  assert.ok(sprayed, 'the crew sprayed it')
+  assert.ok(field.some(c => sim.crop[c] > 0), 'and saved some of the crop')
+})
+
+test('a farm hand in a field that burns runs out of it to the street', () => {
+  const sim = empty()
+  const { city } = sim
+  const farm = city.rooms.findIndex(r => r.kind === K.Farm)
+  const field = [...city.tile.keys()].filter(c => city.tile[c] === T.Field && city.id[c] === farm)
+  const hand = put(sim, A.Civ, field[field.length >> 1], S.Idle)
+  sim.work[hand] = farm
+  sim.rng = NEVER
+  assert.ok(ignite(sim, field[(field.length >> 1) + 3]))
+  run(sim, 8)
+  assert.equal(sim.state[hand], S.Flee)
+  assert.equal(city.tile[sim.target[hand]], T.Street)
 })
