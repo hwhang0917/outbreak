@@ -200,6 +200,8 @@ new ResizeObserver(() => document.documentElement.style.setProperty('--top-heigh
 const mobile = matchMedia(SMALL_SCREEN).matches
 document.documentElement.toggleAttribute('data-mobile', mobile)
 const MOBILE_QUALITY = 'low', MOBILE_SIZE: MapSize = 'small'
+// A drawer's handle moved less than this many pixels was tapped, not pulled.
+const DRAWER_PULL = 24
 // The windows that stay live as drawers: the rest stop the clock while they are up.
 const LIVE_DRAWERS = new Set(['person', 'stock', 'social'])
 
@@ -408,6 +410,24 @@ async function start(asked: Start): Promise<void> {
     const raise = (): void => { win.style.zIndex = String(++top) }
     win.addEventListener('pointerdown', raise)
     win.querySelector('[data-close]')!.addEventListener('click', () => win.close())
+    if (mobile) {
+      // A drawer has a handle along its top: pulled up (or tapped) the drawer fills the screen, which stops the clock
+      // whichever drawer it is; pulled down it goes back to its size, and from there, away.
+      const grip = make('div', '', 'grip')
+      grip.setAttribute('role', 'button')
+      grip.setAttribute('aria-label', t('Make this fill the screen'))
+      let from = 0
+      grip.onpointerdown = e => { from = e.clientY; grip.setPointerCapture(e.pointerId) }
+      grip.onpointerup = e => {
+        const pulled = e.clientY - from, full = win.classList.contains('full')
+        if (Math.abs(pulled) < DRAWER_PULL) win.classList.toggle('full')
+        else if (pulled < 0) win.classList.add('full')
+        else if (full) win.classList.remove('full')
+        else win.close()
+      }
+      win.prepend(grip)
+      win.addEventListener('close', () => win.classList.remove('full'))
+    }
     // A drawer over everything is put away by a tap on the map behind it.
     win.addEventListener('click', e => { if (mobile && e.target === win && win.matches(':modal')) win.close() })
     // Dragged by its title, and the phone by its status strip as well.
@@ -1174,7 +1194,7 @@ async function start(asked: Start): Promise<void> {
   const frame = (now: number): void => {
     tick(now)
     // The clock stands still behind a window that takes the whole page: New Game, Options, the reports.
-    if (!document.querySelector('dialog:modal')) owed += (now - last) / 1000 * TICK_HZ * PACE * SPEEDS[speedBox.selectedIndex]
+    if (!document.querySelector('dialog:modal, dialog.full[open]')) owed += (now - last) / 1000 * TICK_HZ * PACE * SPEEDS[speedBox.selectedIndex]
     if (held.size) {
       // The camera goes the way of the keys held, so the ground is dragged the other way; it lets go of whoever it followed.
       const by = (now - last) / 1000 * MOVE_SPEED
