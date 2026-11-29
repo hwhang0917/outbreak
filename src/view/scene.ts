@@ -105,6 +105,15 @@ const GRAIN_MIX = 0x9e3779b1
 // The convoy: so many vehicles drawn at most, and how fast a rotor turns (radians a tick).
 const VEHICLES_MAX = 64
 const ROTOR_SPIN = 1.3
+// A helicopter's searchlight at night: how wide its spot on the ground, how far from under the helicopter the spot
+// swings and how fast (radians a tick), and how bright the beam and the spot.
+const SEARCH_SPOT = 2.2
+const SEARCH_SWING = 3.5
+const SEARCH_RATE = 0.045
+const SEARCH_LIGHT = '#fff1c2'
+const SEARCH_BEAM = 0.16
+const SEARCH_GLOW = 0.22
+const SPOT_Y = 0.05
 const ROTOR_Y = 1.24
 // A shot shows for this many ticks: a line from the gun, and a burst of flame at its muzzle.
 const SHOT_TICKS = 2
@@ -246,6 +255,17 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
   // parked truck, helicopters with turning rotors, and barbed wire round the map.
   const fleet = new GLTFLoader()
   const shaded = new MeshLambertMaterial({ vertexColors: true })
+  // The searchlights: a cone of light from each helicopter (its point at the lamp, its mouth on the ground) and the
+  // bright spot where it lands.
+  const searchLight = (geometry: BufferGeometry, opacity: number): InstancedMesh => {
+    const mesh = new InstancedMesh(geometry, new MeshBasicMaterial({ color: SEARCH_LIGHT, transparent: true, opacity, blending: AdditiveBlending, depthWrite: false }), VEHICLES_MAX)
+    mesh.frustumCulled = false
+    mesh.count = 0
+    return mesh
+  }
+  const beams = searchLight(new ConeGeometry(SEARCH_SPOT, 1, 20, 1, true).translate(0, -0.5, 0), SEARCH_BEAM)
+  const spots = searchLight(new CircleGeometry(SEARCH_SPOT, 24).rotateX(-Math.PI / 2), SEARCH_GLOW)
+  const DOWN = new Vector3(0, -1, 0), throwTo = new Vector3()
   const fleetMesh = async (name: string, count: number): Promise<InstancedMesh> => {
     const mesh = new InstancedMesh(await model(fleet, name), shaded, count)
     mesh.count = 0
@@ -276,7 +296,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
     barricade.setMatrixAt(k, at.matrix)
   })
   at.rotation.set(0, 0, 0)
-  scene.add(land, sky, sun, outdoors.group, walls, windows, doors, ...cracks, rubble, wrecks, roofs, furniture, lamps, folk.group, shots.mesh, rooms, pools, heads, fireGlow, flames, embers, smoke, mist, trucks, tanks, choppers, rotors, muzzles, barricade)
+  scene.add(land, sky, sun, outdoors.group, walls, windows, doors, ...cracks, rubble, wrecks, roofs, beams, spots, furniture, lamps, folk.group, shots.mesh, rooms, pools, heads, fireGlow, flames, embers, smoke, mist, trucks, tanks, choppers, rotors, muzzles, barricade)
 
   let roofed = true
   let quality = QUALITY.high
@@ -545,15 +565,25 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
         const x = fx + (tx - fx) * way, z = fz + (tz - fz) * way
         const yaw = now < leaves ? heading(tx - fx, tz - fz) : heading(fx - tx, fz - tz)
         park(choppers, nChoppers, x, CHOPPER_Y, z, yaw)
+        // Its searchlight sweeps the ground under it in a slow circle, each helicopter's out of step with the next.
+        const sx = x + Math.cos(now * SEARCH_RATE + v) * SEARCH_SWING, sz = z + Math.sin(now * SEARCH_RATE + v) * SEARCH_SWING
+        throwTo.set(sx - x, -CHOPPER_Y, sz - z)
+        at.position.set(x, CHOPPER_Y, z)
+        at.scale.set(1, throwTo.length(), 1)
+        at.quaternion.setFromUnitVectors(DOWN, throwTo.normalize())
+        at.updateMatrix()
+        beams.setMatrixAt(nChoppers, at.matrix)
+        park(spots, nChoppers, sx, SPOT_Y, sz, 0)
         park(rotors, nChoppers++, x, CHOPPER_Y + ROTOR_Y, z, now * ROTOR_SPIN)
       }
       at.rotation.set(0, 0, 0)
       trucks.count = nTrucks
       tanks.count = nTanks
-      choppers.count = rotors.count = nChoppers
-      for (const mesh of [trucks, tanks, choppers, rotors]) mesh.instanceMatrix.needsUpdate = true
+      choppers.count = rotors.count = beams.count = spots.count = nChoppers
+      for (const mesh of [trucks, tanks, choppers, rotors, beams, spots]) mesh.instanceMatrix.needsUpdate = true
       barricade.visible = sim.army >= 2
       const level = lightLevel(hourOf(sim.tick))
+      beams.visible = spots.visible = level > 0 && quality.lights
       pools.visible = heads.visible = level > 0 && quality.lights
       lampLight.opacity = LAMP_GLOW[level]
       // Indoors the lights are on from the evening, where there is a floor to see them on.
