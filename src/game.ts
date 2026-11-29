@@ -25,6 +25,7 @@ import license from '../LICENSE?raw'
 import { ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWide, Heart, BatteryMedium, ChevronLeft, ChevronRight, Circle, Signal, Wifi, CircleQuestionMark, Dna, FastForward, Ghost, Newspaper, Pause, Play, Skull, Smartphone, Star, Swords, Users, createElement, createIcons } from 'lucide'
 import boring from 'boring-avatars-vanilla'
 import { createScene } from './view/scene.ts'
+import { preload } from './view/props.ts'
 import { groundAt, pan, rotate, zoomAt, type View } from './view/iso.ts'
 
 const SEED_MAX = 1e6
@@ -291,11 +292,20 @@ $('menu-new').onclick = () => { showMenu(false); newGame() }
 
 const asked = pendingStart(true)
 if (asked) start(asked)
-else newGame()
+else { newGame(); preload() }
 
 async function start(asked: Start): Promise<void> {
   const { seed, people, police } = asked
   running = true
+  // What the wait is for, shown before each long piece of work: the page is given a frame to draw it, since
+  // building a city holds the page still.
+  const loading = $('loading')
+  const stage = (text: string): Promise<void> => {
+    say($('loading-text'), t(text))
+    loading.hidden = false
+    return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done())))
+  }
+  await stage('Building the city…')
   const sim = createSim(generate(seed, Math.max(0, Math.floor(people))), { police: Math.min(Math.max(0, Math.floor(police)), MAX_POLICE) })
   const desk = createDesk(sim)
   // The force as the city opened: what the people window's bars are out of.
@@ -326,6 +336,7 @@ async function start(asked: Start): Promise<void> {
     box.parentElement!.onpointerenter = box.onfocus = () => lab(strain)
   }
   lab(null)
+  await stage('Loading the models…')
   const scene = await createScene(canvas, sim)
   const view: View = { tx: W / 2, tz: H / 2, zoom: 1, turn: 0 }
   zoomAt(view, ZOOM_START, 0, 0, 0, 0)
@@ -1121,6 +1132,7 @@ async function start(asked: Start): Promise<void> {
   // windows are filled with what it had said. One that will not open is dropped, and this new game stands.
   type KeptGame = { save: Save; view: View; posts: Post[] }
   if (asked.resume) try {
+    await stage('Opening the saved game…')
     const kept = await keptGame() as KeptGame
     restore(sim, desk, kept.save)
     Object.assign(view, kept.view)
@@ -1133,6 +1145,7 @@ async function start(asked: Start): Promise<void> {
     dropGame()
     toast(t('The saved game could not be opened: this is a new one.'))
   }
+  loading.hidden = true
   let keptAt = -1
   const keep = (): void => {
     if (sim.tick === keptAt) return

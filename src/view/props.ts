@@ -9,6 +9,12 @@ import { H, K, O, W, type City } from '../sim/city.ts'
 
 const urls = import.meta.glob<string>('../../assets/*.glb', { query: '?url', import: 'default', eager: true })
 
+// Every model fetched ahead of its use, into the browser's cache: done while the player is still choosing a game,
+// so the game that follows (a reload away) finds them there. One that fails is fetched again when it is wanted.
+export function preload(): void {
+  for (const url of Object.values(urls)) fetch(url).catch(() => { /* fetched again when wanted */ })
+}
+
 const MODEL_OF: Record<number, string> = {
   [O.Bed]: 'prop-bed', [O.Fridge]: 'prop-fridge', [O.Desk]: 'prop-desk', [O.Counter]: 'prop-counter',
   [O.Shelf]: 'prop-shelf', [O.Ward]: 'prop-ward', [O.Table]: 'prop-table', [O.Stove]: 'prop-stove', [O.Rack]: 'prop-rack',
