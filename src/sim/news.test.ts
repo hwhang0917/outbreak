@@ -78,3 +78,14 @@ test('someone idle posts of the body they can see, by how it died', async () => 
   const post = postFor(sim, EV.Mood, 0, () => 0)
   assert.ok(post && (SEEN.starved as readonly string[]).includes(post.line), String(post?.line))
 })
+
+test('the quiet-day stories come in an order of the city\'s own, none twice before all are told', async () => {
+  const { FILLER, filler } = await import('./news.ts')
+  const firsts = new Set<string>()
+  for (let seed = 1; seed <= 40; seed++) {
+    const run = Array.from({ length: FILLER.length }, (_, turn) => filler(seed, turn))
+    assert.equal(new Set(run).size, FILLER.length, `seed ${seed} repeats a story`)
+    firsts.add(run[0])
+  }
+  assert.ok(firsts.size > FILLER.length / 2, `only ${firsts.size} different openers over 40 cities`)
+})

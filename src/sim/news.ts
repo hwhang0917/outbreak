@@ -3,6 +3,7 @@
 // counts the report draws.
 
 import { DANGER_NAME } from './police.ts'
+import { hash } from './rng.ts'
 import { CAUSE, EV, TICKS_PER_HOUR, type Sim } from './state.ts'
 
 export const NEWS_EVERY = TICKS_PER_HOUR
@@ -16,6 +17,7 @@ export const FILLER = [
   'Council votes to repaint the benches', 'Mild and dry, say forecasters', 'Local eleven draw nil-nil again', 'Market stall wins prize for largest marrow',
   'Roadworks on the ring road to last "a little longer"', 'Library extends opening hours',
   'Bake sale raises record sum for the care home', 'Missing cat found asleep in the fire station', 'Park benches "more popular than ever", council says', 'College announces new evening classes', 'Farmers predict a bumper crop', 'Cafe queue named longest in the district', 'Street lamps to be repainted next spring', 'Local restaurant adds a third soup', 'Police remind residents to lock their doors', 'Quiet week expected, says everyone',
+  'Stray dog adopted by the police station', 'Record turnout at the allotment show', 'Bus timetable to change again', 'Care home choir wins regional prize', 'Fire brigade rescues kite from tree', 'Pothole on the high street turns one year old', 'Hospital opens a new waiting room', 'Shopkeepers report a run on umbrellas', 'Prison garden yields its first carrots', 'Office workers vote on the best vending machine', 'Town clock found to be four minutes fast', 'Students campaign for longer lunch', 'Farmers hold annual scarecrow contest', 'New bench unveiled in the park',
 ] as const
 
 // What the news window prints under a headline: a line or two of the story, the same for every wording of it.
@@ -68,9 +70,36 @@ const STORIES: [string[], string][] = [
   [['Local restaurant adds a third soup'], 'The cook describes it as "like the other two, but different".'],
   [['Police remind residents to lock their doors'], 'Officers say most break-ins come through an unlocked door.'],
   [['Quiet week expected, says everyone'], 'Nothing is planned and nothing is expected to happen.'],
+  [['Stray dog adopted by the police station'], 'The dog has been given a desk and, staff say, a rank.'],
+  [['Record turnout at the allotment show'], 'Forty kinds of tomato were entered. One was disqualified for being a pepper.'],
+  [['Bus timetable to change again'], 'The council calls the changes "minor". Passengers call them something else.'],
+  [['Care home choir wins regional prize'], 'The judges praised the volume in particular.'],
+  [['Fire brigade rescues kite from tree'], 'The owner, aged six, described the crew as "very tall".'],
+  [['Pothole on the high street turns one year old'], 'Residents marked the day with a small cake.'],
+  [['Hospital opens a new waiting room'], 'It has more chairs than the old one and a plant.'],
+  [['Shopkeepers report a run on umbrellas'], 'No rain is forecast. Nobody can explain it.'],
+  [['Prison garden yields its first carrots'], 'The governor says they will be served on Sunday.'],
+  [['Office workers vote on the best vending machine'], 'The one on the second floor won by a single can.'],
+  [['Town clock found to be four minutes fast'], 'It has been for eleven years. It will be left as it is.'],
+  [['Students campaign for longer lunch'], 'The college says it will think about it after lunch.'],
+  [['Farmers hold annual scarecrow contest'], 'This year the winning entry scared two of the judges.'],
+  [['New bench unveiled in the park'], 'It faces the old bench. Both were occupied by noon.'],
 ]
 export const DETAIL: Record<string, string> = {}
 for (const [lines, detail] of STORIES) for (const line of lines) DETAIL[line] = detail
+
+// The quiet-day story for a city's nth quiet day: the stories in an order of the city's own, by its seed, each told
+// once before any comes round again. (The order is the list stepped through from a start by a stride with no
+// factor in common with its length.)
+const FILLER_SALT = 11
+export function filler(seed: number, turn: number): string {
+  const n = FILLER.length
+  const start = Math.floor(hash(seed, 0, FILLER_SALT) * n)
+  let stride = 1 + 2 * Math.floor(hash(seed, 1, FILLER_SALT) * (n >> 1))
+  const shares = (a: number, b: number): boolean => { while (b) [a, b] = [b, a % b]; return a !== 1 }
+  while (shares(stride, n)) stride = (stride + 2) % n || 1
+  return FILLER[(start + turn * stride) % n]
+}
 
 export type Sample = { tick: number; alive: number; bitten: number; zombies: number; dead: number }
 export type Headline = { tick: number; text: string; line: string; values: (string | number)[] }
@@ -145,7 +174,7 @@ export function look(desk: Desk, sim: Sim): string | null {
   else if (d(EV.Revived)) text = pick('Medics revive a collapsed pensioner', 'Heart stopped, then started: medics save a life')
   else if (sim.outbreak && sim.zombies === 0 && sim.infected === 0 && once('last')) text = 'The last zombie has fallen'
   else if (d(EV.Haul) >= WORTH.hauls && every('harvest', HARVEST_HOURS)) text = pick('Good harvest reaches the shops', 'Farm carts fill the shop shelves', 'Fresh produce arrives from the fields')
-  else if (!sim.outbreak && every('filler', FILLER_HOURS)) text = FILLER[desk.turn++ % FILLER.length]
+  else if (!sim.outbreak && every('filler', FILLER_HOURS)) text = filler(sim.city.seed, desk.turn++)
 
   desk.tally.set(sim.tally)
   desk.toll.set(sim.toll)
