@@ -224,6 +224,22 @@ const slide = (box: HTMLInputElement, value: number, most: number): void => {
 }
 segment(sizeBox)
 segment($<HTMLSelectElement>('opt-language'))
+// The language can be picked in the options and in the New Game window, which is the first thing a visitor sees:
+// either changes both, the page's fixed text at once, and the game's own labels if one is running.
+const languageBoxes = [$<HTMLSelectElement>('opt-language'), $<HTMLSelectElement>('setup-language')]
+segment(languageBoxes[1])
+let relabelGame: (() => void) | null = null
+function speak(to: Language): void {
+  options.language = to
+  saveOptions(options)
+  setLanguage(to)
+  translatePage()
+  ;[...sizeBox.options].forEach(option => { option.text = t(SIZE_NAME[option.value as MapSize]) })
+  for (const box of languageBoxes) box.value = to
+  for (const select of segments.keys()) redraw(select)
+  relabelGame?.()
+}
+for (const box of languageBoxes) { box.value = options.language; redraw(box); box.onchange = () => speak(box.value as Language) }
 sizeBox.onchange = () => { sized(); slide(popBox, peopleFor(sizeBox.value as MapSize), peopleFor(sizeBox.value as MapSize)) }
 $('reroll').onclick = () => { seedBox.value = String(reroll()) }
 function newGame(): void {
@@ -907,7 +923,7 @@ async function start({ seed, people, police }: Start): Promise<void> {
   roofsBox.checked = options.roofs
   scene.setRoofs(options.roofs)
   roofsBox.onchange = () => { options.roofs = roofsBox.checked; saveOptions(options); scene.setRoofs(options.roofs); paint() }
-  const labelsBox = $<HTMLInputElement>('opt-labels'), languageBox = $<HTMLSelectElement>('opt-language')
+  const labelsBox = $<HTMLInputElement>('opt-labels')
   const relabel = (): void => {
     translatePage()
     retell()
@@ -926,14 +942,8 @@ async function start({ seed, people, police }: Start): Promise<void> {
     paint()
   }
   labelsBox.checked = options.labels
-  languageBox.value = options.language
   labelsBox.onchange = () => { options.labels = labelsBox.checked; saveOptions(options); paint() }
-  languageBox.onchange = () => {
-    options.language = languageBox.value as Language
-    saveOptions(options)
-    setLanguage(options.language)
-    relabel()
-  }
+  relabelGame = relabel
   relabel()
 
   // One paint a frame at most, and none while the clock is stopped and nothing moves.
