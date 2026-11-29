@@ -41,7 +41,7 @@ test('a quiet day gets its filler and no alarm; the first bite and the first tur
   const day: string[] = []
   for (let k = 1; k <= DAY_TICKS; k++) { step(sim); if (k % NEWS_EVERY === 0) { const h = look(desk, sim); if (h) day.push(h) } }
   assert.equal(desk.samples.length, 24)
-  assert.ok(!day.some(h => /bite|turn|Danger|EMERGENCY/.test(h)), day.join(' | '))
+  assert.ok(!day.some(h => /\bbites?\b|\bturn(ing|ed)?\b|Danger|EMERGENCY/.test(h)), day.join(' | '))
   assert.ok(day.length >= 1 && day.length <= 12, day.join(' | '))
 
   seedOutbreak(sim, 2)

@@ -19,6 +19,7 @@ export const FILLER = [
   'Bake sale raises record sum for the care home', 'Missing cat found asleep in the fire station', 'Park benches "more popular than ever", council says', 'College announces new evening classes', 'Farmers predict a bumper crop', 'Cafe queue named longest in the district', 'Street lamps to be repainted next spring', 'Local restaurant adds a third soup', 'Police remind residents to lock their doors', 'Quiet week expected, says everyone',
   'Stray dog adopted by the police station', 'Record turnout at the allotment show', 'Bus timetable to change again', 'Care home choir wins regional prize', 'Fire brigade rescues kite from tree', 'Pothole on the high street turns one year old', 'Hospital opens a new waiting room', 'Shopkeepers report a run on umbrellas', 'Prison garden yields its first carrots', 'Office workers vote on the best vending machine', 'Town clock found to be four minutes fast', 'Students campaign for longer lunch', 'Farmers hold annual scarecrow contest', 'New bench unveiled in the park',
   'Man loses argument with self-checkout, vows return', 'Local goose appoints itself traffic warden', 'Office microwave queue reaches the stairs', 'Resident wins nothing in raffle for ninth year', 'Cafe introduces a larger size of small coffee', 'Survey finds most residents "fine, thanks"', 'Man who said he would be five minutes still not back', 'Pigeon enters library, borrows nothing', 'Neighbours agree hedge is "about the right height"', 'Council installs sign warning of other sign', 'Queue forms for no clear reason, grows', 'Expert confirms it is "a bit chilly for the time of year"',
+  'Town clock found to be four minutes fast since 1987', 'Allotment society splits over the correct way to grow leeks', 'Lost glove on railing enters third week', 'Shop sells out of umbrellas minutes after rain begins', 'Care home residents beat college team at quiz night', 'Pigeon rides bus three stops, alights at park', 'Office declares printer "haunted", requests new one', 'Restaurant adds soup of the day; it is the same soup', 'Farmer reports scarecrow missing, crows unbothered', 'Police reunite toddler with balloon', 'Fire station open day ends with everyone slightly wet', 'Street named tidiest in district for second year', 'College study finds mornings "too early"', 'Hospital canteen pudding voted best in town',
 ] as const
 
 // What the news window prints under a headline: a line or two of the story, the same for every wording of it.
@@ -97,6 +98,20 @@ const STORIES: [string[], string][] = [
   [['Council installs sign warning of other sign'], 'A third sign is under consideration.'],
   [['Queue forms for no clear reason, grows'], 'By midday forty people had joined. Nobody at the front could say what it was for.'],
   [['Expert confirms it is "a bit chilly for the time of year"'], 'The finding is based on standing outside briefly.'],
+  [['Town clock found to be four minutes fast since 1987'], 'Nobody had noticed. The council says it will be corrected "in due course".'],
+  [['Allotment society splits over the correct way to grow leeks'], 'Two rival newsletters are now in circulation.'],
+  [['Lost glove on railing enters third week'], 'Passers-by have started saying good morning to it.'],
+  [['Shop sells out of umbrellas minutes after rain begins'], 'The shopkeeper described the day as "the best of the year".'],
+  [['Care home residents beat college team at quiz night'], 'The deciding question was about a song from 1962.'],
+  [['Pigeon rides bus three stops, alights at park'], 'The driver said it was "better behaved than most".'],
+  [['Office declares printer "haunted", requests new one'], 'It has printed the same page forty times without being asked.'],
+  [['Restaurant adds soup of the day; it is the same soup'], 'Regulars say they would not have it any other way.'],
+  [['Farmer reports scarecrow missing, crows unbothered'], 'Police are not treating the disappearance as suspicious.'],
+  [['Police reunite toddler with balloon'], 'An officer climbed a lamp post to reach it. Applause was reported.'],
+  [['Fire station open day ends with everyone slightly wet'], 'The hose demonstration was described as "enthusiastic".'],
+  [['Street named tidiest in district for second year'], 'Residents credit one man with a broom and strong opinions.'],
+  [['College study finds mornings "too early"'], 'The researchers presented their findings at two in the afternoon.'],
+  [['Hospital canteen pudding voted best in town'], 'Visitors have been seen arriving without anyone to visit.'],
 ]
 export const DETAIL: Record<string, string> = {}
 for (const [lines, detail] of STORIES) for (const line of lines) DETAIL[line] = detail
