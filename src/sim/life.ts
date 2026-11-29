@@ -9,7 +9,7 @@ import {
   A, ACT, CROP_RIPE, DAY_TICKS, BH, BUCKET, BW, CAUSE, EV, FOOD_FULL, HUNGRY, NEVER, S, SCAN, SCARE_HOME, SCARE_MAX, STARVING, TRIP, WITNESS_R, apart, dayOf,
   hourOf, isOld, type Sim,
 } from './state.ts'
-import { call } from './police.ts'
+import { call, reach, spread, wait } from './police.ts'
 
 export const FRIDGE_START = 4
 export const SHOP_STOCK = 200
@@ -551,17 +551,20 @@ export function arms(sim: Sim, i: number): void {
       if (b < 0 || sim.armed[b] !== 3) continue
       sim.armed[b] = 0
       sim.armed[i] = 3
+      sim.gun[i] = sim.gun[b]
       emit(sim, EV.Scavenged, i)
       return
     }
     return
   }
   if (sim.cool[i] > 0) return
-  const z = sim.zombies ? nearest(sim, c, CIV_RANGE, true) : NONE
+  const z = sim.zombies ? nearest(sim, c, CIV_RANGE * reach(sim, i), true) : NONE
   if (z !== NONE && ray(sim, c, sim.pos[z], true)) {
-    sim.flashes.push(c, sim.pos[z], sim.tick)
-    sim.cool[i] = CIV_SHOT_COOL
+    const at = sim.pos[z]
+    sim.flashes.push(c, at, sim.tick)
+    sim.cool[i] = Math.round(CIV_SHOT_COOL * wait(sim, i))
     die(sim, z, CAUSE.Shot)
+    spread(sim, i, at)
     emit(sim, EV.CivShot, i)
     scare(sim, c, SCARE_SHOOTING)
     return

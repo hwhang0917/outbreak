@@ -4,7 +4,7 @@
 import { NONE, T, W, isDoor } from './city.ts'
 import { hash } from './rng.ts'
 import { emit, flee, goHome, roomAt } from './sim.ts'
-import { A, EV, OLD_AGE, RANK_LOCKDOWN, RANK_OVERRUN, S, apart, type Sim } from './state.ts'
+import { A, EV, OLD_AGE, RANK_LOCKDOWN, RANK_OVERRUN, S, apart, type Sim, GUN } from './state.ts'
 import { CRIME_HEIST, RAID_R, SCARE_LOOTING, scare } from './life.ts'
 
 export const ARMS_PER_OFFICER = 3
@@ -75,6 +75,9 @@ export function armUp(sim: Sim, i: number): void {
   if (sim.arms <= 0) {
     if (!mustered) emit(sim, EV.RaidEmpty, i)
   } else {
+    // Whichever comes to hand: a shotgun as often as there are shotguns among what is left.
+    sim.gun[i] = sim.rng() * sim.arms < sim.shotguns ? GUN.Shotgun : GUN.Pistol
+    if (sim.gun[i] === GUN.Shotgun) sim.shotguns--
     sim.arms--
     sim.armed[i] = mustered ? 1 : 2
     if (mustered) emit(sim, EV.Armed, i)

@@ -12,12 +12,7 @@ import { HEART_P, collapse, guard, medic, staff, ward } from './medic.ts'
 import { FIRE_EVERY, SPRAY_TICKS, ablaze, alight, build, burnTick, dropJob, enlistBrigade, firefighter, frenzy, isBuilder, seeFire, sendBrigade, takeJob } from './fire.ts'
 import { MAX_SQUADS, command, meetArmy, soldier, toTheEdge } from './army.ts'
 import { ARMS_PER_OFFICER, MUSTER_FLEE, RAID_FLEE, RAID_HOLD, armUp, atRack, raids } from './armory.ts'
-import {
-  A, ACT, ALARM_TICKS, AWARE_TICKS, BH, BITE_SLOW_MAX, BLOCKED_RANDOM, BLOCKED_REPLAN, BW, CAUSE, DAY_TICKS, DISPATCH_EVERY, EV,
-  FEAR_HALF, FEAR_UNIT, FEAR_W, FIREFIGHTERS, FLASH_TICKS, GUARDS, IDLE_SHUFFLE, MAX_EVENTS, MEDICS, NEVER, OLD_AGE, OLD_EVERY, POLICE, POLL, S,
-  REST_BED, REST_FLOOR, SCAN, SCARE_FADE, SCARE_HOME, SCARE_MAX, SIGHT, SPARE, STARVING, TIRED, TIRED_MAX, START_HOUR, TICKS_PER_HOUR, TRIP, ZOMBIE_FOOD, apart, bucketOf,
-  dayOf, inMap, isNight, isOld, hourOf, type Sim,
-} from './state.ts'
+import { A, ACT, ALARM_TICKS, AWARE_TICKS, BH, BITE_SLOW_MAX, BLOCKED_RANDOM, BLOCKED_REPLAN, BW, CAUSE, DAY_TICKS, DISPATCH_EVERY, EV, FEAR_HALF, FEAR_UNIT, FEAR_W, FIREFIGHTERS, FLASH_TICKS, GUARDS, IDLE_SHUFFLE, MAX_EVENTS, MEDICS, NEVER, OLD_AGE, OLD_EVERY, POLICE, POLL, S, REST_BED, REST_FLOOR, SCAN, SCARE_FADE, SCARE_HOME, SCARE_MAX, SIGHT, SPARE, STARVING, TIRED, TIRED_MAX, START_HOUR, TICKS_PER_HOUR, TRIP, ZOMBIE_FOOD, apart, bucketOf, dayOf, inMap, isNight, isOld, hourOf, type Sim, SHOTGUN_SHARE } from './state.ts'
 
 export * from './state.ts'
 
@@ -99,7 +94,7 @@ export function createSim(city: City, { hour = START_HOUR, police = POLICE, medi
     food: new Int32Array(cap), fright: new Uint8Array(cap), mark: new Int32Array(cap), cause: new Uint8Array(cap),
     money: new Int32Array(cap), paid: new Int16Array(cap), trip: new Uint8Array(cap), haul: new Uint16Array(cap),
     loot: new Uint16Array(cap), crime: new Uint8Array(cap), record: new Uint8Array(cap), crook: new Uint8Array(cap),
-    errand: new Int32Array(cap).fill(NONE), armed: new Uint8Array(cap), carry: new Int32Array(cap), quarry: new Int32Array(cap),
+    errand: new Int32Array(cap).fill(NONE), armed: new Uint8Array(cap), gun: new Uint8Array(cap), carry: new Int32Array(cap), quarry: new Int32Array(cap),
     tired: new Uint16Array(cap), night: isNight(hour), act: new Uint8Array(cap), crop: new Uint8Array(W * H), fields: new Int32Array(0),
     parks: ofKind(K.Park), cafes: ofKind(K.Cafe), kitchens: [], dining: [], kitchen: new Int32Array(city.buildings.length).fill(NONE),
     cup: new Uint16Array(cap), tended: new Int32Array(rooms),
@@ -118,7 +113,7 @@ export function createSim(city: City, { hour = START_HOUR, police = POLICE, medi
     alive: 0, infected: 0, zombies: 0, police: 0, medics: 0, guards: 0, dead: 0, midX: 0, midY: 0,
     toll: new Int32Array(Object.keys(CAUSE).length), tally: new Int32Array(FEAR_W.length), fear: 0, events: [],
     downs: [], restrained: [], bodies: [], free: [],
-    rack: city.obj.indexOf(O.Rack), arms: ARMS_PER_OFFICER * police, callup: false, guards0: 0, police0: police, breakOut: false,
+    rack: city.obj.indexOf(O.Rack), arms: ARMS_PER_OFFICER * police, shotguns: Math.round(ARMS_PER_OFFICER * police * SHOTGUN_SHARE), callup: false, guards0: 0, police0: police, breakOut: false,
     rank: 0, locked: false, ruin: false, outbreak: false,
     calls: [], flashes: [], changed: [], repaint: false,
     runner: false, instant: false, swarm: false, hivePrey: NONE, hiveSeen: -NEVER, heading: NONE, headingAt: -NEVER,
@@ -353,7 +348,7 @@ export function setTile(sim: Sim, c: number, t: number): void {
 export function wreck(sim: Sim, c: number): boolean {
   const { obj, tile, id } = sim.city
   const o = obj[c]
-  if (o === O.None || o === O.Debris || o === O.Cell || o === O.Rack) return false
+  if (o === O.None || o === O.Debris || o === O.Cell || o === O.Rack || o === O.RackShot) return false
   if (o === O.Fridge && tile[c] === T.Floor) sim.stock[id[c]] = 0
   obj[c] = O.Debris
   // Remembered, and put on the builders' list: they mend furniture as they mend walls.

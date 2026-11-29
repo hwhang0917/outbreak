@@ -47,8 +47,11 @@ const CLICK_SLOP = 4
 const PICK_R = 1.5
 const FOLLOW_ZOOM = 4
 // The furniture a click shows the stock of; and what the stock window's bars for a till and a household are full at.
-const STOCKED = new Set<number>([O.Rack, O.Fridge, O.Shelf, O.Counter, O.Stove])
+const STOCKED = new Set<number>([O.Rack, O.RackShot, O.Fridge, O.Shelf, O.Counter, O.Stove])
 const TILL_BAR = 500
+// The armory's two weapons, in the colours of their racks.
+const PISTOL_COLOUR = '#5f86c8'
+const SHOTGUN_COLOUR = '#d77a2f'
 const HOUSEHOLD_BAR = 10
 // How long a warning stays on the screen.
 const TOAST_MS = 3000
@@ -709,9 +712,11 @@ async function start({ seed, people, police }: Start): Promise<void> {
     const { city } = sim
     const thing = city.obj[stockCell], room = city.id[stockCell], kind = city.rooms[room].kind
     const rows: [string, string, number, string][] = []
-    if (thing === O.Rack) {
+    if (thing === O.Rack || thing === O.RackShot) {
       say($('stock-name'), t('Armory'))
-      rows.push(['weapons on the rack', sim.arms.toLocaleString(), sim.arms / Math.max(1, ARMS_PER_OFFICER * opened.police), PALETTE.rack])
+      const full = Math.max(1, ARMS_PER_OFFICER * opened.police), pistols = sim.arms - sim.shotguns
+      rows.push(['pistols on the racks', pistols.toLocaleString(), pistols / full, PISTOL_COLOUR])
+      rows.push(['shotguns on the racks', sim.shotguns.toLocaleString(), sim.shotguns / full, SHOTGUN_COLOUR])
     } else if (kind === K.Cafe) {
       say($('stock-name'), t('Cafe'))
       rows.push(['coins in the till', sim.till[room].toLocaleString(), sim.till[room] / TILL_BAR, PALETTE.rack])

@@ -2,7 +2,7 @@
 // engagement and the shot, the cordon, lines on doors, standby and patrol.
 
 import { isDoor, isOpenLot, K, NONE, O, T, W } from './city.ts'
-import { int } from './rng.ts'
+import { hash, int } from './rng.ts'
 import { nearest, ray } from './sense.ts'
 import { CALL_EVERY, advance, die, emit, go, moveTo, spot, turn } from './sim.ts'
 import { find } from './sense.ts'
@@ -13,10 +13,14 @@ import { ward } from './medic.ts'
 import {
   A, BH, BLOCKED_REPLAN, BUCKET, BW, CAUSE, DAY_TICKS, EV, FORCE_AGE, LOSE, POLL, RANK_LINES, RANK_OVERRUN, RANK_STATION_EMPTIES,
   RANK_LOCKDOWN, S, SCAN, NEVER, SCARE_HOME, SIGHT, TRIP, apart, bucketOf, inMap, type Sim,
+  GUN, SHOTGUN_COOL, SHOTGUN_RANGE, SHOTGUN_SHARE, SHOTGUN_SPREAD,
 } from './state.ts'
 
 export const RANGE = 10
 export const SHOT_COOL = 30
+const GUN_SALT = 10
+// How near a shotgun's mark another zombie must stand to be caught by it.
+const SPREAD_R = 2
 export const MAX_CALLS = 64
 export const CALL_STALE = 900
 export const RESPOND_NEAR = 2
@@ -50,6 +54,8 @@ export function enlist(sim: Sim, count: number): void {
     const i = sim.n++
     sim.kind[i] = A.Police
     sim.age[i] = int(sim.rng, FORCE_AGE)
+    // One officer in four carries a shotgun: by the slot, so the dice are left as they were.
+    sim.gun[i] = hash(sim.city.seed, i, GUN_SALT) < SHOTGUN_SHARE ? GUN.Shotgun : GUN.Pistol
     if (sim.station.length) sim.home[i] = sim.station[k % sim.station.length]
     if (k % 2 === 0 && sim.station.length) {
       sim.state[i] = S.Standby
@@ -226,10 +232,25 @@ export function dispatch(sim: Sim): void {
   sim.stuck[medic] = 0
 }
 
+// How far the weapon in hand reaches and how long till it can be fired again, as shares of a pistol's.
+export const reach = (sim: Sim, i: number): number => sim.gun[i] === GUN.Shotgun ? SHOTGUN_RANGE : 1
+export const wait = (sim: Sim, i: number): number => sim.gun[i] === GUN.Shotgun ? SHOTGUN_COOL : 1
+// A shotgun's spread: the zombies standing by its mark, in sight of whoever fired, go down with it.
+export function spread(sim: Sim, i: number, at: number): void {
+  if (sim.gun[i] !== GUN.Shotgun) return
+  for (let k = 0; k < SHOTGUN_SPREAD; k++) {
+    const z = nearest(sim, at, SPREAD_R, true)
+    if (z === NONE || !ray(sim, sim.pos[i], sim.pos[z], false)) return
+    sim.flashes.push(sim.pos[i], sim.pos[z], sim.tick)
+    die(sim, z, CAUSE.Shot)
+  }
+}
 function shoot(sim: Sim, i: number, z: number): void {
-  sim.flashes.push(sim.pos[i], sim.pos[z], sim.tick)
-  sim.cool[i] = SHOT_COOL
+  const at = sim.pos[z]
+  sim.flashes.push(sim.pos[i], at, sim.tick)
+  sim.cool[i] = Math.round(SHOT_COOL * wait(sim, i))
   die(sim, z, CAUSE.Shot)
+  spread(sim, i, at)
   emit(sim, EV.Shot, i)
 }
 
@@ -285,7 +306,7 @@ export function officer(sim: Sim, i: number): void {
       sim.seen[i] = tick
       if (sim.state[i] !== S.Hold) sim.state[i] = S.Engage
       const far = Math.hypot(sim.pos[z] % W - c % W, Math.floor(sim.pos[z] / W) - Math.floor(c / W))
-      if (sim.cool[i] === 0 && far <= RANGE && ray(sim, c, sim.pos[z], true)) shoot(sim, i, z)
+      if (sim.cool[i] === 0 && far <= RANGE * reach(sim, i) && ray(sim, c, sim.pos[z], true)) shoot(sim, i, z)
     } else if (sim.state[i] === S.Engage && tick - sim.seen[i] > LOSE[A.Police]) linger(sim, i)
     else if (!sim.ruin && !sim.carry[i] && sim.tick >= sim.until[i] && (sim.state[i] === S.Patrol || sim.state[i] === S.Going)) {
       // On patrol or on the way back, with no zombie about: the wanted are taken in.
@@ -305,7 +326,7 @@ export function officer(sim: Sim, i: number): void {
   }
 
   if (state === S.Engage) {
-    if (apart(c, sim.zpos[i]) > RANGE) close(sim, i, sim.zpos[i])
+    if (apart(c, sim.zpos[i]) > RANGE * reach(sim, i)) close(sim, i, sim.zpos[i])
   } else if (state === S.Collect) {
     const w = sim.quarry[i] - 1
     if (!wanted(sim, w) || sim.stuck[i] >= BLOCKED_REPLAN) { sim.quarry[i] = 0; offDuty(sim, i); return }

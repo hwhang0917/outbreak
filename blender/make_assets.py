@@ -313,7 +313,14 @@ def variants():
         # A cell's length of a holding cell's bars, along the north edge of its cell: two rails and the bars between.
         'cell-bars': [(-0.5, 0.45, 0.0, 0.5, 0.5, 0.05, DARK, 0.0), (-0.5, 0.45, 0.90, 0.5, 0.5, 0.96, DARK, 0.0)]
         + [(x - 0.015, 0.46, 0.05, x + 0.015, 0.49, 0.90, STEEL, 0.0) for x in (-0.45, -0.27, -0.09, 0.09, 0.27, 0.45)],
-        'prop-rack-a': base['prop-rack'],
+        # The armory's racks. Pistols: a blue board with two rows of handguns on pegs and boxes of rounds on the shelf below.
+        'prop-rack-a': [(-0.46, 0.10, 0.00, 0.46, 0.20, 1.00, '#3f5c8c'), (-0.46, -0.20, 0.00, 0.46, 0.20, 0.12, '#2f4568'), (-0.46, -0.10, 0.44, 0.46, 0.10, 0.48, '#2f4568')]
+                       + [box for x in (-0.34, -0.12, 0.10, 0.32) for z in (0.58, 0.80) for box in ((x - 0.07, 0.06, z, x + 0.07, 0.10, z + 0.05, DARK, 0.0), (x + 0.02, 0.06, z - 0.08, x + 0.06, 0.10, z, DARK, 0.0))]
+                       + [(-0.36, -0.12, 0.12, -0.16, 0.06, 0.24, '#5f86c8', 0.01), (-0.08, -0.12, 0.12, 0.12, 0.06, 0.22, '#e8e4d0', 0.01), (0.20, -0.12, 0.12, 0.38, 0.06, 0.26, '#5f86c8', 0.01)],
+        # Shotguns: an orange-brown board with long guns stood in it, wooden stocks down, and red boxes of shells.
+        'prop-shotrack-a': [(-0.46, 0.10, 0.00, 0.46, 0.20, 1.00, '#b5622a'), (-0.46, -0.20, 0.00, 0.46, 0.20, 0.12, '#8a4a20'), (-0.46, -0.06, 0.62, 0.46, 0.10, 0.66, '#8a4a20')]
+                           + [box for x in (-0.30, -0.10, 0.10, 0.30) for box in ((x - 0.025, -0.02, 0.12, x + 0.025, 0.08, 0.40, WOOD_LIGHT, 0.01), (x - 0.018, 0.00, 0.40, x + 0.018, 0.06, 0.94, DARK, 0.005))]
+                           + [(-0.42, -0.16, 0.12, -0.36, -0.06, 0.20, '#c8402f', 0.01), (0.36, -0.16, 0.12, 0.42, -0.06, 0.20, '#c8402f', 0.01)],
         'street-lamp': base['street-lamp'] + [(-0.14, -0.14, 0.10, 0.14, 0.14, 0.16, DARK)],
         # A wall block: a dark footing, the wall, a lighter coping on top. A unit cell, a unit high.
         'wall': [(-0.5, -0.5, 0.0, 0.5, 0.5, 1.0, WALL, 0.0), (-0.52, -0.52, 0.0, 0.52, 0.52, 0.14, WALL_FOOT, 0.02),

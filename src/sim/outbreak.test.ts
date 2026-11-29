@@ -195,3 +195,23 @@ test('the hammer breaks a wall, a door and furniture, and broken furniture is no
   assert.equal(demolish(sim, fridge), false, 'debris does not break again')
   assert.equal(demolish(sim, tile.indexOf(T.Street)), false)
 })
+
+test('a shotgun reaches less far than a pistol and takes the zombies beside its mark with it', async () => {
+  const { GUN } = await import('./sim.ts')
+  const { RANGE } = await import('./police.ts')
+  const zombiesAfter = (gun: number, far: number): number => {
+    const sim = empty()
+    const a = stretch(sim.city, 20)
+    const cop = put(sim, A.Police, a, S.Hold)
+    sim.gun[cop] = gun
+    // Two zombies one behind the other, `far` cells up the street, too slow to close in the time given.
+    for (const z of [far, far + 1]) put(sim, A.Zombie, a + z, S.Wander)
+    run(sim, 4)
+    rebuild(sim)
+    return sim.zombies
+  }
+  assert.equal(zombiesAfter(GUN.Pistol, 4), 1, 'a pistol drops one')
+  assert.equal(zombiesAfter(GUN.Shotgun, 4), 0, 'a shotgun drops both')
+  assert.equal(zombiesAfter(GUN.Shotgun, RANGE), 2, 'out of a shotgun\'s reach')
+  assert.equal(zombiesAfter(GUN.Pistol, RANGE), 1, 'within a pistol\'s')
+})

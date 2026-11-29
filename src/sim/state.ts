@@ -81,6 +81,14 @@ export const S = {
 export const CAUSE = { None: 0, Shot: 1, ZombieStarved: 2, Sedated: 3, Starved: 4, Heart: 5, Murdered: 6, Eaten: 7, Burned: 8, Executed: 9, Gunned: 10 } as const
 // What one is out for, till one gets there.
 // What one's hands are busy with, for the view to show: tending a crop, a shop's chores, a phone held up at a scene.
+// Not in the spec: the weapons of the police and of their armory. Soldiers carry rifles of their own.
+export const GUN = { Pistol: 0, Shotgun: 1 } as const
+// The share of the force's and of the armory's weapons that are shotguns, and what a shotgun is: its reach and
+// its wait against a pistol's, and how many more zombies standing by its mark go down with it.
+export const SHOTGUN_SHARE = 0.25
+export const SHOTGUN_RANGE = 0.6
+export const SHOTGUN_COOL = 1.8
+export const SHOTGUN_SPREAD = 2
 export const ACT = { None: 0, Seed: 1, Water: 2, Harvest: 3, Restock: 4, Clean: 5, Watch: 6, Cook: 7, Serve: 8, Dine: 9, Copy: 10, Vend: 11 } as const
 // A crop's stages: bare soil, seeded, sprouting, grown, ripe.
 export const CROP_RIPE = 4
@@ -160,6 +168,8 @@ export type Sim = {
   errand: Int32Array
   // 0 none, 1 a call-up rifle, 2 one taken in a break-in, 3 one off a body (and on a body: one lies there).
   armed: Uint8Array
+  // Which weapon that is (GUN): a pistol, or a shotgun that is short of reach, slow to work and hits what stands beside its mark.
+  gun: Uint8Array
   // Whom one carries and whom one is after, each a slot plus one.
   carry: Int32Array
   quarry: Int32Array
@@ -276,6 +286,8 @@ export type Sim = {
   // The armory: the rack's cell, the weapons on it, whether the call-up is on, and the guards the prison opened with.
   rack: number
   arms: number
+  // How many of the weapons on the rack are shotguns; the rest are pistols.
+  shotguns: number
   callup: boolean
   guards0: number
   police0: number

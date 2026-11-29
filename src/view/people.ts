@@ -10,7 +10,7 @@ import { H, O, PALETTE, T, W, isBunk, isDoor } from '../sim/city.ts'
 import { ARMY_COOL, CONVOY_N, VEHICLE } from '../sim/army.ts'
 import { CIV_SHOT_COOL } from '../sim/life.ts'
 import { SHOT_COOL } from '../sim/police.ts'
-import { A, ACT, CAUSE, FOOD_FULL, S, asleep, type Sim } from '../sim/sim.ts'
+import { A, ACT, CAUSE, FOOD_FULL, GUN, S, asleep, type Sim } from '../sim/sim.ts'
 import { BITE_COOL } from '../sim/zombie.ts'
 
 // People who share a cell stand apart on a 3 by 3 of places this far from each other.
@@ -83,6 +83,10 @@ const RUN = [1.4, 1.0] as const
 // Heights a lying figure lies at: on the ground, on a bed, over a shoulder.
 // How far towards the foot of a bed (the end away from its pillow, whichever way it is turned) a sleeper's feet are.
 const BED_FOOT = 0.4
+// A pistol is the long gun's model cut short; and the tints that tell the two apart.
+const PISTOL = [1.1, 0.4, 1.1] as const
+const PISTOL_TINT = [0.35, 0.38, 0.45] as const
+const SHOTGUN_TINT = [1, 0.72, 0.5] as const
 const LIE = { ground: 0.06, bed: 0.34, bunk: 0.86, carried: 0.74 } as const
 
 // Each part: its size, and the pivot it turns about, from the feet (x right, y up, z forward).
@@ -507,7 +511,14 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         else hide(broom, i)
         paint(broom, i, WHITE)
         // The rifle is a model of its own, at its own size: levelled to shoot, slung down otherwise.
-        if (armed) { put(gun, i, PIVOT.rifle, WHOLE, shooting ? -HALF_PI : 0.5); paint(gun, i, WHITE); hide(item, i); continue }
+        // A soldier's is a rifle; the police's and the armory's are pistols, short and dark, and shotguns, long with a wooden stock.
+        if (armed) {
+          const short = role !== A.Soldier && sim.gun[i] === GUN.Pistol
+          put(gun, i, PIVOT.rifle, short ? PISTOL : WHOLE, shooting ? -HALF_PI : 0.5)
+          paint(gun, i, role === A.Soldier ? WHITE : short ? PISTOL_TINT : SHOTGUN_TINT)
+          hide(item, i)
+          continue
+        }
         hide(gun, i)
         if (sim.loot[i] > 0 && !zombie && !body) { put(item, i, PIVOT.pack, SIZE.pack, 0); paint(item, i, SACK) }
         else if (role === A.Fire && !zombie && !body) { put(item, i, PIVOT.pack, SIZE.pack, 0); paint(item, i, TANK) }

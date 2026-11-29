@@ -19,6 +19,8 @@ export const O = {
   Debris: 18,
   // A bank of lockers, and an operating table under its lamp.
   Locker: 19, Surgery: 20,
+  // A rack of the armory's shotguns, beside its racks of pistols (Rack).
+  RackShot: 21,
 } as const
 export const K = { Home: 0, Office: 1, Shop: 2, Farm: 3, Station: 4, Hospital: 5, College: 6, Senior: 7, Prison: 8, FireStation: 9, Park: 10, Hall: 11, Cafe: 12, Restaurant: 13 } as const
 // A farm and a park are open lots: no walls, one room that is the whole lot, entered from the street beside it.
@@ -87,6 +89,7 @@ type Lay = { obj: number; on: (dx: number, dy: number, room: Rect) => boolean; b
 // A holding cell is one block in the middle of its room, a cell's walk left clear all round it:
 // many are held in it together.
 const BLOCK = (dx: number, dy: number, room: Rect): boolean => dx >= 1 && dy >= 1 && dx <= room.w - 2 && dy <= room.h - 2
+const RACKS_PER_SHOTGUN = 4
 // Somewhere to sit down in a station: sofas round a table, a cooler, a vending machine, a plant; and lockers along the far wall.
 const MESS = [O.Sofa, O.Table, O.Sofa, O.Cooler, O.Vending, O.Plant]
 const LOCKERS: Lay = { obj: O.Locker, on: (dx, dy, room) => dy === room.h - 1, spin: 2 }
@@ -714,9 +717,11 @@ function furnish(city: City): void {
   if (station.rooms.length > 1) for (let y = armory.y; y < armory.y + armory.h; y++) for (let x = armory.x; x < armory.x + armory.w; x++) obj[cell(x, y)] = O.None
   const open = free(armory)
   obj[open[0]] = O.Rack
+  let racks = 0
   if (station.rooms.length > 1) for (const c of open) {
     const y = Math.floor(c / W)
-    if (y === Math.floor(open[0] / W)) obj[c] = O.Rack
+    // Pistols, mostly: every fourth rack is the shotguns'.
+    if (y === Math.floor(open[0] / W)) obj[c] = racks++ % RACKS_PER_SHOTGUN === RACKS_PER_SHOTGUN - 1 ? O.RackShot : O.Rack
     else if (y === armory.y + armory.h - 1 && armory.h >= 3) { obj[c] = O.Locker; city.spin[c] = 2 }
   }
 }
