@@ -135,7 +135,10 @@
        the menu, there is no turning the view, and no key to show a letter for. */
     :root[data-mobile] #menu .on-mobile { display: flex; }
     :root[data-mobile] #menu > button { padding: 12px 14px; font-size: 16px; }
-    :root[data-mobile] #menu { max-height: 80dvh; overflow-y: auto; min-width: 270px; }
+    /* The menu is a drawer down the right edge, slid in from off the screen (so it is kept in the page while shut,
+       pushed aside and out of reach, not taken out of it). */
+    :root[data-mobile] #menu, :root[data-mobile] #menu[hidden] { display: grid; align-content: start; top: 0; bottom: 0; right: 0; left: auto; width: min(300px, 86vw); box-sizing: border-box; max-height: none; overflow-y: auto; padding: 10px 8px calc(10px + env(safe-area-inset-bottom)); border-radius: 0; transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0.22s; box-shadow: -8px 0 24px rgb(0 0 0 / 0.5); }
+    :root[data-mobile] #menu[hidden] { transform: translateX(105%); visibility: hidden; }
     /* The clock and the people's counts head the menu (the script moves them there), and the bar they were in is gone. */
     :root[data-mobile] #bottom { display: none; }
     #menu-hud { display: grid; gap: 6px; padding: 2px 2px 8px; margin-bottom: 4px; border-bottom: 2px solid var(--shade); }
@@ -150,12 +153,12 @@
     /* With only the menu button in the top bar, the stars sit beside it, in the bar's own row: the button on the
        right, under the thumb, its menu dropping from there; the stars on the left. */
     :root[data-mobile] #top { justify-content: flex-end; }
-    :root[data-mobile] #menu { left: auto; right: 3px; }
     /* The menu button is its three lines alone, drawn over the map like the stars: no box round it. */
     :root[data-mobile] #top > .group:first-child, :root[data-mobile] #menu-open { background: none; border: 0; box-shadow: none; }
     :root[data-mobile] #menu-open { width: 44px; height: 44px; color: #fff; filter: drop-shadow(0 2px 0 rgb(0 0 0 / 0.85)) drop-shadow(0 0 3px rgb(0 0 0 / 0.7)); }
     :root[data-mobile] #menu-open svg { width: 26px; height: 26px; }
-    :root[data-mobile] #wanted { top: 8px; left: 10px; right: auto; justify-items: start; }
+    /* The stars' middle is level with the menu icon's. */
+    :root[data-mobile] #wanted { top: 14px; left: 10px; right: auto; justify-items: start; }
     /* A post's words, where they are not part of the button that goes to its author. */
     #feed .said { padding: 0 12px 6px; }
     :root[data-mobile] #feed button:not(.heart) { padding-bottom: 6px; }
