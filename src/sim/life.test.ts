@@ -231,3 +231,15 @@ test('a medic runs from a zombie that comes close', () => {
   assert.ok(sim.kind[medic] === A.Medic && sim.infect[medic] === 0, 'caught')
   assert.ok(Math.abs(sim.pos[medic] % W - sim.pos[z] % W) + Math.abs(Math.floor(sim.pos[medic] / W) - Math.floor(sim.pos[z] / W)) > before, 'the medic did not get away')
 })
+
+test('a medic leaves the hospital for the street when the dead are in it in numbers', async () => {
+  const { T } = await import('./city.ts')
+  const sim = createSim(generate(1, 300), { police: 0, medics: 0, guards: 0, firefighters: 0 })
+  const ward = sim.city.rooms[sim.hospital[0]]
+  const at = (dx: number, dy: number): number => (ward.y + dy) * W + ward.x + dx
+  const medic = put(sim, A.Medic, at(ward.w - 1, ward.h - 1), S.Standby)
+  sim.home[medic] = sim.hospital[0]
+  for (const z of [put(sim, A.Zombie, at(0, 0), S.Wander), put(sim, A.Zombie, at(1, 0), S.Wander), put(sim, A.Zombie, at(0, 1), S.Wander)]) sim.cool[z] = 2000
+  assert.ok(until(sim, 400, () => sim.kind[medic] !== A.Medic || sim.city.tile[sim.pos[medic]] === T.Street), 'still indoors')
+  assert.equal(sim.kind[medic], A.Medic, 'caught on the way out')
+})

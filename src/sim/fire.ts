@@ -190,8 +190,9 @@ export function douse(sim: Sim, i: number): void {
 // The civilian's scan with no zombie in sight: a fire near, walls or no (the smoke is
 // seen over the roof), is a fright, a call to the brigade, and for those inside the
 // burning building, or whose home burns, the way straight out.
-// One step straight away from where a zombie was seen (zpos), taking along whoever is carried.
-export function runFrom(sim: Sim, i: number): void {
+// One step straight away from where a zombie was seen (zpos), taking along whoever is carried. False when there is
+// no such step to take: cornered.
+export function runFrom(sim: Sim, i: number): boolean {
   const c = sim.pos[i], from = sim.zpos[i]
   let best = NONE, most = apart(c, from)
   for (const side of SIDES) {
@@ -199,9 +200,10 @@ export function runFrom(sim: Sim, i: number): void {
     if (t === undefined || t === T.Wall || t === T.Hole || sim.zed[n] || sim.line[n] || sim.fire[n]) continue
     if (apart(n, from) > most) { most = apart(n, from); best = n }
   }
-  if (best === NONE) return
+  if (best === NONE) return false
   moveTo(sim, i, best)
   if (sim.carry[i]) moveTo(sim, sim.carry[i] - 1, best)
+  return true
 }
 
 // The nearest burning cell within sight of someone, or NONE.

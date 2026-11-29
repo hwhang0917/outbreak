@@ -4,7 +4,7 @@
 import { rota } from './duty.ts'
 import { K, NONE, O, T, W } from './city.ts'
 import { int } from './rng.ts'
-import { find, nearest, ray } from './sense.ts'
+import { find, nearest, ray, horde } from './sense.ts'
 import { advance, die, emit, moveTo, roomAt, spot, turn } from './sim.ts'
 import { A, BLOCKED_REPLAN, CAUSE, EV, FORCE_AGE, S, SCAN, SIGHT, apart, type Sim } from './state.ts'
 import { RANGE, RESPOND_LINGER, RESPOND_NEAR, SHOT_COOL, call } from './police.ts'
@@ -14,6 +14,8 @@ import { ablaze } from './fire.ts'
 export const BODY_SAMPLE = 16
 export const GIVE_UP = 60
 export const MEDIC_CLEAR = 6
+// Not in the spec: with this many zombies about them indoors, medics leave the building.
+export const MEDIC_EVACUATE = 2
 export const MEDIC_WAIT = 150
 export const HEART_P = 1 / 30000
 export const DOWN_TICKS = 300
@@ -138,6 +140,21 @@ function collect(sim: Sim, i: number, q: number): void {
   sim.stuck[i] = 0
 }
 
+// Out of the building by the street door farthest from the zombie, by the ordinary way through its rooms, to wait in
+// the street a while before going back.
+function evacuate(sim: Sim, i: number): void {
+  const { city } = sim
+  const c = sim.pos[i]
+  if (city.tile[c] !== T.Floor) return
+  const gates = city.buildings[city.rooms[city.id[c]].building].gates
+  if (!gates.length) return
+  sim.state[i] = S.Patrol
+  sim.stuck[i] = sim.quarry[i] = 0
+  sim.seen[i] = 0
+  sim.target[i] = gates.reduce((far, g) => apart(g, sim.zpos[i]) > apart(far, sim.zpos[i]) ? g : far)
+  sim.until[i] = sim.tick + MEDIC_WAIT
+}
+
 // The scan: what a medic not carrying anyone turns to next.
 function decide(sim: Sim, i: number): void {
   const { rooms } = sim.city
@@ -163,8 +180,15 @@ function decide(sim: Sim, i: number): void {
     // Only the collapsed are gone to with a zombie this near: the rest is dropped, and the medic backs off.
     const keepsOn = state === S.Collect && sim.state[q] === S.Down
     if (!keepsOn && (state === S.Collect || state === S.Respond || state === S.Patrol || state === S.Standby)) toBase(sim, i, MEDIC_WAIT)
+    // Already making for the street out of an overrun hospital: on with it.
+    if (state === S.Patrol && here !== NONE && sim.city.tile[sim.target[i]] === T.Street) return
     // Not in the spec: and runs, wherever they were: a medic is unarmed, and afraid like anyone.
-    if (!keepsOn) { sim.zpos[i] = sim.pos[nearest(sim, c, MEDIC_CLEAR, true)]; sim.seen[i] = sim.tick }
+    if (!keepsOn) {
+      sim.zpos[i] = sim.pos[nearest(sim, c, MEDIC_CLEAR, true)]
+      sim.seen[i] = sim.tick
+      // Indoors with the dead about in numbers there is no running round the wards: out of the building altogether.
+      if (here !== NONE && horde(sim, c) >= MEDIC_EVACUATE) evacuate(sim, i)
+    }
     return
   }
   // (A wait is a back-off's; a lingering medic at a scene is there to find the bitten.)
@@ -251,7 +275,11 @@ export function medic(sim: Sim, i: number): void {
   if (sim.blaze.length && sim.state[i] === S.Standby && sim.city.tile[c] === T.Floor && ablaze(sim, sim.city.id[c])) toBase(sim, i)
   if ((sim.tick + i) % SCAN === 0 && sim.state[i] !== S.Carry) decide(sim, i)
   // Running from a zombie seen close, till it has been out of reach a while. (A clock at nought has seen none.)
-  if (sim.seen[i] > 0 && sim.tick - sim.seen[i] < RUN_TICKS) { runFrom(sim, i); return }
+  // Cornered indoors, with nowhere further to run to, they make for the street instead.
+  if (sim.seen[i] > 0 && sim.tick - sim.seen[i] < RUN_TICKS) {
+    if (!runFrom(sim, i) && sim.city.tile[c] === T.Floor) evacuate(sim, i)
+    return
+  }
 
   const state = sim.state[i], t = sim.target[i]
   if (state === S.Collect) {
