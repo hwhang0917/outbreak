@@ -3,7 +3,7 @@
 
 import { H, K, NONE, O, PALETTE, PEOPLE, T, W, generate } from './sim/city.ts'
 import {
-  A, ACT, CAUSE, DAY_TICKS, FOOD_FULL, HUNGRY, MAX_POLICE, POLICE, S, SCARE_MAX, STARVING,
+  A, ACT, AWARE_TICKS, CAUSE, DAY_TICKS, FOOD_FULL, HUNGRY, MAX_POLICE, POLICE, S, SCARE_MAX, STARVING,
   START_HOUR, TICKS_PER_HOUR, TICK_HZ, TIRED, TIRED_MAX, HIT, asleep, createSim, dayOf, demolish, hourOf, roomAt, step, type Sim,
 } from './sim/sim.ts'
 import { MAX_SQUADS, SQUAD, SQUADS, dispatchArmy } from './sim/army.ts'
@@ -793,7 +793,9 @@ async function start(asked: Start): Promise<void> {
       bars.push(['belly', `${t(belly)} · ${(sim.food[i] / DAY_TICKS).toFixed(1)} ${t('days')}`, sim.food[i] / FOOD_FULL, PALETTE.stock])
       const rest = 1 - sim.tired[i] / TIRED_MAX
       bars.push(['rest', asleep(sim, i) ? 'asleep' : sim.tired[i] >= TIRED_MAX * 0.9 ? 'exhausted' : sim.tired[i] >= TIRED ? 'tired' : 'rested', rest, PALETTE.fridge])
-      const fear = Math.max(sim.fear, sim.fright[i] / SCARE_MAX)
+      // Their own fear is the fright of what they saw, or the alarm of what they heard (the screams that sent them
+      // into hiding without a sight of anything), fading as it does; never less than the city's.
+      const fear = Math.max(sim.fear, sim.fright[i] / SCARE_MAX, sim.aware[i] / AWARE_TICKS)
       bars.push(['fear', FEAR_WORD[Math.min(FEAR_WORD.length - 1, Math.floor(fear * FEAR_WORD.length))], fear, PALETTE.scared])
     }
     const barBox = $('card-bars')
