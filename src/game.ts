@@ -485,9 +485,13 @@ async function start(asked: Start): Promise<void> {
       for (const other of wins.values()) if (other !== win && other.open) other.close()
       if (LIVE_DRAWERS.has(win.id)) win.show()
       else win.showModal()
+      // Filled as it opens: a drawer that stops the clock would wait for ever for the next tick to fill it.
+      hud()
       return
     }
     win.show()
+    // And on a desktop, with the game paused.
+    hud()
     win.style.zIndex = String(++top)
     if (win.dataset.moved) return
     const { width, height } = win.getBoundingClientRect()
@@ -527,10 +531,10 @@ async function start(asked: Start): Promise<void> {
     for (const tool of document.querySelectorAll<HTMLInputElement>('#tools input')) {
       tool.addEventListener('change', () => toast(tool.closest('label')!.title.replace(/\s*\(\w\)$/, '')))
     }
-    const hud = make('div')
-    hud.id = 'menu-hud'
-    hud.append($('when'), $('status'))
-    menu.prepend(hud)
+    const strip = make('div')
+    strip.id = 'menu-hud'
+    strip.append($('when'), $('status'))
+    menu.prepend(strip)
     $('status').addEventListener('click', () => showMenu(false))
   }
   // On a phone the top bar's buttons are entries in the menu: each presses the button it stands for.
