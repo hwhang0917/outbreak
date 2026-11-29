@@ -4,8 +4,8 @@
 import { FAMILY_MAX, H, K, NONE, O, PALETTE, SENIOR_FILL, T, W, Z, isDoor, pack, type City, isBunk } from './city.ts'
 import { int, seeded, type Rng } from './rng.ts'
 import { createRoute, hop } from './route.ts'
-import { nearest, rebuild } from './sense.ts'
-import { call, dispatch, enlist, jailed, officer, rank } from './police.ts'
+import { nearest, ray, rebuild } from './sense.ts'
+import { call, dispatch, enlist, jailed, officer, rank, spectate } from './police.ts'
 import { hive, zombie } from './zombie.ts'
 import { feedInmate, lodge, supply } from './duty.ts'
 import { arms, buyCoffee, chores, clockIn, coffeeRun, dineOut, isCook, openVenues, sitDown, dawnPay, deliver, grow, lunch, nurse, sow, provide, provision, take, unload, unloadHaul } from './life.ts'
@@ -25,6 +25,8 @@ export const STUDENT_P = 0.4
 export const GRANDPARENT_P = 0.15
 export const STUDENT_AGE = [18, 24] as const
 export const WORKING_AGE = [18, 64] as const
+// Not in the spec: a fire of this many cells shows over the roofs, and can be filmed from where it cannot be seen into.
+export const WATCH_FLAMES = 6
 // Not in the spec: the hour the services' canteens are filled.
 export const SUPPLY_HOUR = 6
 export const HOME_FILL = [0.85, 0.7, 0.6] as const
@@ -544,7 +546,8 @@ function arrive(sim: Sim, i: number): void {
   const trip = sim.trip[i]
   // Come to look (at a scene, or at one's own house burning), one stands and watches; from a zombie one hides.
   sim.state[i] = sim.state[i] === S.Flee && trip !== TRIP.Gawk ? S.Hide : S.Idle
-  if (trip === TRIP.Gawk) sim.act[i] = ACT.Watch
+  // The phone comes up only with a view of it, or with a fire big enough to show over the roofs: nobody films a wall.
+  if (trip === TRIP.Gawk && (ray(sim, sim.pos[i], sim.zpos[i], false) || sim.blaze.length >= WATCH_FLAMES)) sim.act[i] = ACT.Watch
   sim.target[i] = sim.pos[i]
   sim.stuck[i] = sim.trip[i] = 0
   if (sim.stay[i]) { sim.until[i] = sim.tick + sim.stay[i]; sim.stay[i] = 0 }
@@ -782,6 +785,8 @@ function civilian(sim: Sim, i: number): void {
       sim.fright[i] = SCARE_MAX
       if (fresh || sim.state[i] === S.Hide) flee(sim, i, !fresh)
     }
+    // Someone looking on leaves when it stops being safe to.
+    if (sim.act[i] === ACT.Watch && spectate(sim, i)) return
     if (sim.blaze.length && sim.state[i] !== S.Muster && sim.state[i] !== S.Raid) seeFire(sim, i)
     // A builder frightened off the job gives it back.
     if (sim.quarry[i] && sim.state[i] !== S.Build) dropJob(sim, i)

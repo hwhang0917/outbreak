@@ -4,8 +4,8 @@
 import { rota } from './duty.ts'
 import { isDoor, isOpenLot, K, NONE, O, T, W } from './city.ts'
 import { hash, int } from './rng.ts'
-import { nearest, ray } from './sense.ts'
-import { CALL_EVERY, advance, die, emit, go, moveTo, spot, turn } from './sim.ts'
+import { horde, nearest, ray } from './sense.ts'
+import { CALL_EVERY, advance, die, emit, flee, go, moveTo, spot, turn } from './sim.ts'
 import { find } from './sense.ts'
 import { callUp } from './armory.ts'
 import { CRIME_MURDER } from './life.ts'
@@ -38,6 +38,19 @@ export const CURIOUS_R = 5
 export const CURIOUS_P = 0.12
 export const GAWK_R = 6
 export const GAWK_STAY = 600
+// Not in the spec: how many come to look at a small thing, how many more for each zombie about and for every so many
+// cells alight, and the most that ever come.
+export const GAWK_FEW = 3
+export const GAWK_PER_ZOMBIE = 2
+export const GAWK_PER_FLAMES = 4
+export const GAWK_MOST = 24
+// And when looking on is no longer safe: so many zombies about, or so many cells alight within so far of what is watched.
+export const GAWK_FLEE_ZOMBIES = 3
+export const GAWK_FLEE_FLAMES = 10
+export const GAWK_FLEE_R = 12
+// Those who back off from a fire that has grown go at least this far from it, and try this many places.
+export const BACK_OFF = [14, 22] as const
+const BACK_TRIES = 8
 export const BEAT_EVERY = 900
 export const JAIL_TICKS = DAY_TICKS
 // The prison break is on when the live guards fall under this share of those it opened with.
@@ -97,6 +110,31 @@ function offDuty(sim: Sim, i: number): void {
   sim.target[i] = spot(sim, sim.home[i], O.Desk)
 }
 
+// An onlooker's look round: whether what they came to see has grown too dangerous to stand by. True when they have left.
+export function spectate(sim: Sim, i: number): boolean {
+  const { tile } = sim.city
+  const c = sim.pos[i], at = sim.zpos[i]
+  // The dead about in numbers, or the police drawing lines: home, at a run.
+  if (sim.rank >= RANK_LINES || horde(sim, c) >= GAWK_FLEE_ZOMBIES) { flee(sim, i, true); return true }
+  if (!sim.blaze.length) return false
+  let flames = 0
+  for (const f of sim.blaze) if (apart(f, at) <= GAWK_FLEE_R) flames++
+  if (flames < GAWK_FLEE_FLAMES) return false
+  // The fire has grown: back along the street, well clear of it, to stand there with the phone put away.
+  const ax = at % W, ay = Math.floor(at / W)
+  for (let k = 0; k < BACK_TRIES; k++) {
+    const far = int(sim.rng, BACK_OFF), turn = sim.rng() * Math.PI * 2
+    const x = Math.round(ax + Math.cos(turn) * far), y = Math.round(ay + Math.sin(turn) * far)
+    if (!inMap(x, y) || tile[y * W + x] !== T.Street) continue
+    sim.act[i] = sim.trip[i] = sim.stay[i] = sim.stuck[i] = 0
+    sim.until[i] = 0
+    sim.state[i] = S.Flee
+    sim.target[i] = y * W + x
+    return true
+  }
+  return false
+}
+
 // A call to the police, one a bucket every CALL_EVERY at most. The idle and unafraid
 // nearby may come to look (spec §7.9).
 export function call(sim: Sim, cell: number, by = NONE): void {
@@ -108,15 +146,21 @@ export function call(sim: Sim, cell: number, by = NONE): void {
   sim.calls.push(cell, sim.tick)
   emit(sim, EV.Called, by)
   const bx = b % BW, by0 = Math.floor(b / BW)
+  // A small thing draws two or three; a horde, or a building well alight, a crowd.
+  let room = GAWK_FEW + GAWK_PER_ZOMBIE * horde(sim, cell) + Math.floor(sim.blaze.length / GAWK_PER_FLAMES)
+  if (room > GAWK_MOST) room = GAWK_MOST
   for (let y = Math.max(0, by0 - CURIOUS_R); y <= Math.min(BH - 1, by0 + CURIOUS_R); y++) {
     for (let x = Math.max(0, bx - CURIOUS_R); x <= Math.min(BW - 1, bx + CURIOUS_R); x++) {
       for (let k = sim.bStart[y * BW + x]; k < sim.bSplit[y * BW + x]; k++) {
         const j = sim.bList[k]
+        if (room <= 0) return
         if (sim.kind[j] !== A.Civ || sim.state[j] !== S.Idle || sim.aware[j] > 0 || sim.fright[j] > SCARE_HOME || sim.tick < sim.until[j]) continue
         if (sim.locked || sim.rng() >= CURIOUS_P * (1 - Math.max(sim.fear, sim.fright[j] / 255))) continue
         for (let t = 0; t < GAWK_TRIES; t++) {
           const gx = cell % W + int(sim.rng, [-GAWK_R, GAWK_R]), gy = Math.floor(cell / W) + int(sim.rng, [-GAWK_R, GAWK_R])
-          if (!inMap(gx, gy) || tile[gy * W + gx] !== T.Street) continue
+          // Somewhere in the street with a view of it: nobody comes to look at the outside of a wall.
+          if (!inMap(gx, gy) || tile[gy * W + gx] !== T.Street || !ray(sim, gy * W + gx, cell, false)) continue
+          room--
           sim.trip[j] = TRIP.Gawk
           // What they have come to look at: where the call came from. They face it when they get there.
           sim.zpos[j] = cell

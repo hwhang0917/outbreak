@@ -148,3 +148,30 @@ test('the services and the inmates get hungry and are fed from their canteens, f
   assert.ok(alive.every(i => sim.food[i] > FOOD_FULL - 4 * DAY_TICKS), 'everyone ate')
   assert.ok(alive.filter(i => sim.food[i] < HUNGRY).length < alive.length / 4, 'few are hungry at any time')
 })
+
+test('a small call draws a few onlookers, each to a place with a view of it, and they leave when it turns dangerous', async () => {
+  const { call, spectate, GAWK_FEW } = await import('./police.ts')
+  const { ray, rebuild } = await import('./sense.ts')
+  const { ACT, RANK_LINES, TRIP } = await import('./state.ts')
+  const sim = createSim(generate(1, 3000), { hour: 13 })
+  for (let t = 0; t < 300; t++) step(sim)
+  rebuild(sim)
+  // Called from the busiest street cell there is, so there are plenty near to be curious.
+  let cell = NONE, most = 0
+  for (let i = 0; i < sim.n; i++) {
+    const c = sim.pos[i]
+    if (sim.city.tile[c] === T.Street && sim.crowd[c] >= most) { most = sim.crowd[c]; cell = c }
+  }
+  call(sim, cell)
+  const came = [...Array(sim.n).keys()].filter(i => sim.trip[i] === TRIP.Gawk)
+  assert.ok(came.length <= GAWK_FEW, `${came.length} came to a small thing`)
+  for (const i of came) assert.ok(ray(sim, sim.target[i], cell, false), 'an onlooker was sent where it cannot be seen')
+  // Someone looking on, and the police start drawing lines: off home.
+  const i = came[0] ?? sim.kind.indexOf(A.Civ)
+  sim.act[i] = ACT.Watch
+  sim.zpos[i] = cell
+  assert.equal(spectate(sim, i), false, 'nothing to run from yet')
+  sim.rank = RANK_LINES
+  assert.equal(spectate(sim, i), true)
+  assert.equal(sim.act[i], ACT.None)
+})
