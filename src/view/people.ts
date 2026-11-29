@@ -187,7 +187,7 @@ export type Figures = 'dots' | 'plain' | 'full'
 type Part = { mesh: InstancedMesh; m: Float32Array; c: Float32Array }
 
 // `where` is where a slot's figure was last drawn (x, z on the ground): the ring and the camera go by it.
-export async function people(sim: Sim): Promise<{ group: Group; update(alpha: number, zoom: number): void; where(slot: number): [number, number]; works: number[]; meshes: InstancedMesh[]; setFigures(mode: Figures): void; dotted(zoom: number): boolean }> {
+export async function people(sim: Sim): Promise<{ group: Group; update(alpha: number, zoom: number): void; where(slot: number): [number, number]; works: number[]; meshes: InstancedMesh[]; sizeDots(zoom: number): void; setFigures(mode: Figures): void; dotted(zoom: number): boolean }> {
   const slots = sim.kind.length
   const { tile, obj } = sim.city
   // A box hanging from its pivot (a limb) and one standing on it (a torso, a head).
@@ -244,6 +244,13 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
   let seen = -1
   // How much of a figure is drawn at all, by the quality asked for.
   let figures: Figures = 'full'
+  // Whether the dots are stacked three to a figure; and their size for a view at a zoom, which is set for each picture
+  // drawn (the main view and a card's close-up are at different zooms, and one size for both made the close-up's
+  // squares fill the map).
+  let stacked = false
+  const sizeDots = (zoom: number): void => {
+    dotLook.size = (stacked ? Math.max(DOT_PX_MIN, BLOCK_CELLS * TILE * zoom) : Math.min(DOT_PX_MAX, Math.max(DOT_PX_MIN, DOT_CELLS * TILE * zoom))) * devicePixelRatio
+  }
   // The cells being mended this frame and how far along each is (0 to 1), in pairs.
   const works: number[] = []
   // Per cell, the frame in which a sleeper last took its lower berth.
@@ -271,6 +278,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
     where: slot => [drawnX[slot], drawnZ[slot]],
     works,
     setFigures(mode) { figures = mode },
+    sizeDots,
     dotted: zoom => figures === 'dots' || zoom < DOT_ZOOM,
     meshes: [...coarse, ...fine].map(p => p.mesh),
     update(alpha, zoom) {
@@ -317,7 +325,8 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         }
         dots.geometry.setDrawRange(0, count)
         dotAt.needsUpdate = dotColour.needsUpdate = true
-        dotLook.size = (blocks ? Math.max(DOT_PX_MIN, BLOCK_CELLS * TILE * zoom) : Math.min(DOT_PX_MAX, Math.max(DOT_PX_MIN, DOT_CELLS * TILE * zoom))) * devicePixelRatio
+        stacked = blocks
+        sizeDots(zoom)
         return
       }
       const t = sim.tick + alpha

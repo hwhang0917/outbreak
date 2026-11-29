@@ -684,6 +684,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
         renderer.setViewport(0, 0, side, side)
         renderer.setScissor(0, 0, side, side)
         renderer.setScissorTest(true)
+        folk.sizeDots(THUMB_ZOOM)
         renderer.render(scene, camera)
         // And whoever it is about over it, outlined: in their own picture they are never behind a wall.
         camera.updateMatrixWorld()
@@ -705,6 +706,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       camera.position.set(view.tx + sx * CAMERA_OUT, CAMERA_OUT, view.tz + sz * CAMERA_OUT)
       camera.lookAt(view.tx, 0, view.tz)
       camera.updateProjectionMatrix()
+      folk.sizeDots(view.zoom)
       renderer.render(scene, camera)
       camera.updateMatrixWorld()
       if (outline(chosen, mark, view.zoom)) {
