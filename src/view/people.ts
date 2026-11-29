@@ -326,10 +326,12 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         oz = Math.floor(c / W) + 0.5 + (Math.floor(i / PLACES) % PLACES - 1) * SPREAD + dz * glide
         oy = 0
         if (!moving && (obj[c] === O.Desk || obj[c] === O.Counter || obj[c] === O.Table || obj[c] === O.Stove)) {
-          // Behind the desk (or the counter, the table, the stove), facing it across the top.
-          ox = c % W + 0.5
-          oz = Math.floor(c / W) + 0.5 - BEHIND
-          yaw[i] = 0
+          // Behind the desk (or the counter, the table), facing out across the top, whichever way it is turned. At a
+          // stove it is the other way about: its back is to a wall, and the cook stands in front of it, facing it.
+          const out = sim.city.spin[c] * HALF_PI, side = obj[c] === O.Stove ? 1 : -1
+          ox = c % W + 0.5 + Math.sin(out) * BEHIND * side
+          oz = Math.floor(c / W) + 0.5 + Math.cos(out) * BEHIND * side
+          yaw[i] = side > 0 ? out + Math.PI : out
         }
         // On the sofa: in the middle of it, facing out from its back.
         if (!moving && obj[c] === O.Sofa) { ox = c % W + 0.5; oz = Math.floor(c / W) + 0.5; yaw[i] = sim.city.spin[c] * HALF_PI }
