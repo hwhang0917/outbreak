@@ -569,6 +569,17 @@ async function start(asked: Start): Promise<void> {
     $('pause').title = t(speed ? 'Pause (P)' : 'Resume (P)')
   }
   $('pause').onclick = pause
+  // With the page hidden or the window behind another, the game stops (it is not watched, and it costs the machine all
+  // the same); it goes on at the speed it had when the page is looked at again, unless the player paused it meanwhile.
+  let awayAt = 0
+  const away = (gone: boolean): void => {
+    if (gone && speedBox.selectedIndex) { awayAt = speedBox.selectedIndex; pause() }
+    else if (!gone && awayAt && !speedBox.selectedIndex) { speedBox.selectedIndex = awayAt; awayAt = 0; pace() }
+    else if (!gone) awayAt = 0
+  }
+  addEventListener('blur', () => away(true))
+  addEventListener('focus', () => away(false))
+  document.addEventListener('visibilitychange', () => away(document.hidden))
   speedBox.onchange = pace
   pace()
   window.__sim = sim
