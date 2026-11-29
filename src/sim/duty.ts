@@ -49,7 +49,7 @@ function canteen(sim: Sim, r: number): number {
     let found = NONE
     for (const q of buildings[b].rooms) {
       const room = rooms[q]
-      for (let y = room.y; y < room.y + room.h && found === NONE; y++) for (let x = room.x; x < room.x + room.w; x++) if (obj[y * W + x] === O.Fridge) { found = y * W + x; break }
+      for (let y = room.y; y < room.y + room.h && found === NONE; y++) for (let x = room.x; x < room.x + room.w; x++) if (obj[y * W + x] === O.Fridge || sim.broken[y * W + x] === O.Fridge) { found = y * W + x; break }
     }
     known.set(b, found)
   }

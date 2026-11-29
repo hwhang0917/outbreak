@@ -337,6 +337,8 @@
     dialog form { margin: 0; }
     #setup label, #setup button, #setup input, #setup output { line-height: 20px; }
     #setup h1 { line-height: 28px; }
+    #setup-resume { width: 100%; margin-bottom: 14px; padding: 8px; text-align: center; color: var(--hot); }
+    #setup-resume[hidden] { display: none; }
     #setup .seg button { height: 30px; padding-top: 0; padding-bottom: 0; }
     dialog h1 { margin: 0 0 12px; font-size: 20px; }
     dialog:not(.win) label { display: block; margin: 12px 0 4px; }
@@ -536,6 +538,7 @@
   </div>
   <dialog id="setup">
     <form method="dialog">
+      <button id="setup-resume" type="button" hidden></button>
       <h1 data-i18n>New game</h1>
       <label for="setup-language" data-i18n>Language</label>
       <div class="row"><select id="setup-language" aria-label="Language"><option value="en" lang="en">English</option><option value="ko" lang="ko">한국어</option></select></div>

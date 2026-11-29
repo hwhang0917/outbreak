@@ -12,13 +12,14 @@ import { ignite } from './sim/fire.ts'
 import { firstName, fullName, handle, jobTitle, sexOf } from './sim/identity.ts'
 import { FRIDGE_START, KITCHEN_LEFT, MEAL_PRICE, SHOP_CAP, staffed } from './sim/life.ts'
 import { ARMS_PER_OFFICER } from './sim/armory.ts'
-import { NEWS_EVERY, createDesk, look, type Sample } from './sim/news.ts'
+import { NEWS_EVERY, createDesk, look, type Headline, type Sample } from './sim/news.ts'
 import { DANGER_NAME, MAX_CALLS } from './sim/police.ts'
 import { place, seedOutbreak } from './sim/zombie.ts'
 import { SIZE } from './sim/size.ts'
 import { DEFAULT_SIZE, MAP_SIZES, type MapSize } from './sim/sizes.ts'
 import { pendingStart, requestStart, type Start } from './store.ts'
-import { loadOptions, saveOptions } from './store.ts'
+import { dropGame, keepGame, keptGame, keptNote, loadOptions, saveOptions } from './store.ts'
+import { restore, snapshot, type Save } from './sim/save.ts'
 import { getLanguage, setLanguage, t, translatePage, type Language, detailText, headlineText, postText } from './i18n.ts'
 import license from '../LICENSE?raw'
 import { ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWide, Heart, BatteryMedium, ChevronLeft, ChevronRight, Circle, Signal, Wifi, CircleQuestionMark, Dna, FastForward, Ghost, Newspaper, Pause, Play, Skull, Smartphone, Star, Swords, Users, createElement, createIcons } from 'lucide'
@@ -64,6 +65,8 @@ const SHOTGUN_COLOUR = '#d77a2f'
 const HOUSEHOLD_BAR = 10
 // How long a warning stays on the screen.
 const TOAST_MS = 3000
+// How often the game is put away while it runs; it is also put away as the page is hidden or left.
+const AUTOSAVE_MS = 30_000
 // The zoom a new game opens at, and the step of the population slider.
 const ZOOM_START = 2
 const POP_STEP = 100
@@ -261,6 +264,14 @@ function newGame(): void {
   slide(policeBox, POLICE, MAX_POLICE)
   // With no game behind it there is nothing to go back to.
   $('setup-cancel').hidden = !running
+  // A game put away earlier can be taken up again; with one running, that one is the game kept.
+  const kept = running ? null : keptNote()
+  const resume = $('setup-resume')
+  resume.hidden = !kept
+  if (kept) {
+    tell(resume, () => `${t('Resume')} · ${clock(kept.tick)} · ${kept.alive.toLocaleString()} ${t('alive')}`)
+    resume.onclick = () => requestStart({ ...kept.start, resume: true })
+  }
   setup.showModal()
 }
 setup.oncancel = e => { if (!running) e.preventDefault() }
@@ -282,7 +293,8 @@ const asked = pendingStart(true)
 if (asked) start(asked)
 else newGame()
 
-async function start({ seed, people, police }: Start): Promise<void> {
+async function start(asked: Start): Promise<void> {
+  const { seed, people, police } = asked
   running = true
   const sim = createSim(generate(seed, Math.max(0, Math.floor(people))), { police: Math.min(Math.max(0, Math.floor(police)), MAX_POLICE) })
   const desk = createDesk(sim)
@@ -1027,6 +1039,20 @@ async function start({ seed, people, police }: Start): Promise<void> {
   relabelGame = relabel
   relabel()
 
+  // The bottom bar flashes a headline, and the news window keeps it.
+  const publish = (told_: Headline): void => {
+    const news = $('news'), item = make('li'), words = make('div')
+    tell(news, () => headlineText(told_))
+    tell(words, () => headlineText(told_))
+    headlineAt = told_.tick
+    const when = make('time')
+    tell(when, () => clock(told_.tick))
+    const story = make('p')
+    tell(story, () => detailText(told_))
+    item.append(when, words, story)
+    newsList.prepend(item)
+    announce('news', () => headlineText(told_), 'newswin', item)
+  }
   // One paint a frame at most, and none while the clock is stopped and nothing moves.
   const advance = (ticks: number): void => {
     for (let k = 0; k < ticks; k++) {
@@ -1034,18 +1060,7 @@ async function start({ seed, people, police }: Start): Promise<void> {
       if (sim.tick % NEWS_EVERY) continue
       const headline = look(desk, sim)
       if (!headline) continue
-      // The bottom bar flashes it, and the news window keeps it.
-      const news = $('news'), item = make('li'), told_ = desk.headlines.at(-1)!, words = make('div')
-      tell(news, () => headlineText(told_))
-      tell(words, () => headlineText(told_))
-      headlineAt = sim.tick
-      const at = sim.tick, when = make('time')
-      tell(when, () => clock(at))
-      const story = make('p')
-      tell(story, () => detailText(told_))
-      item.append(when, words, story)
-      newsList.prepend(item)
-      announce('news', () => headlineText(told_), 'newswin', item)
+      publish(desk.headlines.at(-1)!)
     }
     // The events since the last frame, each perhaps a post.
     for (let k = 0; k < sim.events.length; k += 2) {
@@ -1102,6 +1117,34 @@ async function start({ seed, people, police }: Start): Promise<void> {
     }
     requestAnimationFrame(frame)
   }
+  // A game asked for again: the one put away is poured into this one, made from the same settings, and the
+  // windows are filled with what it had said. One that will not open is dropped, and this new game stands.
+  type KeptGame = { save: Save; view: View; posts: Post[] }
+  if (asked.resume) try {
+    const kept = await keptGame() as KeptGame
+    restore(sim, desk, kept.save)
+    Object.assign(view, kept.view)
+    for (const strain of STRAINS) $<HTMLInputElement>(`dna-${strain}`).checked = sim[strain]
+    for (const headline of desk.headlines) publish(headline)
+    timeline.push(...kept.posts)
+    for (const post of kept.posts.slice(-MAX_POSTS)) show(post)
+  } catch (error) {
+    console.error(error)
+    dropGame()
+    toast(t('The saved game could not be opened: this is a new one.'))
+  }
+  let keptAt = -1
+  const keep = (): void => {
+    if (sim.tick === keptAt) return
+    keptAt = sim.tick
+    const game: KeptGame = { save: snapshot(sim, desk), view: { ...view }, posts: timeline }
+    keepGame({ start: { ...asked, resume: false }, tick: sim.tick, alive: sim.alive }, game).catch(error => console.error(error))
+  }
+  // At once too, so the game on offer after a reload is always this one, never the one before it.
+  keep()
+  setInterval(keep, AUTOSAVE_MS)
+  addEventListener('visibilitychange', () => { if (document.hidden) keep() })
+  addEventListener('pagehide', keep)
   hud()
   requestAnimationFrame(frame)
 

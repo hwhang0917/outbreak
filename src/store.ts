@@ -6,8 +6,14 @@ import { DEFAULT_SIZE, MAP_SIZES, type MapSize } from './sim/sizes.ts'
 
 const START_KEY = 'outbreak.start'
 const OPTIONS_KEY = 'outbreak.options'
+// The game put away: a note of what it is, small enough to read before anything loads, and the game itself in a
+// database of its own, since a big city's arrays are more than local storage will hold.
+const KEPT_KEY = 'outbreak.kept'
+const KEPT_DB = 'outbreak', KEPT_STORE = 'games', KEPT_SLOT = 'auto'
 
-export type Start = { seed: number; size: MapSize; people: number; police: number }
+// `resume` asks for the game put away with these settings, not a new one.
+export type Start = { seed: number; size: MapSize; people: number; police: number; resume?: boolean }
+export type Kept = { start: Start; tick: number; alive: number }
 export type Options = { labels: boolean; roofs: boolean; quality: 'low' | 'mid' | 'high' | 'ultra'; language: 'en' | 'ko' }
 const DEFAULT_OPTIONS: Options = { labels: true, roofs: true, quality: 'high', language: 'en' }
 
@@ -32,4 +38,37 @@ export function requestStart(start: Start): void {
 
 export const loadOptions = (): Options => ({ ...DEFAULT_OPTIONS, ...read<Partial<Options>>(() => localStorage, OPTIONS_KEY) })
 export const saveOptions = (options: Options): void => write(() => localStorage, OPTIONS_KEY, options)
+
+function games(): Promise<IDBDatabase> {
+  return new Promise((done, fail) => {
+    const opening = indexedDB.open(KEPT_DB, 1)
+    opening.onupgradeneeded = () => opening.result.createObjectStore(KEPT_STORE)
+    opening.onsuccess = () => done(opening.result)
+    opening.onerror = () => fail(opening.error)
+  })
+}
+async function slot<V>(mode: IDBTransactionMode, use: (store: IDBObjectStore) => IDBRequest<V>): Promise<V> {
+  const db = await games()
+  try {
+    return await new Promise<V>((done, fail) => {
+      const asking = use(db.transaction(KEPT_STORE, mode).objectStore(KEPT_STORE))
+      asking.transaction!.oncomplete = () => done(asking.result)
+      asking.transaction!.onerror = asking.transaction!.onabort = () => fail(asking.transaction!.error)
+    })
+  } finally { db.close() }
+}
+// One game is kept, the last one played. The note is written after the game, so a note always has a game behind it.
+export async function keepGame(note: Kept, game: unknown): Promise<void> {
+  await slot('readwrite', store => store.put(game, KEPT_SLOT))
+  write(() => localStorage, KEPT_KEY, note)
+}
+export const keptGame = (): Promise<unknown> => slot('readonly', store => store.get(KEPT_SLOT))
+export function keptNote(): Kept | null {
+  const note = read<Kept>(() => localStorage, KEPT_KEY)
+  return note && note.start && note.start.size in MAP_SIZES ? note : null
+}
+export function dropGame(): void {
+  try { localStorage.removeItem(KEPT_KEY) } catch { /* nothing to remove */ }
+  slot('readwrite', store => store.delete(KEPT_SLOT)).catch(() => { /* nothing to remove */ })
+}
 export { DEFAULT_SIZE }

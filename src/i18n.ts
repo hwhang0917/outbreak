@@ -21,6 +21,7 @@ const KO: Record<string, string> = {
   'Seed': '시드', 'Reroll': '다시 뽑기', 'Map size': '맵 크기', 'Population': '인구', 'Police': '경찰', 'Start': '시작', 'Cancel': '취소',
   'Small': '소형', 'Medium': '중형', 'Large': '대형', 'Extra large': '초대형', 'Huge': '거대',
   'Name the buildings on the map': '지도에 건물 이름 표시', 'Language': '언어',
+  'Resume': '이어하기', 'The saved game could not be opened: this is a new one.': '저장된 게임을 열 수 없어 새 게임을 시작합니다.',
   'About': '정보', 'A zombie outbreak in a living city.': '살아 움직이는 도시에 퍼지는 좀비 사태.', 'License': '라이선스', 'Open source': '오픈소스',
   '3D rendering': '3D 렌더링', 'Icons': '아이콘', 'Feed avatars': '피드 프로필 이미지', 'Font': '글꼴', 'Korean font': '한글 글꼴', 'Models made with': '모델 제작 도구', 'Build tool': '빌드 도구',
   // Windows.
