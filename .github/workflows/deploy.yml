@@ -35,9 +35,6 @@ jobs:
       - run: npm test
       # The site is served from a path under the account's domain, which the build has to know for its links.
       - run: npm run build -- --base="${{ steps.pages.outputs.base_path }}/"
-        env:
-          # The address Pages serves the site at, for the page's own links to itself.
-          VITE_SITE_URL: ${{ steps.pages.outputs.base_url }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

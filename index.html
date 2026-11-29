@@ -4,20 +4,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Outbreak: a zombie outbreak in a living city</title>
-  <meta name="description" content="Outbreak is a free isometric zombie simulation that runs in your browser. Drop a zombie into a living city of thousands and watch the police, the medics, the fire brigade and the army try to hold it.">
+  <meta name="description" content="A free isometric zombie simulation in your browser. Drop a zombie into a living city and watch the police, medics, fire brigade and army try to hold it.">
   <meta name="keywords" content="zombie simulation, city simulation, browser game, isometric, outbreak, sandbox, three.js">
   <meta name="author" content="hwhang0917">
   <meta name="theme-color" content="#0c0c10">
   <link rel="canonical" href="%VITE_SITE_URL%/">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧟</text></svg>">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
   <!-- How a link to the game is shown where it is shared. -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Outbreak">
   <meta property="og:title" content="Outbreak: a zombie outbreak in a living city">
   <meta property="og:description" content="A free isometric zombie simulation in your browser. Drop a zombie into a living city and watch it try to hold.">
   <meta property="og:url" content="%VITE_SITE_URL%/">
-  <meta property="og:image" content="%VITE_SITE_URL%/og.png">
-  <meta property="og:image:type" content="image/png">
+  <meta property="og:image" content="%VITE_SITE_URL%/og.jpg">
+  <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="An isometric city seen from above, a fire burning and zombies in its streets, under the title Outbreak.">
@@ -26,8 +29,8 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Outbreak: a zombie outbreak in a living city">
   <meta name="twitter:description" content="A free isometric zombie simulation in your browser. Drop a zombie into a living city and watch it try to hold.">
-  <meta name="twitter:image" content="%VITE_SITE_URL%/og.png">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Outbreak","url":"%VITE_SITE_URL%/","image":"%VITE_SITE_URL%/og.png","description":"A free isometric zombie simulation that runs in the browser: a living city, and what becomes of it once the dead are in its streets.","genre":["Simulation","Sandbox"],"gamePlatform":"Web browser","applicationCategory":"Game","operatingSystem":"Any","inLanguage":["en","ko"],"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+  <meta name="twitter:image" content="%VITE_SITE_URL%/og.jpg">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Outbreak","url":"%VITE_SITE_URL%/","image":"%VITE_SITE_URL%/og.jpg","description":"A free isometric zombie simulation that runs in the browser: a living city, and what becomes of it once the dead are in its streets.","genre":["Simulation","Sandbox"],"gamePlatform":"Web browser","applicationCategory":"Game","operatingSystem":"Any","inLanguage":["en","ko"],"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
   <!-- The interface's typeface, from Google Fonts; system-ui stands in till it loads, or if it cannot. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -385,11 +388,13 @@
     #setup { width: 430px; box-sizing: border-box; overflow-x: hidden; }
     dialog form { margin: 0; }
     #setup label, #setup button, #setup input, #setup output { line-height: 20px; }
-    #setup h1 { line-height: 28px; }
+    #setup h2 { line-height: 28px; }
     #setup-resume { width: 100%; margin-bottom: 14px; padding: 8px; text-align: center; color: var(--hot); }
     #setup-resume[hidden] { display: none; }
     #setup .seg button { height: 30px; padding-top: 0; padding-bottom: 0; }
-    dialog h1 { margin: 0 0 12px; font-size: 20px; }
+    /* The page has one first heading, read out but not shown; the windows' titles are second headings. */
+    .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    dialog:not(.win) h2 { margin: 0 0 12px; font-size: 20px; }
     dialog:not(.win) label { display: block; margin: 12px 0 4px; }
     dialog .row { display: flex; gap: 8px; align-items: center; }
     dialog input[type=number], dialog input[type=range], dialog .row select { flex: 1; min-width: 0; }
@@ -402,7 +407,7 @@
     /* The military dispatch: an olive order sheet, and the force's strength as bars that grow
        with it. The range input lies over the bars, unseen but for its focus ring, and does the work. */
     #army { background: #2f3a22; border-color: #7d8f3a #1c2414 #1c2414 #7d8f3a; width: min(92vw, 440px); }
-    #army h1 { text-transform: uppercase; letter-spacing: 3px; color: #e8e2c0; border-bottom: 2px dashed #7d8f3a; padding-bottom: 8px; }
+    #army h2 { text-transform: uppercase; letter-spacing: 3px; color: #e8e2c0; border-bottom: 2px dashed #7d8f3a; padding-bottom: 8px; }
     #army label { text-transform: uppercase; letter-spacing: 1px; font-size: 12px; opacity: 0.8; }
     .force { position: relative; height: 84px; margin-top: 6px; }
     #squads-bars { position: absolute; inset: 0; display: flex; align-items: flex-end; gap: 3px; }
@@ -421,6 +426,7 @@
   </style>
 </head>
 <body>
+  <h1 class="unseen">Outbreak: a zombie outbreak in a living city</h1>
   <canvas id="view"></canvas>
   <header id="top" class="bar">
     <div class="group raised">
@@ -591,7 +597,7 @@
   </div>
   <dialog id="small">
     <form method="dialog">
-      <h1 data-i18n>Made for a PC</h1>
+      <h2 data-i18n>Made for a PC</h2>
       <p data-i18n>Outbreak needs a keyboard, a mouse and a large screen. On a phone its windows and controls will not fit.</p>
       <div class="row" style="margin-top: 16px"><button style="flex: 1" data-i18n>Try anyway</button></div>
     </form>
@@ -599,7 +605,7 @@
   <dialog id="setup">
     <form method="dialog">
       <button id="setup-resume" type="button" hidden></button>
-      <h1 data-i18n>New game</h1>
+      <h2 data-i18n>New game</h2>
       <label for="setup-language" data-i18n>Language</label>
       <div class="row"><select id="setup-language" aria-label="Language"><option value="en" lang="en">English</option><option value="ko" lang="ko">한국어</option></select></div>
       <label for="seed" data-i18n>Seed</label>
@@ -621,7 +627,7 @@
   </dialog>
   <dialog id="army">
     <form method="dialog">
-      <h1 data-i18n>Military dispatch</h1>
+      <h2 data-i18n>Military dispatch</h2>
       <p data-i18n>Once called, the army cannot be recalled, and the city is sealed.</p>
       <label for="squads" data-i18n>Strength of the force</label>
       <div class="force">
@@ -637,14 +643,14 @@
   </dialog>
   <dialog id="deaths">
     <form method="dialog">
-      <h1 data-i18n>Death report</h1>
+      <h2 data-i18n>Death report</h2>
       <div id="deaths-table"></div>
       <button class="go" data-i18n>Close</button>
     </form>
   </dialog>
   <dialog id="report">
     <form method="dialog">
-      <h1 id="report-title"></h1>
+      <h2 id="report-title"></h2>
       <svg id="report-chart" viewBox="0 0 600 200" role="img" aria-label="Alive, bitten, zombies and dead by the hour"></svg>
       <div id="report-toll"></div>
       <ol id="report-timeline"></ol>
