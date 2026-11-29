@@ -182,7 +182,7 @@ test('an outbreak runs: the counts add up, and nobody shares a cell with a zombi
 })
 
 test('the hammer breaks a wall, a door and furniture, and broken furniture is no use', async () => {
-  const { demolish } = await import('./sim.ts')
+  const { demolish, HIT } = await import('./sim.ts')
   const { O, T } = await import('./city.ts')
   const sim = createSim(generate(1, 300))
   const { tile, obj, id } = sim.city
@@ -192,8 +192,16 @@ test('the hammer breaks a wall, a door and furniture, and broken furniture is no
   sim.stock[id[fridge]] = 5
   assert.ok(demolish(sim, fridge) && obj[fridge] === O.Debris)
   assert.equal(sim.stock[id[fridge]], 0, 'the food went with the fridge')
-  assert.equal(demolish(sim, fridge), false, 'debris does not break again')
-  assert.equal(demolish(sim, tile.indexOf(T.Street)), false)
+  assert.equal(demolish(sim, fridge), HIT.Nothing, 'debris does not break again')
+  assert.equal(demolish(sim, tile.indexOf(T.Street)), HIT.Nothing)
+  // The armory's racks, the holding cells and the prison's walls are proof against it.
+  const prison = sim.city.rooms.find(r => r.kind === K.Prison)!
+  const prisonWall = (prison.y - 1) * W + prison.x
+  assert.equal(tile[prisonWall], T.Wall)
+  assert.equal(demolish(sim, prisonWall), HIT.Proof)
+  assert.equal(tile[prisonWall], T.Wall)
+  assert.equal(demolish(sim, obj.indexOf(O.Rack)), HIT.Proof)
+  assert.equal(demolish(sim, obj.indexOf(O.Cell)), HIT.Proof)
 })
 
 test('a shotgun reaches less far than a pistol and takes the zombies beside its mark with it', async () => {

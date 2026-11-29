@@ -4,7 +4,7 @@
 import { H, K, NONE, O, PALETTE, PEOPLE, T, W, generate } from './sim/city.ts'
 import {
   A, ACT, CAUSE, DAY_TICKS, FOOD_FULL, HUNGRY, MAX_POLICE, POLICE, S, SCARE_MAX, STARVING,
-  START_HOUR, TICKS_PER_HOUR, TICK_HZ, TIRED, TIRED_MAX, asleep, createSim, dayOf, demolish, hourOf, roomAt, step, type Sim,
+  START_HOUR, TICKS_PER_HOUR, TICK_HZ, TIRED, TIRED_MAX, HIT, asleep, createSim, dayOf, demolish, hourOf, roomAt, step, type Sim,
 } from './sim/sim.ts'
 import { MAX_SQUADS, SQUAD, SQUADS, dispatchArmy } from './sim/army.ts'
 import { MAX_POSTS, POST_EVERY, postFor, type Post } from './sim/feed.ts'
@@ -1058,7 +1058,8 @@ async function start({ seed, people, police }: Start): Promise<void> {
       const round = [0, 1, -1, W, -W, W + 1, W - 1, -W + 1, -W - 1]
       if (!round.some(d => ignite(sim, cell + d))) toast(t(sim.city.tile[cell] === T.Street ? 'A street will not burn.' : 'Nothing there will burn.'))
     } else if (hammerTool.checked) {
-      if (!demolish(sim, cell)) toast(t('Nothing there to break.'))
+      const hit = demolish(sim, cell)
+      if (hit !== HIT.Broken) toast(t(hit === HIT.Proof ? 'That cannot be destroyed.' : 'Nothing there to break.'))
       paint()
     } else {
       // A rack, a fridge, a shelf or a counter with nobody standing on it: its stock, not a person.

@@ -357,12 +357,25 @@ export function wreck(sim: Sim, c: number): boolean {
   sim.changed.push(c)
   return true
 }
-// The player's hammer: a wall to a hole, a door to splinters, furniture to debris. False with nothing there to break.
-export function demolish(sim: Sim, c: number): boolean {
-  const t = sim.city.tile[c]
-  if (t === T.Wall) { setTile(sim, c, T.Hole); sim.damage.push(c); return true }
-  if (t === T.DoorClosed || t === T.DoorOpen) { setTile(sim, c, T.DoorBroken); sim.damage.push(c); return true }
-  return wreck(sim, c)
+// What the player's hammer made of a cell: nothing there to break, broken, or something that does not break.
+export const HIT = { Nothing: 0, Broken: 1, Proof: 2 } as const
+// The player's hammer: a wall to a hole, a door to splinters, furniture to debris. The prison's walls and doors and the
+// armory's are proof against it, as are the armory's racks and the holding cells.
+export function demolish(sim: Sim, c: number): number {
+  const { tile, obj, id, rooms } = sim.city
+  const t = tile[c], o = obj[c]
+  if (t === T.Wall || t === T.DoorClosed || t === T.DoorOpen) {
+    // A wall or a door is the prison's or the armory's if any room it stands against is.
+    const vault = sim.rack !== NONE && sim.station.length > 1 ? id[sim.rack] : NONE
+    for (const n of [c - 1, c + 1, c - W, c + W, c - W - 1, c - W + 1, c + W - 1, c + W + 1]) {
+      if (tile[n] === T.Floor && (rooms[id[n]].kind === K.Prison || id[n] === vault)) return HIT.Proof
+    }
+    setTile(sim, c, t === T.Wall ? T.Hole : T.DoorBroken)
+    sim.damage.push(c)
+    return HIT.Broken
+  }
+  if (o === O.Rack || o === O.RackShot || o === O.Cell) return HIT.Proof
+  return wreck(sim, c) ? HIT.Broken : HIT.Nothing
 }
 
 export function moveTo(sim: Sim, i: number, n: number): void {
