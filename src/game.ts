@@ -708,9 +708,6 @@ async function start({ seed, people, police }: Start): Promise<void> {
   function card(): void {
     if (chosen === NONE) return
     const i = chosen, home = sim.home[i], civ = sim.kind[i] === A.Civ, resident = civ || sim.was[i] === A.Civ
-    const face = $('card-face')
-    face.style.background = colourOf(i)
-    say(face, firstName(sim, i)[0])
     say($('card-name'), fullName(sim, i))
     say($('card-who'), `${sim.age[i]} · ${t(sexOf(sim, i))} · ${job(i)}`)
     say($('card-handle'), handle(sim, i))
@@ -1077,7 +1074,9 @@ async function start({ seed, people, police }: Start): Promise<void> {
     if (dirty || SPEEDS[speedBox.selectedIndex]) {
       dirty = false
       // Between ticks the figures glide: how far the clock has got towards the next one.
-      scene.render(view, chosen, SPEEDS[speedBox.selectedIndex] ? owed : 1, stockWin.open ? stockCell : NONE)
+      // The open card's picture is drawn with the frame: the person's while one is chosen, else the thing's.
+      const cam = chosen !== NONE ? $<HTMLCanvasElement>('card-face') : stockWin.open && stockCell !== NONE ? $<HTMLCanvasElement>('stock-face') : undefined
+      scene.render(view, chosen, SPEEDS[speedBox.selectedIndex] ? owed : 1, stockWin.open ? stockCell : NONE, cam)
       labels()
       window.__paints!++
     }

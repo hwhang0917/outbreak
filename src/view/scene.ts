@@ -21,8 +21,8 @@ const BACKGROUND = '#0c0c10'
 // Below this zoom a building is a roof; from it on, low walls and the furniture inside.
 export const ROOF_ZOOM = 1.5
 // Soot on a burnt floor: how dark the floor itself goes, and the smear over it: how solid, how high, how big by its cell, and how many at most.
-const SCORCH = 0.5
-const SOOT_OPACITY = 0.62
+const SCORCH = 0.72
+const SOOT_OPACITY = 0.34
 const SOOT_Y = 0.012
 const SOOT_SIZE = [1.25, 1.9] as const
 const SOOT_MAX = 30000
@@ -101,14 +101,25 @@ const SHOT_TICKS = 2
 const MUZZLE_OUT = 0.5
 const MUZZLE_PX = 5
 const MUZZLE_PX_MAX = 70
-// The chosen person's ring, lying just over the ground.
-const RING = [0.45, 0.62, 0.06] as const
+// The glow round whoever or whatever is chosen: its texture's size, how many cells across it is, how high its middle sits, how bright, and its slow swell.
+const GLOW_TEXELS = 128
+const GLOW_CELLS = 2.3
+const GLOW_Y = 0.5
+const GLOW_OPACITY = 0.8
+const GLOW_SWELL = 0.15
+const GLOW_BEAT = 420
+// The live picture in a card: its size in the drawing buffer, and how close in it looks.
+const THUMB_PX = 160
+const THUMB_ZOOM = 15
+// It looks at the middle of a figure, not at its feet.
+const THUMB_LOOK_Y = 0.45
 
 // `alpha` is how far the clock is from the last tick to the next, to glide the figures by.
 export type CityView = {
   resize(width: number, height: number): void
   // `mark` is a cell to ring when nobody is chosen (a rack, a fridge, a shelf looked at), or -1.
-  render(view: View, chosen: number, alpha: number, mark: number): void
+  // `thumb`, when given, is a small canvas to draw a close-up of the chosen person or the marked cell on, live.
+  render(view: View, chosen: number, alpha: number, mark: number, thumb?: HTMLCanvasElement): void
   // Whether buildings are roofed over when the view is far out (an option of the page's).
   setRoofs(on: boolean): void
   // The cell a tool would act on, boxed in the tool's colour round whatever stands there; a negative cell clears it.
@@ -254,7 +265,20 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
     barricade.setMatrixAt(k, at.matrix)
   })
   at.rotation.set(0, 0, 0)
-  const ring = new Mesh(new RingGeometry(RING[0], RING[1], 24).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: PALETTE.ring }))
+  // The chosen person or thing glows: a soft white light round the model, drawn over everything so it shows through a wall.
+  const halo = document.createElement('canvas')
+  halo.width = halo.height = GLOW_TEXELS
+  const haloPen = halo.getContext('2d')!, haloFade = haloPen.createRadialGradient(GLOW_TEXELS / 2, GLOW_TEXELS / 2, 0, GLOW_TEXELS / 2, GLOW_TEXELS / 2, GLOW_TEXELS / 2)
+  haloFade.addColorStop(0, 'rgb(255 255 255 / 0.55)')
+  haloFade.addColorStop(0.45, 'rgb(255 255 255 / 0.4)')
+  haloFade.addColorStop(0.75, 'rgb(255 255 255 / 0.12)')
+  haloFade.addColorStop(1, 'rgb(255 255 255 / 0)')
+  haloPen.fillStyle = haloFade
+  haloPen.fillRect(0, 0, GLOW_TEXELS, GLOW_TEXELS)
+  const glowLook = new PointsMaterial({ map: new CanvasTexture(halo), transparent: true, blending: AdditiveBlending, depthTest: false, depthWrite: false, sizeAttenuation: false })
+  const ring = new Points(new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(3), 3)), glowLook)
+  ring.frustumCulled = false
+  ring.renderOrder = 9
   scene.add(land, sky, sun, outdoors.group, walls, windows, doors, rubble, wrecks, roofs, furniture, lamps, folk.group, shots.mesh, rooms, pools, heads, fireGlow, flames, embers, smoke, mist, trucks, tanks, choppers, rotors, muzzles, barricade, ring)
 
   let roofed = true
@@ -320,7 +344,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       aim.position.set(cell % W + 0.5, (tall + HOVER_OVER) / 2, Math.floor(cell / W) + 0.5)
       if (colour) { aim.material.color.set(colour); aimEdges.material.color.set(colour) }
     },
-    render(view, chosen, alpha, mark) {
+    render(view, chosen, alpha, mark, thumb) {
       camera.zoom = view.zoom
       roofs.visible = roofed && view.zoom < ROOF_ZOOM
       furniture.visible = !roofs.visible
@@ -333,7 +357,8 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
         land.material.map!.needsUpdate = true
         sim.repaint = false
       }
-      folk.update(alpha, view.zoom)
+      // With a close-up to draw the figures are posed in full, however far out the main view is.
+      folk.update(alpha, thumb ? Math.max(view.zoom, THUMB_ZOOM) : view.zoom)
       // Work in hand: trestles and a toolbox on every cell being mended, and on a holed wall the new courses going up, a third at a time.
       for (const c of mending) { trestles.drop(c); courses.drop(c) }
       mending.length = 0
@@ -471,9 +496,11 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       for (const mesh of [trucks, tanks, choppers, rotors]) mesh.instanceMatrix.needsUpdate = true
       barricade.visible = sim.army >= 2
       ring.visible = chosen >= 0 || mark >= 0
-      if (chosen < 0 && mark >= 0) ring.position.set(mark % W + 0.5, RING[2], Math.floor(mark / W) + 0.5)
-      // The ring goes where the figure is drawn, gliding with it, not where its cell is.
-      if (chosen >= 0) { const [x, z] = folk.where(chosen); ring.position.set(x, RING[2], z) }
+      if (chosen < 0 && mark >= 0) ring.position.set(mark % W + 0.5, GLOW_Y, Math.floor(mark / W) + 0.5)
+      // The glow goes where the figure is drawn, gliding with it, not where its cell is; it breathes a little.
+      if (chosen >= 0) { const [x, z] = folk.where(chosen); ring.position.set(x, GLOW_Y, z) }
+      glowLook.size = GLOW_CELLS * TILE * view.zoom * renderer.getPixelRatio()
+      glowLook.opacity = GLOW_OPACITY + Math.sin(performance.now() / GLOW_BEAT) * GLOW_SWELL
       const level = lightLevel(hourOf(sim.tick))
       pools.visible = heads.visible = level > 0
       lampLight.opacity = LAMP_GLOW[level]
@@ -485,6 +512,30 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       sky.intensity = SKY_LIGHT * day
       sun.intensity = SUN_LIGHT * day
       const [sx, sz] = cameraSide(view.turn)
+      if (thumb && (chosen >= 0 || mark >= 0)) {
+        // The close-up first, into a corner of the canvas, copied out before the main view is drawn over it: the same
+        // scene from the same side, square, close in on whoever or whatever is chosen, with no roofs and no glow.
+        const [x, z] = chosen >= 0 ? folk.where(chosen) : [mark % W + 0.5, Math.floor(mark / W) + 0.5]
+        const was = [camera.left, camera.right, camera.top, camera.bottom] as const, shown = [roofs.visible, furniture.visible, ring.visible, aim.visible] as const
+        const ratio = renderer.getPixelRatio(), side = THUMB_PX / ratio, half = side / 2 / TILE
+        camera.left = -half; camera.right = half; camera.top = half; camera.bottom = -half
+        camera.zoom = THUMB_ZOOM
+        camera.position.set(x + sx * CAMERA_OUT, CAMERA_OUT, z + sz * CAMERA_OUT)
+        camera.lookAt(x, THUMB_LOOK_Y, z)
+        camera.updateProjectionMatrix()
+        roofs.visible = ring.visible = aim.visible = false
+        furniture.visible = true
+        renderer.setViewport(0, 0, side, side)
+        renderer.setScissor(0, 0, side, side)
+        renderer.setScissorTest(true)
+        renderer.render(scene, camera)
+        thumb.getContext('2d')!.drawImage(canvas, 0, canvas.height - THUMB_PX, THUMB_PX, THUMB_PX, 0, 0, thumb.width, thumb.height)
+        renderer.setScissorTest(false)
+        renderer.setViewport(0, 0, canvas.width / ratio, canvas.height / ratio)
+        ;[camera.left, camera.right, camera.top, camera.bottom] = was
+        ;[roofs.visible, furniture.visible, ring.visible, aim.visible] = shown
+        camera.zoom = view.zoom
+      }
       camera.position.set(view.tx + sx * CAMERA_OUT, CAMERA_OUT, view.tz + sz * CAMERA_OUT)
       camera.lookAt(view.tx, 0, view.tz)
       camera.updateProjectionMatrix()

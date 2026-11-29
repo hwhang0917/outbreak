@@ -23,7 +23,7 @@ const DEBRIS_MODEL = 'prop-debris-a'
 // The most furniture that can lie broken at once.
 const DEBRIS_MAX = 20000
 const NOTHING = new Matrix4().makeScale(0, 0, 0)
-const SCORCHED = new Color(0.22, 0.2, 0.19), UNBURNT = new Color(1, 1, 1)
+const SCORCHED = new Color(0.5, 0.47, 0.45), UNBURNT = new Color(1, 1, 1)
 const CELL_BARS = 'cell-bars'
 // The model's bars run along the north edge of its cell; so many quarter turns bring them to each other edge.
 const BAR_SIDES = [[-W, 0], [-1, 1], [W, 2], [1, 3]] as const

@@ -9,7 +9,7 @@ import { model } from './props.ts'
 
 export const WALL_H = 1
 // A wall beside a fire is left this much darker; a clean one is as it was modelled.
-const SOOT = new Color(0.38, 0.36, 0.35), CLEAN = new Color(1, 1, 1)
+const SOOT = new Color(0.66, 0.64, 0.63), CLEAN = new Color(1, 1, 1)
 const DOOR_H = 0.8
 // A door swings a quarter turn open, this much of it a paint.
 const DOOR_SWING = 0.2

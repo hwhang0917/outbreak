@@ -230,7 +230,8 @@
     /* The person window. */
     #person { width: 290px; }
     #card .head { display: flex; gap: 10px; align-items: center; }
-    #card-face { width: 40px; height: 40px; border-radius: 6px; border: 2px solid var(--shade); display: grid; place-items: center; font-size: 20px; font-weight: 700; color: #101014; flex: none; }
+    /* A card's picture: a small live close-up of who or what the card is about. */
+    .cam { width: 72px; height: 72px; border-radius: 6px; border: 2px solid; border-color: var(--shade) var(--lit) var(--lit) var(--shade); background: #0c0c10; flex: none; display: block; }
     #card-who { font-size: 14px; }
     #card-doing { font-style: italic; }
     #card-tags { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -443,7 +444,7 @@
     <div class="title"><span id="card-name"></span><button type="button" data-close aria-label="Close">✕</button></div>
     <div id="card" class="body">
       <div class="head">
-        <span id="card-face"></span>
+        <canvas id="card-face" class="cam" width="160" height="160" aria-hidden="true"></canvas>
         <div><div id="card-who"></div><div id="card-handle" class="who"></div></div>
       </div>
       <div id="card-doing" class="well"></div>
@@ -469,7 +470,7 @@
   </dialog>
   <dialog id="stock" class="win raised">
     <div class="title"><span id="stock-name"></span><button type="button" data-close aria-label="Close">✕</button></div>
-    <div class="body"><div id="stock-where" class="who"></div><div id="stock-rows"></div>
+    <div class="body"><div class="head"><canvas id="stock-face" class="cam" width="160" height="160" aria-hidden="true"></canvas><div id="stock-where" class="who"></div></div><div id="stock-rows"></div>
       <div class="camera"><button id="stock-goto" type="button" title="Move the camera here" data-i18n-title>🎯 <span data-i18n>Go to</span></button></div></div>
   </dialog>
   <dialog id="social" class="win" style="right: 8px; top: 50px">
