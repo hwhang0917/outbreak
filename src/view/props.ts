@@ -54,7 +54,7 @@ export async function model(loader: GLTFLoader, name: string): Promise<BufferGeo
 }
 
 // A model as one box: its bounds, in the average of its colours.
-function block(detailed: BufferGeometry): BufferGeometry {
+export function block(detailed: BufferGeometry): BufferGeometry {
   detailed.computeBoundingBox()
   const bounds = detailed.boundingBox!, size = bounds.getSize(new Vector3()), middle = bounds.getCenter(new Vector3())
   const box = new BoxGeometry(size.x, size.y, size.z).translate(middle.x, middle.y, middle.z)
@@ -152,7 +152,8 @@ export async function props(city: City): Promise<{ furniture: Group; lamps: Inst
   // Broken furniture: the thing itself is shrunk to nothing, and a heap of debris, turned by its cell, stands in its place.
   const heaps = scatter(await model(loader, DEBRIS_MODEL), material, DEBRIS_MAX)
   furniture.add(heaps.mesh)
-  const lamps = place(await model(loader, LAMP_MODEL), city.lamps)
+  const lampModel = await model(loader, LAMP_MODEL), lamps = place(lampModel, city.lamps)
+  kinds.push([lamps, lampModel, block(lampModel)])
   const gone = new Map<number, [InstancedMesh, number, Matrix4]>()
   const wreck = (c: number): void => {
     const stand = stands.get(c)

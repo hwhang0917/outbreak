@@ -6,7 +6,7 @@ import { BoxGeometry, Color, InstancedMesh, MeshBasicMaterial, MeshLambertMateri
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { H, T, W, cell, isOpenLot, type City } from '../sim/city.ts'
-import { model } from './props.ts'
+import { block, model } from './props.ts'
 
 export const WALL_H = 1
 // A wall beside a fire is left this much darker; a clean one is as it was modelled.
@@ -66,6 +66,8 @@ export type Buildings = {
   swing(): boolean
   // The cracks in walls and windows, lightly and badly broken.
   cracks: InstancedMesh[]
+  // Draws the doors as plain blocks, for a slow machine, or as modelled.
+  plain(on: boolean): void
   // Shakes the shut doors on these cells, as they are at the time t, and stills the ones shaken before.
   rattle(cells: Iterable<number>, t: number): void
   // Cracks the wall or window on a cell by how far it is to giving way (0 to 1), or clears it at 0.
@@ -164,6 +166,8 @@ export async function buildings(city: City): Promise<Buildings> {
   // Doors: a panel hung at one end of its cell, lying along its wall when shut.
   const doorCells = cells(T.DoorClosed)
   const doors = new InstancedMesh(doorModel, material, doorCells.length)
+  const doorBlock = block(doorModel)
+  const plain = (on: boolean): void => { doors.geometry = on ? doorBlock : doorModel }
   const doorAt = new Map(doorCells.map((c, i) => [c, i]))
   const wrecks = scatter(wreckModel, material, doorCells.length)
   // How far open each is (0 shut, 1 open), where it is going, and the ones on the move.
@@ -246,5 +250,5 @@ export async function buildings(city: City): Promise<Buildings> {
     cracks[stage].put(c, at.matrix)
     stageOf.set(c, stage)
   }
-  return { walls, windows, doors, roofs, rubble: rubble.mesh, wrecks: wrecks.mesh, setCell, swing, smoke, cracks: cracks.map(c => c.mesh), rattle, strain }
+  return { walls, windows, doors, roofs, rubble: rubble.mesh, wrecks: wrecks.mesh, setCell, swing, smoke, cracks: cracks.map(c => c.mesh), rattle, strain, plain }
 }

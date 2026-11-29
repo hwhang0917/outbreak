@@ -181,7 +181,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
   sun.position.set(...SUN_FROM)
   const sky = new HemisphereLight('#ffffff', '#404048', SKY_LIGHT)
   const land = ground(city)
-  const { walls, windows, doors, roofs, rubble, wrecks, setCell, swing, smoke: smokeWall, cracks, rattle, strain } = await buildings(city)
+  const { walls, windows, doors, roofs, rubble, wrecks, setCell, swing, smoke: smokeWall, cracks, rattle, strain, plain: plainDoors } = await buildings(city)
   // How far a wall or a window is to giving way under the zombies' blows, from 0 to 1.
   const worn = (c: number): number => city.tile[c] === T.Wall ? sim.hp[c] / (city.window[c] ? WINDOW_HP : WALL_HP) : 0
   const pounded = new Set<number>()
@@ -432,6 +432,8 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       renderer.setSize(canvas.clientWidth, canvas.clientHeight, false)
       folk.setFigures(quality.figures)
       plainFurniture(!quality.furniture)
+      plainDoors(!quality.furniture)
+      outdoors.plain(!quality.furniture)
       smoke.visible = mist.visible = embers.visible = quality.haze
       // What is on a stove goes under the roof with the stove.
       burners.visible = furniture.visible

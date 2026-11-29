@@ -28,9 +28,13 @@ const DOT_ZOOM = 1.2
 // A dot's width in cells, and the least it is in pixels; and how high off the ground it sits.
 const DOT_CELLS = 0.7
 const DOT_PX_MIN = 2
-// And the most: on the lowest quality people stay dots close in too, and a dot should stay a dot.
+// And the most, from far off: a dot should stay a dot.
 const DOT_PX_MAX = 7
 const DOT_Y = 0.5
+// On the lowest quality, close in, a figure is three squares one on another: legs, body and head. How high each sits,
+// and how big each is, in cells (and the least, in pixels).
+const BLOCK_Y = [0.14, 0.42, 0.68] as const
+const BLOCK_CELLS = 0.26
 const POOLS_MAX = 8000
 // A pool of blood is a splash, not a disc: a lobed, ragged rim with a few drops flung clear of it. One shape, turned
 // and stretched differently on every cell so no two pools match.
@@ -227,7 +231,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
   pen.stroke()
   const flashAt = new BufferAttribute(new Float32Array(FLASHES_MAX * 3), 3)
   const flashLight = new PointsMaterial({ map: new CanvasTexture(burst), sizeAttenuation: false, transparent: true, blending: AdditiveBlending, depthWrite: false, depthTest: false })
-  const dotAt = new BufferAttribute(new Float32Array(slots * 3), 3), dotColour = new BufferAttribute(new Float32Array(slots * 3), 3)
+  const dotAt = new BufferAttribute(new Float32Array(slots * BLOCK_Y.length * 3), 3), dotColour = new BufferAttribute(new Float32Array(slots * BLOCK_Y.length * 3), 3)
   const dotLook = new PointsMaterial({ vertexColors: true, sizeAttenuation: false })
   const dots = new Points(new BufferGeometry().setAttribute('position', dotAt).setAttribute('color', dotColour), dotLook)
   dots.frustumCulled = false
@@ -283,7 +287,9 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
       dots.visible = far
       pools.visible = flashes.visible = !far
       if (far) {
-        // The whole city in view: a dot each, where they are between this cell and the last.
+        // The whole city in view: a dot each, where they are between this cell and the last. Close in on the lowest
+        // quality the dot is three: trousers, shirt (or what they are, by its colour) and face.
+        const blocks = zoom >= DOT_ZOOM
         const at = dotAt.array as Float32Array, tint = dotColour.array as Float32Array
         const zed = sim.runner ? STRAIN.runner : sim.instant ? STRAIN.instant : sim.swarm ? STRAIN.swarm : ZOMBIE
         let count = 0
@@ -295,13 +301,23 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
           const x = c % W + 0.5 + (a % W - c % W) * back, z = Math.floor(c / W) + 0.5 + (Math.floor(a / W) - Math.floor(c / W)) * back
           drawnX[i] = x; drawnZ[i] = z
           const colour = kind === A.Zombie ? zed : UNIFORM[kind]?.[0] ?? SHIRT[i * 7 % SHIRT.length]
-          at[count * 3] = x; at[count * 3 + 1] = DOT_Y; at[count * 3 + 2] = z
-          tint[count * 3] = colour[0]; tint[count * 3 + 1] = colour[1]; tint[count * 3 + 2] = colour[2]
-          count++
+          if (!blocks) {
+            at[count * 3] = x; at[count * 3 + 1] = DOT_Y; at[count * 3 + 2] = z
+            tint[count * 3] = colour[0]; tint[count * 3 + 1] = colour[1]; tint[count * 3 + 2] = colour[2]
+            count++
+            continue
+          }
+          const legs = UNIFORM[kind]?.[1] ?? TROUSERS[i * 3 % TROUSERS.length], face = kind === A.Zombie ? ZOMBIE_SKIN[i % ZOMBIE_SKIN.length] : SKIN[i % SKIN.length]
+          for (let k = 0; k < BLOCK_Y.length; k++) {
+            const part = k === 0 ? legs : k === 1 ? colour : face
+            at[count * 3] = x; at[count * 3 + 1] = BLOCK_Y[k]; at[count * 3 + 2] = z
+            tint[count * 3] = part[0]; tint[count * 3 + 1] = part[1]; tint[count * 3 + 2] = part[2]
+            count++
+          }
         }
         dots.geometry.setDrawRange(0, count)
         dotAt.needsUpdate = dotColour.needsUpdate = true
-        dotLook.size = Math.min(DOT_PX_MAX, Math.max(DOT_PX_MIN, DOT_CELLS * TILE * zoom)) * devicePixelRatio
+        dotLook.size = (blocks ? Math.max(DOT_PX_MIN, BLOCK_CELLS * TILE * zoom) : Math.min(DOT_PX_MAX, Math.max(DOT_PX_MIN, DOT_CELLS * TILE * zoom))) * devicePixelRatio
         return
       }
       const t = sim.tick + alpha

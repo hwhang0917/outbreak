@@ -2,12 +2,12 @@
 // stage the sim has each and a scarecrow here and there, grass on the lawns, trees and benches in the parks, and the
 // barricade on a door the police hold.
 
-import { Color, Group, InstancedMesh, MeshLambertMaterial, Object3D } from 'three'
+import { Color, Group, InstancedMesh, MeshLambertMaterial, Object3D, type BufferGeometry } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { H, K, T, W, Z, zoneAt } from '../sim/city.ts'
 import { A, CROP_RIPE, S, SOIL, type Sim } from '../sim/sim.ts'
 import { scatter } from './buildings.ts'
-import { model } from './props.ts'
+import { block, model } from './props.ts'
 
 // One lawn cell in so many bears a tuft; one park cell in so many a tree, or a bench.
 const GRASS_EVERY = 3
@@ -22,7 +22,7 @@ const BARRICADES_MAX = 256
 // The stages' models, from seeded to ripe (bare soil has none).
 const CROP_MODELS = ['crop-seed', 'crop-sprout', 'crop-grown', 'crop-ripe'] as const
 
-export async function land(sim: Sim): Promise<{ group: Group; update(near: boolean): void; scorch(cell: number): void }> {
+export async function land(sim: Sim): Promise<{ group: Group; update(near: boolean): void; scorch(cell: number): void; plain(on: boolean): void }> {
   const { city } = sim
   const loader = new GLTFLoader()
   const material = new MeshLambertMaterial({ vertexColors: true })
@@ -38,8 +38,12 @@ export async function land(sim: Sim): Promise<{ group: Group; update(near: boole
     at.updateMatrix()
     return at
   }
+  // Each as modelled and as a plain block for a slow machine, as the furniture is.
+  const kinds: [InstancedMesh, BufferGeometry, BufferGeometry][] = []
   const fixed = async (name: string, cells: number[]): Promise<InstancedMesh> => {
-    const mesh = new InstancedMesh(await model(loader, name), material, cells.length)
+    const detailed = await model(loader, name)
+    const mesh = new InstancedMesh(detailed, material, cells.length)
+    kinds.push([mesh, detailed, block(detailed)])
     cells.forEach((c, k) => mesh.setMatrixAt(k, stand(c, true).matrix))
     mesh.frustumCulled = false
     return mesh
@@ -108,6 +112,8 @@ export async function land(sim: Sim): Promise<{ group: Group; update(near: boole
   return {
     group,
     scorch,
+    // The trees, benches and scarecrows as plain blocks (the grass is not drawn at all on that setting's far view).
+    plain(on) { for (const [mesh, detailed, simple] of kinds) mesh.geometry = on ? simple : detailed },
     // `near` is whether the view is close enough for grass and crops to be worth drawing.
     update(near) {
       small.visible = near
