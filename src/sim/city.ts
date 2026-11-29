@@ -163,7 +163,7 @@ export const PALETTE = {
   person: '#f2efe6', scared: '#ffd23f', bitten: '#ff8a1f', criminal: '#9b5cff', zombie: '#ff2a2a',
   runner: '#ff0a60', instant: '#e0107a', swarm: '#b0102c', police: '#3f7dff', line: '#e24cff',
   station: '#3e4766', senior: '#6e5a8c', prison: '#4e5660', guard: '#1f9e8f', rack: '#e8c547',
-  stock: '#8ee04a', fridge: '#7fd0ff', hospital: '#d8ddd0', medic: '#3ddc6a', stain: '#5a0f0f',
+  stock: '#8ee04a', fridge: '#7fd0ff', hospital: '#9fd6b4', medic: '#3ddc6a', stain: '#5a0f0f',
   starved: '#3b3538', flash: '#ffffff', call: '#3fe0d0', ring: '#ff3df5',
   // Not in the spec's list: the fire station needs a floor of its own to be recognised.
   fireStation: '#8c4a3c',
