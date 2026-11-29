@@ -4,7 +4,7 @@
 
 import { Color, Group, InstancedMesh, MeshLambertMaterial, Object3D } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { H, K, T, W, Z, zoneAt } from '../sim/city.ts'
+import { H, K, PALETTE, T, W, Z, pack, zoneAt } from '../sim/city.ts'
 import { A, CROP_RIPE, S, type Sim } from '../sim/sim.ts'
 import { scatter } from './buildings.ts'
 import { model } from './props.ts'
@@ -18,6 +18,8 @@ const SCARECROW_EVERY = 157
 const MIX = 0x9e3779b1
 // A tree or a bench that has stood in a fire is left black; one that has not is as it was modelled.
 const BURNT = new Color('#1c1917'), UNBURNT = new Color(1, 1, 1)
+// The colour of ground that has burnt: how a field, which is sown again, is known to be black for now.
+const CHAR = pack(PALETTE.char)
 const BARRICADES_MAX = 256
 // The stages' models, from seeded to ripe (bare soil has none).
 const CROP_MODELS = ['crop-seed', 'crop-sprout', 'crop-grown', 'crop-ripe'] as const
@@ -53,13 +55,13 @@ export async function land(sim: Sim): Promise<{ group: Group; update(near: boole
     else if (park && stir(c) % BENCH_EVERY === 0) benches.push(c)
     else if ((park || (city.tile[c] === T.Ground && zoneAt(city, c % W, Math.floor(c / W)) !== Z.Downtown)) && stir(c) % GRASS_EVERY === 0) lawn.push(c)
   }
-  const grass = await fixed('grass', lawn), wood = [await fixed('tree', trees), await fixed('bench', benches)]
+  const grass = await fixed('grass', lawn), wood = [await fixed('tree', trees), await fixed('bench', benches), await fixed('scarecrow', scarecrows)]
   small.add(grass)
-  group.add(...wood, await fixed('scarecrow', scarecrows), small)
-  // Burnt ground: its grass is gone, and the tree or bench on it is charred.
-  const lawnAt = new Map(lawn.map((c, k) => [c, k])), woodAt = [new Map(trees.map((c, k) => [c, k])), new Map(benches.map((c, k) => [c, k]))]
+  group.add(...wood, small)
+  // Burnt ground: its grass is gone, and the tree, bench or scarecrow on it is charred (a scarecrow till its field is sown again).
+  const lawnAt = new Map(lawn.map((c, k) => [c, k])), woodAt = [trees, benches, scarecrows].map(cells => new Map(cells.map((c, k) => [c, k])))
   const scorch = (c: number): void => {
-    const burnt = sim.charred[c] === 1, tuft = lawnAt.get(c)
+    const burnt = sim.charred[c] === 1 || (city.tile[c] === T.Field && city.base[c] === CHAR), tuft = lawnAt.get(c)
     if (tuft !== undefined) {
       stand(c, true)
       at.scale.setScalar(burnt ? 0 : 1)

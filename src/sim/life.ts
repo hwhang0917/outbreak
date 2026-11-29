@@ -478,6 +478,7 @@ export function chores(sim: Sim, i: number): boolean {
         if (sim.city.base[n] === sim.ground[n] || tile[n] !== T.Field || id[n] !== work) continue
         sim.city.base[n] = sim.ground[n]
         sim.repaint = true
+        sim.changed.push(n)
       }
     }
     else if (stage === CROP_RIPE) { sim.crop[c] = 0; sim.act[i] = ACT.Harvest }
