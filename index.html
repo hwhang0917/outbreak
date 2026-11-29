@@ -478,9 +478,17 @@
     dialog .go { margin-top: 16px; width: 100%; }
     /* The report's chart only: said of every drawing in a window, this put a dark box behind each icon in one. */
     #report-chart { width: 100%; height: auto; background: #0c0c10; }
-    #report-timeline { padding-left: 0; list-style: none; max-height: 240px; overflow: auto; font-size: 13px; }
-    #report-timeline .head { font-weight: 600; }
-    #report-timeline time { opacity: 0.6; margin-right: 6px; }
+    #report-told { margin: 14px 0 6px; }
+    /* A chart's note under the pointer: the hour and the counts at it, and a rule down the chart where it is read. */
+    .charted { position: relative; }
+    .chart-tip { position: absolute; z-index: 2; pointer-events: none; padding: 6px 9px; border-radius: var(--round-small); background: rgb(12 12 16 / 0.92); border: 1px solid rgb(255 255 255 / 0.2); font-size: 12px; line-height: 1.5; white-space: nowrap; }
+    .chart-tip time { display: block; opacity: 0.7; margin-bottom: 2px; }
+    .chart-tip div { display: flex; gap: 6px; align-items: center; }
+    .chart-tip i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+    .chart-tip span { flex: 1; }
+    .chart-tip b { margin-left: 10px; font-variant-numeric: tabular-nums; }
+    .chart-rule { position: absolute; z-index: 1; width: 2px; margin-left: -1px; background: var(--hot); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55); pointer-events: none; }
+    .chart-tip[hidden], .chart-rule[hidden] { display: none; }
     /* The military dispatch: an olive order sheet, and the force's strength as bars that grow
        with it. The range input lies over the bars, unseen but for its focus ring, and does the work. */
     #army { background: #2f3a22; border-color: #7d8f3a #1c2414 #1c2414 #7d8f3a; width: min(92vw, 440px); }
@@ -730,7 +738,10 @@
       <h2 id="report-title"></h2>
       <svg id="report-chart" viewBox="0 0 600 200" role="img" aria-label="Alive, bitten, zombies and dead by the hour"></svg>
       <div id="report-toll"></div>
-      <ol id="report-timeline"></ol>
+      <div class="row" id="report-told">
+        <button id="report-feed" type="button" style="flex: 1" data-i18n>Zomstagram</button>
+        <button id="report-news" type="button" style="flex: 1" data-i18n>News</button>
+      </div>
       <div class="row">
         <button>Close</button>
         <button id="again" type="button" data-i18n>Set up again</button>

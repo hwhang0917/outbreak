@@ -101,6 +101,8 @@ const NEWS_OLD_HOURS = 3
 const WARD_BAR = 100
 const FIRE_BAR = 200
 const CHART = [600, 200] as const
+// How far a chart's note stands from the pointer, in pixels.
+const CHART_TIP_GAP = 8
 // The people window's history, in its own viewBox units.
 const HISTORY = [600, 120] as const
 const STRAINS = ['runner', 'instant', 'swarm'] as const
@@ -138,6 +140,8 @@ const DEAD_COLOUR = '#8a8a92'
 // The well are most of every chart: a quiet green, where the map's off-white would blank it out.
 const HEALTHY_COLOUR = '#4fae7c'
 const SERIES: [Exclude<keyof Sample, 'tick'>, string][] = [['alive', HEALTHY_COLOUR], ['bitten', PALETTE.bitten], ['zombies', PALETTE.zombie], ['dead', DEAD_COLOUR]]
+// What each line of a chart is called, where it is spelt out.
+const SERIES_NAME: Record<Exclude<keyof Sample, 'tick'>, string> = { alive: 'alive', bitten: 'bitten', zombies: 'zombies', dead: 'dead' }
 const FORCE_COLOUR: Partial<Record<number, string>> = {
   [A.Police]: PALETTE.police, [A.Medic]: PALETTE.medic, [A.Guard]: PALETTE.guard, [A.Fire]: PALETTE.firefighter, [A.Soldier]: PALETTE.soldier,
 }
@@ -347,6 +351,8 @@ async function start(asked: Start): Promise<void> {
   const desk = createDesk(sim)
   // The force as the city opened: what the people window's bars are out of.
   const opened = { police: sim.police, medics: sim.medics, guards: sim.guards, firefighters: sim.firefighters }
+  // And the most soldiers the army has had in the city at once: what its losses are out of.
+  let sent = 0
   // The lab: what each mutation does, and three traits it raises, shown as bars.
   const traits = $('dna-traits')
   traits.replaceChildren(...STRAINS.map(strain => {
@@ -727,6 +733,7 @@ async function start(asked: Start): Promise<void> {
   // Why the army cannot be sent, or nothing when it can.
   const armyBar = (): string => sim.army ? 'The army has already been sent.' : sim.outbreak ? '' : 'There is no outbreak to send the army to yet.'
   const hud = (): void => {
+    sent = Math.max(sent, sim.soldiers)
     // The army can be sent once, and only when there is an outbreak to send it to.
     // Greyed out but not disabled, so a press can still say why.
     $('army-open').setAttribute('aria-disabled', String(armyBar() !== ''))
@@ -1075,16 +1082,14 @@ async function start(asked: Start): Promise<void> {
       part.title = `${t(CAUSE_NAME[cause])}: ${sim.toll[cause].toLocaleString()}`
       stack.append(part)
     }
-    const lost = (kind: number): number => {
-      let n = 0
-      for (let i = 0; i < sim.n; i++) if (sim.was[i] === kind && sim.kind[i] !== kind) n++
-      return n
-    }
+    // Those a service opened with, less those it still has. (Counted off what each slot last was, an officer who
+    // turned and was then put down had last been a zombie, and was nobody's loss: the figures stayed at nought.)
+    const gone = (then: number, now: number): number => Math.max(0, then - now)
     const force: [string, number, number, string][] = [
-      ['police', lost(A.Police), opened.police, PALETTE.police], ['medics', lost(A.Medic), opened.medics, PALETTE.medic],
-      ['guards', lost(A.Guard), opened.guards, PALETTE.guard], ['firefighters', lost(A.Fire), opened.firefighters, PALETTE.firefighter],
+      ['police', gone(opened.police, sim.police), opened.police, PALETTE.police], ['medics', gone(opened.medics, sim.medics), opened.medics, PALETTE.medic],
+      ['guards', gone(opened.guards, sim.guards), opened.guards, PALETTE.guard], ['firefighters', gone(opened.firefighters, sim.firefighters), opened.firefighters, PALETTE.firefighter],
     ]
-    if (sim.army) force.push(['soldiers', lost(A.Soldier), Math.max(1, lost(A.Soldier) + sim.soldiers), PALETTE.soldier])
+    if (sim.army) force.push(['soldiers', gone(sent, sim.soldiers), Math.max(1, sent), PALETTE.soldier])
     box.replaceChildren(
       head, stack, make('h3', t('By cause')), chart(causes.map(c => [t(CAUSE_NAME[c]), sim.toll[c], most, CAUSE_COLOUR[c]]), true),
       make('h3', t('The services lost, of those they opened with')), chart(force.map(([name, ...rest]) => [t(name), ...rest]), false),
@@ -1120,15 +1125,46 @@ async function start(asked: Start): Promise<void> {
       return line
     }))
     toll($('report-toll'))
-    // The news and the posts together, oldest first.
-    const told = [...desk.headlines.map(h => ({ tick: h.tick, text: headlineText(h), head: true })), ...timeline.map(p => ({ tick: p.tick, text: `${handle(sim, p.slot)}: ${postText(p)}`, head: false }))]
-    $('report-timeline').replaceChildren(...told.sort((a, b) => a.tick - b.tick).map(e => {
-      const li = make('li', '', e.head ? 'head' : '')
-      li.append(make('time', clock(e.tick)), e.text)
-      return li
-    }))
     $<HTMLDialogElement>('report').showModal()
   }
+  // What was said and reported is in its own windows, a button each: the report is put away and the window opened.
+  for (const [button, win] of [['report-feed', 'social'], ['report-news', 'newswin']] as const) {
+    $(button).onclick = () => { $<HTMLDialogElement>('report').close(); open(wins.get(win)!) }
+  }
+  // A chart under the pointer says what it shows there: the hour, and each count at it.
+  const probe = (svg: HTMLElement): void => {
+    const tip = make('div', '', 'chart-tip'), rule = make('div', '', 'chart-rule')
+    tip.hidden = rule.hidden = true
+    svg.parentElement!.classList.add('charted')
+    svg.after(tip, rule)
+    svg.onpointerleave = () => { tip.hidden = rule.hidden = true }
+    svg.onpointermove = e => {
+      const { samples } = desk
+      if (!samples.length) return
+      const box = svg.getBoundingClientRect(), share = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width))
+      const sample = samples[Math.round(share * (samples.length - 1))]
+      const rows = SERIES.map(([name, colour]) => {
+        const row = make('div'), dot = make('i')
+        dot.style.background = colour
+        row.append(dot, make('span', t(SERIES_NAME[name])), make('b', sample[name].toLocaleString()))
+        return row
+      })
+      tip.replaceChildren(make('time', clock(sample.tick)), ...rows)
+      tip.hidden = rule.hidden = false
+      // Beside the pointer, on whichever side has the room.
+      // Placed in the chart's parent, by where the chart lies in it (a drawing has no offsets of its own to read).
+      const parent = svg.parentElement!, around = parent.getBoundingClientRect()
+      const x = e.clientX - around.left + parent.scrollLeft, y = box.top - around.top + parent.scrollTop, right = share < 0.5
+      rule.style.left = `${x}px`
+      rule.style.top = `${y}px`
+      rule.style.height = `${box.height}px`
+      tip.style.top = `${y + CHART_TIP_GAP}px`
+      tip.style.left = right ? `${x + CHART_TIP_GAP}px` : ''
+      tip.style.right = right ? '' : `${parent.clientWidth - x + CHART_TIP_GAP}px`
+    }
+  }
+  probe($('report-chart'))
+  probe($('history'))
   $('report-open').onclick = report
   $('again').onclick = () => { $<HTMLDialogElement>('report').close(); newGame() }
   $('deaths-open').onclick = () => { toll($('deaths-table')); $<HTMLDialogElement>('deaths').showModal() }
