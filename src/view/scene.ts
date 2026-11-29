@@ -147,6 +147,11 @@ const OUTLINE_PX = 2.5
 const OUTLINE_WAYS = 12
 // The live picture in a card: its size in the drawing buffer, and how close in it looks.
 const THUMB_PX = 160
+// The close-up is drawn afresh this often (milliseconds), not every frame: it is the whole city drawn a second time,
+// and every figure posed in full for it, which with someone chosen halved the frame rate.
+const THUMB_EVERY_MS = 200
+// And never more than one frame in this many: on a machine drawing a few frames a second, a fifth of a second is every frame.
+const THUMB_EVERY_FRAMES = 6
 const THUMB_ZOOM = 15
 // It looks at the middle of a figure, not at its feet.
 const THUMB_LOOK_Y = 0.45
@@ -345,6 +350,8 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
     return { from, index, rim, top }
   }
   const whole = new Matrix4(), nudged = new Matrix4(), tint = new Color()
+  // What the close-up last showed (a slot, or a cell as -2 less it; -1 nothing), and when it was drawn.
+  let thumbOf = -1, thumbAt = 0, thumbWait = 0
   // Sets the outline to the chosen person's parts or the marked cell's furniture, where they are this frame. False with nothing to outline.
   const outline = (chosen: number, mark: number, zoom: number): boolean => {
     const key = chosen >= 0 ? `p${chosen}` : mark >= 0 ? `c${mark}` : ''
@@ -475,7 +482,12 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       }
       // With a close-up to draw the figures are posed in full, however far out the main view is.
       folk.pick(chosen)
-      folk.update(alpha, thumb ? Math.max(view.zoom, THUMB_ZOOM) : view.zoom)
+      // Whether this is a frame the close-up is drawn on: at its own pace, and at once for a new subject.
+      const subject = chosen >= 0 ? chosen : mark >= 0 ? -2 - mark : -1
+      const closeUp = thumb !== undefined && subject !== -1 && (subject !== thumbOf || (++thumbWait >= THUMB_EVERY_FRAMES && performance.now() - thumbAt >= THUMB_EVERY_MS))
+      if (closeUp) { thumbOf = subject; thumbAt = performance.now(); thumbWait = 0 }
+      if (subject === -1) thumbOf = -1
+      folk.update(alpha, closeUp ? Math.max(view.zoom, THUMB_ZOOM) : view.zoom)
       // Work in hand: trestles and a toolbox on every cell being mended, and on a holed wall the new courses going up, a third at a time.
       for (const c of mending) { trestles.drop(c); courses.drop(c) }
       mending.length = 0
@@ -669,7 +681,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       sky.intensity = SKY_LIGHT * day
       sun.intensity = SUN_LIGHT * day
       const [sx, sz] = cameraSide(view.turn)
-      if (thumb && (chosen >= 0 || mark >= 0)) {
+      if (thumb && closeUp) {
         // The close-up first, into a corner of the canvas, copied out before the main view is drawn over it: the same
         // scene from the same side, square, close in on whoever or whatever is chosen, with no roofs and no glow.
         const [x, z] = chosen >= 0 ? folk.where(chosen) : [mark % W + 0.5, Math.floor(mark / W) + 0.5]
@@ -703,6 +715,8 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
         ;[camera.left, camera.right, camera.top, camera.bottom] = was
         ;[roofs.visible, furniture.visible, aim.visible] = shown
         camera.zoom = view.zoom
+        // The figures again as the main view has them: dots from far off, not the close-up's full poses.
+        folk.update(alpha, view.zoom)
       }
       camera.position.set(view.tx + sx * CAMERA_OUT, CAMERA_OUT, view.tz + sz * CAMERA_OUT)
       camera.lookAt(view.tx, 0, view.tz)
