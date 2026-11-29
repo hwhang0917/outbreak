@@ -343,6 +343,43 @@ export function lunch(sim: Sim, i: number): boolean {
 export const isCropCell = (c: number): boolean => c % W % 2 === 0
 // A farm hand looks this far for the next plant to tend; a shop hand moves on to another chore this often a poll.
 export const TEND_R = 4
+// How far round where a hand stands a stage of bringing burnt ground back reaches.
+export const SOIL_PATCH = 2
+
+// Not in the spec: each dawn, half the hands of the farms with nothing burnt go to work on the farms that have. Many a
+// farm has few hands or none (the jobs go where the people live), and its burnt fields would lie black for good.
+export function relieve(sim: Sim): void {
+  const { city } = sim
+  const burnt = new Set<number>()
+  for (const c of sim.fields) if (sim.soil[c]) burnt.add(city.id[c])
+  if (!burnt.size) return
+  const hands = new Map<number, number[]>()
+  for (let i = 0; i < sim.n; i++) {
+    const w = sim.work[i]
+    if (sim.kind[i] !== A.Civ || w === NONE || city.rooms[w].kind !== K.Farm) continue
+    if (!hands.has(w)) hands.set(w, [])
+    hands.get(w)!.push(i)
+  }
+  const manned = (farm: number): number => hands.get(farm)?.length ?? 0
+  const send = (i: number, farm: number): void => {
+    sim.work[i] = farm
+    if (!hands.has(farm)) hands.set(farm, [])
+    hands.get(farm)!.push(i)
+  }
+  // The burnt farms with the fewest hands are sent to first.
+  const needy = [...burnt].sort((a, b) => manned(a) - manned(b))
+  let k = 0
+  for (const [farm, list] of [...hands]) {
+    if (burnt.has(farm)) continue
+    for (const i of list.splice(0, list.length >> 1)) send(i, needy[k++ % needy.length])
+  }
+  // With every farm burnt there is nobody spare: a farm with no one takes a hand from the best manned.
+  for (const farm of needy) {
+    if (manned(farm)) continue
+    const donor = [...hands.keys()].reduce((a, b) => manned(a) >= manned(b) ? a : b, farm)
+    if (manned(donor) >= 2) send(hands.get(donor)!.pop()!, farm)
+  }
+}
 // The colours of a burnt field on its way back: new earth spread on it, and that earth ploughed.
 const NEW_EARTH = pack('#8a6a44'), PLOUGHED = pack('#4d3823')
 export const CHORE_P = 0.15
@@ -476,7 +513,7 @@ export function chores(sim: Sim, i: number): boolean {
     // The work reaches the cells round the one stood on that are at the same stage: a patch a visit, not a cell.
     const stage = sim.soil[c]
     sim.act[i] = stage === SOIL.Burnt ? ACT.Dirt : stage === SOIL.Dirt || !isCropCell(c) ? ACT.Plow : ACT.Seed
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    for (let dy = -SOIL_PATCH; dy <= SOIL_PATCH; dy++) for (let dx = -SOIL_PATCH; dx <= SOIL_PATCH; dx++) {
       const n = c + dy * W + dx
       if (sim.soil[n] !== stage || tile[n] !== T.Field || id[n] !== work) continue
       if (stage === SOIL.Burnt) { sim.soil[n] = SOIL.Dirt; sim.city.base[n] = NEW_EARTH }
@@ -505,6 +542,16 @@ export function chores(sim: Sim, i: number): boolean {
     go(sim, i, n)
     return true
   }
+  // And burnt ground anywhere on the farm before any healthy plant: found only by chance within a few cells, a big
+  // burn was worked at its edges and its middle left black for days. The nearest, give or take, so the hands spread out.
+  let burnt = NONE, least = Infinity
+  for (let y = room.y; y < room.y + room.h; y++) for (let x = room.x; x < room.x + room.w; x++) {
+    const n = y * W + x
+    if (!sim.soil[n] || n === c) continue
+    const far = apart(n, c) + sim.rng() * TEND_R
+    if (far < least) { least = far; burnt = n }
+  }
+  if (burnt !== NONE) { go(sim, i, burnt); return true }
   for (let k = 0; k < TEND_TRIES; k++) {
     const x = (c % W + int(sim.rng, [-TEND_R, TEND_R])) & ~1, y = Math.floor(c / W) + int(sim.rng, [-TEND_R, TEND_R]), n = y * W + x
     if (n === c || x < room.x || x >= room.x + room.w || y < room.y || y >= room.y + room.h) continue

@@ -8,7 +8,7 @@ import { nearest, ray, rebuild } from './sense.ts'
 import { call, dispatch, enlist, jailed, officer, rank, spectate } from './police.ts'
 import { hive, zombie } from './zombie.ts'
 import { feedInmate, lodge, supply } from './duty.ts'
-import { TREASURY_PER_HEAD, dues, renurse, arms, buyCoffee, chores, clockIn, coffeeRun, dineOut, isCook, openVenues, sitDown, dawnPay, deliver, grow, lunch, nurse, sow, provide, provision, take, unload, unloadHaul } from './life.ts'
+import { TREASURY_PER_HEAD, dues, relieve, renurse, arms, buyCoffee, chores, clockIn, coffeeRun, dineOut, isCook, openVenues, sitDown, dawnPay, deliver, grow, lunch, nurse, sow, provide, provision, take, unload, unloadHaul } from './life.ts'
 import { HEART_P, collapse, guard, medic, staff, ward } from './medic.ts'
 import { FIRE_EVERY, SPRAY_TICKS, ablaze, alight, build, burnTick, dropJob, enlistBrigade, firefighter, frenzy, isBuilder, seeFire, sendBrigade, takeJob } from './fire.ts'
 import { MAX_SQUADS, command, meetArmy, soldier, toTheEdge } from './army.ts'
@@ -845,7 +845,7 @@ export function step(sim: Sim): void {
   sim.night = isNight(hourOf(tick))
   rebuild(sim)
   // The canteens' delivery, at six each morning.
-  if (tick % DAY_TICKS === SUPPLY_HOUR * TICKS_PER_HOUR) { supply(sim); dues(sim); renurse(sim) }
+  if (tick % DAY_TICKS === SUPPLY_HOUR * TICKS_PER_HOUR) { supply(sim); dues(sim); renurse(sim); relieve(sim) }
   if (tick % DISPATCH_EVERY === 0) {
     rank(sim)
     dispatch(sim)

@@ -4,7 +4,7 @@ import { K, O, T, W, generate } from './city.ts'
 import { empty, put, run, stretch, until } from './kit.ts'
 import { A, ACT, CAUSE, EV, S, SOIL, createSim, setTile, spot } from './sim.ts'
 import { BURN_TICKS, FIRE_EVERY, FUEL_CROP, FUEL_FLOOR, FUEL_WALL, buildingOf, catchFire, douse, ignite } from './fire.ts'
-import { chores, isCropCell } from './life.ts'
+import { chores, isCropCell, relieve } from './life.ts'
 import { DOWN_TICKS } from './medic.ts'
 
 // A die that never comes up, and one that lights whatever is of the same building (walls
@@ -182,4 +182,17 @@ test('a farm hand brings a burnt cell back a stage a visit: new earth, the ploug
   assert.deepEqual(acts, [ACT.Dirt, ACT.Plow, ACT.Seed])
   assert.equal(sim.crop[row], 1, 'sown')
   assert.equal(city.base[row], sim.ground[row], 'and the colour of soil again')
+})
+
+test('a burnt farm with no hands of its own is sent some at dawn from the farms with nothing burnt', () => {
+  const sim = empty()
+  const { city } = sim
+  const farms = city.rooms.flatMap((r, k) => r.kind === K.Farm ? [k] : [])
+  const [burnt, whole] = farms
+  const cellOf = (farm: number): number => sim.fields.find(c => city.id[c] === farm)!
+  sim.soil[cellOf(burnt)] = SOIL.Burnt
+  const hands = [0, 1, 2, 3].map(() => { const i = put(sim, A.Civ, cellOf(whole), S.Idle); sim.work[i] = whole; return i })
+  relieve(sim)
+  assert.equal(hands.filter(i => sim.work[i] === burnt).length, 2, 'half of them go')
+  assert.equal(hands.filter(i => sim.work[i] === whole).length, 2, 'and half stay')
 })
