@@ -20,7 +20,7 @@ import { DEFAULT_SIZE, MAP_SIZES, type MapSize } from './sim/sizes.ts'
 import { pendingStart, requestStart, type Start } from './store.ts'
 import { loadOptions, saveOptions } from './store.ts'
 import { getLanguage, setLanguage, t, translatePage, type Language, detailText, headlineText, postText } from './i18n.ts'
-import { BatteryMedium, ChevronLeft, ChevronRight, Circle, Signal, Wifi, CircleQuestionMark, Dna, FastForward, Ghost, Newspaper, Pause, Play, Skull, Smartphone, Star, Swords, Users, createElement, createIcons } from 'lucide'
+import { ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWide, Heart, BatteryMedium, ChevronLeft, ChevronRight, Circle, Signal, Wifi, CircleQuestionMark, Dna, FastForward, Ghost, Newspaper, Pause, Play, Skull, Smartphone, Star, Swords, Users, createElement, createIcons } from 'lucide'
 import boring from 'boring-avatars-vanilla'
 import { createScene } from './view/scene.ts'
 import { groundAt, pan, rotate, zoomAt, type View } from './view/iso.ts'
@@ -49,6 +49,9 @@ const FOLLOW_ZOOM = 4
 // The furniture a click shows the stock of; and what the stock window's bars for a till and a household are full at.
 const STOCKED = new Set<number>([O.Rack, O.RackShot, O.Fridge, O.Shelf, O.Counter, O.Stove])
 const TILL_BAR = 500
+// The feed: how far it is scrolled before the button back to the top shows, and how long a risen heart may last.
+const FEED_TOP_AFTER = 120
+const HEART_MS = 1000
 // The bottom bar's line: how long a letter takes to appear, and how long the line stays before it fades.
 const TYPE_MS = 28
 const TICKER_MS = 14000
@@ -138,7 +141,7 @@ const $ = <E extends HTMLElement>(id: string): E => {
 }
 // Text set only when it changes, so a selection on the page is not thrown away.
 // The page's icons: each <i data-lucide> becomes its drawing. The stars are made here, one for each rank there is.
-createIcons({ icons: { BatteryMedium, ChevronLeft, ChevronRight, Circle, Signal, Wifi, CircleQuestionMark, Dna, FastForward, Ghost, Newspaper, Pause, Play, Skull, Smartphone, Swords, Users } })
+createIcons({ icons: { ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWide, BatteryMedium, ChevronLeft, ChevronRight, Circle, Signal, Wifi, CircleQuestionMark, Dna, FastForward, Ghost, Newspaper, Pause, Play, Skull, Smartphone, Swords, Users } })
 for (let k = 0; k < STARS; k++) $('stars').append(createElement(Star))
 const say = (el: Element, text: string): void => { if (el.textContent !== text) el.textContent = text }
 // Text that depends on the language: said now, and again by `retell` when the language changes.
@@ -436,6 +439,18 @@ async function start({ seed, people, police }: Start): Promise<void> {
   const waiting: Post[] = [], timeline: Post[] = []
   let sincePost = 0
   const feed = $('feed')
+  // Which way the feed runs, switched from its title bar; and the button back to its top, there once it is scrolled.
+  let newestFirst = true
+  const orderButton = $('feed-order'), topButton = $('feed-top')
+  orderButton.onclick = () => {
+    newestFirst = !newestFirst
+    orderButton.setAttribute('aria-pressed', String(!newestFirst))
+    orderButton.title = t(newestFirst ? 'Newest first' : 'Oldest first')
+    feed.append(...[...feed.children].reverse())
+    feed.scrollTo({ top: 0 })
+  }
+  feed.onscroll = () => { topButton.hidden = feed.scrollTop < FEED_TOP_AFTER }
+  topButton.onclick = () => feed.scrollTo({ top: 0, behavior: 'smooth' })
   const show = (post: Post): void => {
     const li = make('li'), button = make('button'), by = make('div', '', 'by'), face = make('span', '', 'face')
     button.type = 'button'
@@ -449,16 +464,37 @@ async function start({ seed, people, police }: Start): Promise<void> {
     // The hearts are for show: a number of the post's own, the same each time it is drawn.
     const words = make('div')
     tell(words, () => postText(post))
-    button.append(by, words, make('div', `♥ ${(post.slot * 7 + post.tick) % 90 + 1}`, 'likes'))
+    button.append(by, words)
+    // The hearts are for show: a number of the post's own, the same each time it is drawn, and one more for the player's.
+    const likes = (post.slot * 7 + post.tick) % 90 + 1
+    const heart = make('button', '', 'heart'), count = make('span', String(likes))
+    heart.type = 'button'
+    heart.setAttribute('aria-pressed', 'false')
+    heart.setAttribute('aria-label', t('Like'))
+    heart.append(createElement(Heart), count)
+    heart.onclick = () => {
+      const liked = heart.classList.toggle('liked')
+      heart.setAttribute('aria-pressed', String(liked))
+      count.textContent = String(likes + +liked)
+      if (!liked) return
+      // A second heart floats up from it and is gone.
+      const rise = make('i')
+      rise.append(createElement(Heart))
+      rise.onanimationend = () => rise.remove()
+      heart.append(rise)
+      setTimeout(() => rise.remove(), HEART_MS)
+    }
     // The view goes to the author once; following them is the person window's to switch on.
     button.onclick = () => {
       zoomAt(view, Math.max(view.zoom, FOLLOW_ZOOM), 0, 0, 0, 0)
       goTo(post.slot)
       choose(post.slot, false)
     }
-    li.append(button)
-    feed.prepend(li)
-    while (feed.childElementCount > MAX_POSTS) feed.lastElementChild!.remove()
+    li.append(button, heart)
+    // The newest at the top, or at the bottom when the feed is read oldest first; the oldest make way.
+    if (newestFirst) feed.prepend(li)
+    else feed.append(li)
+    while (feed.childElementCount > MAX_POSTS) (newestFirst ? feed.lastElementChild : feed.firstElementChild)!.remove()
     // With no news lately, the bottom bar shows what people are saying.
     if (sim.tick - headlineAt > NEWS_OLD_HOURS * TICKS_PER_HOUR) announce('post', () => `${handle(sim, post.slot)}: ${postText(post)}`, 'social', li)
   }

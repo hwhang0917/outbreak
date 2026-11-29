@@ -283,7 +283,31 @@
     #feed button:hover, #feed button:focus-visible { background: #1b1b21; }
     #feed .by { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
     #feed .face { flex: none; display: grid; border-radius: 50%; overflow: hidden; }
-    #feed .likes { margin-top: 6px; opacity: 0.6; font-size: 11px; }
+    /* The heart under a post: for show, but it fills, counts and jumps when pressed, and a second one floats up from it. */
+    #feed button.heart { display: inline-flex; width: auto; gap: 6px; align-items: center; padding: 2px 12px 10px; font-size: 12px; position: relative; color: #b9b9c2; }
+    #feed button.heart:hover, #feed button.heart:focus-visible { background: none; color: #fff; }
+    #feed .heart svg { width: 17px; height: 17px; transition: transform 0.15s; }
+    #feed .heart.liked { color: #ff4d6a; }
+    #feed .heart.liked svg { fill: currentColor; }
+    #feed .heart i { position: absolute; left: 12px; top: 0; font-style: normal; color: #ff4d6a; pointer-events: none; }
+    #feed .heart i svg { fill: currentColor; }
+    @media (prefers-reduced-motion: no-preference) {
+      #feed .heart.liked > svg { animation: heart-pop 0.4s; }
+      #feed .heart i { animation: heart-rise 0.8s ease-out forwards; }
+    }
+    @keyframes heart-pop { 0% { transform: scale(0.6); } 45% { transform: scale(1.45); } 100% { transform: scale(1); } }
+    @keyframes heart-rise { 0% { transform: translateY(0) scale(1); opacity: 0.9; } 100% { transform: translateY(-46px) scale(1.9); opacity: 0; } }
+    /* The order of the feed, beside the close button: the icon shows which way it runs. */
+    .phone { position: relative; }
+    #feed-order { margin-right: 6px; opacity: 0.85; }
+    #feed-order svg { width: 16px; height: 16px; }
+    #feed-order .oldest, #feed-order[aria-pressed=true] .newest { display: none; }
+    #feed-order[aria-pressed=true] .oldest { display: block; }
+    /* Back to the top of the feed: a round button over its corner, there once the feed has been scrolled. */
+    #feed-top { all: unset; position: absolute; right: 14px; bottom: 84px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; background: #2f6fed; color: #fff; box-shadow: 0 3px 10px rgb(0 0 0 / 0.5); }
+    #feed-top[hidden] { display: none; }
+    #feed-top:hover, #feed-top:focus-visible { background: #4a86ff; }
+    #feed-top svg { width: 18px; height: 18px; }
     .phone .empty { padding: 24px; text-align: center; opacity: 0.6; }
     .phone nav { display: flex; justify-content: space-around; padding: 8px 0 10px; border-top: 1px solid #25252b; font-size: 17px; }
 
@@ -451,8 +475,9 @@
   <dialog id="social" class="win" style="right: 8px; top: 50px">
     <div class="phone">
       <div class="statusbar" aria-hidden="true"><span id="phone-time"></span><span class="notch"></span><span class="right"><i data-lucide="signal"></i><i data-lucide="wifi"></i><i data-lucide="battery-medium"></i></span></div>
-      <div class="title"><span>Zomstagram</span><button type="button" data-close aria-label="Close">✕</button></div>
+      <div class="title"><span>Zomstagram</span><button id="feed-order" type="button" aria-pressed="false" title="Newest first" data-i18n-title><i data-lucide="arrow-down-wide-narrow" class="newest"></i><i data-lucide="arrow-up-narrow-wide" class="oldest"></i></button><button type="button" data-close aria-label="Close">✕</button></div>
       <ol id="feed" aria-label="Posts"></ol>
+      <button id="feed-top" type="button" title="Scroll to top" data-i18n-title aria-label="Scroll to top" hidden><i data-lucide="arrow-up"></i></button>
       <nav aria-hidden="true"><span>🏠</span><span>🔍</span><span>➕</span><span>♡</span><span>👤</span></nav>
       <div class="keys">
         <button id="phone-back" type="button" title="Close" data-i18n-title aria-label="Close"><i data-lucide="chevron-left"></i></button>
