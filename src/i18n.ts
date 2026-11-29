@@ -21,6 +21,8 @@ const KO: Record<string, string> = {
   'Seed': '시드', 'Reroll': '다시 뽑기', 'Map size': '맵 크기', 'Population': '인구', 'Police': '경찰', 'Start': '시작', 'Cancel': '취소',
   'Small': '소형', 'Medium': '중형', 'Large': '대형', 'Extra large': '초대형', 'Huge': '거대',
   'Name the buildings on the map': '지도에 건물 이름 표시', 'Language': '언어',
+  'About': '정보', 'About (A)': '정보 (A)', 'A zombie outbreak in a living city.': '살아 움직이는 도시에 퍼지는 좀비 사태.', 'License': '라이선스', 'Open source': '오픈소스',
+  '3D rendering': '3D 렌더링', 'Icons': '아이콘', 'Feed avatars': '피드 프로필 이미지', 'Font': '글꼴', 'Korean font': '한글 글꼴', 'Models made with': '모델 제작 도구', 'Build tool': '빌드 도구',
   // Windows.
   'The people': '인구 현황', 'Strains': '변이', 'News': '뉴스', 'Residents': '주민', 'Services': '공공 인력', 'Right now': '현재 상황',
   'alive': '생존', 'bitten': '감염', 'zombies': '좀비', 'dead': '사망', 'police': '경찰', 'medics': '의료진', 'guards': '교도관', 'firefighters': '소방관',

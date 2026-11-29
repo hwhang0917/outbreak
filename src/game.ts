@@ -20,6 +20,7 @@ import { DEFAULT_SIZE, MAP_SIZES, type MapSize } from './sim/sizes.ts'
 import { pendingStart, requestStart, type Start } from './store.ts'
 import { loadOptions, saveOptions } from './store.ts'
 import { getLanguage, setLanguage, t, translatePage, type Language, detailText, headlineText, postText } from './i18n.ts'
+import license from '../LICENSE?raw'
 import { ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWide, Heart, BatteryMedium, ChevronLeft, ChevronRight, Circle, Signal, Wifi, CircleQuestionMark, Dna, FastForward, Ghost, Newspaper, Pause, Play, Skull, Smartphone, Star, Swords, Users, createElement, createIcons } from 'lucide'
 import boring from 'boring-avatars-vanilla'
 import { createScene } from './view/scene.ts'
@@ -400,6 +401,13 @@ async function start({ seed, people, police }: Start): Promise<void> {
   $('status').onclick = () => toggle('population')
   // Options come up in the middle over everything, like the New Game window, and the clock stops behind them.
   $('menu-options').onclick = () => { showMenu(false); wins.get('options')!.showModal() }
+  // About: the licence as it is in the repository, and the open source the game stands on, a tab each.
+  $('menu-about').onclick = () => { showMenu(false); wins.get('about')!.showModal() }
+  $('about-license').textContent = license
+  const tabs = document.querySelectorAll<HTMLElement>('#about [data-tab]')
+  for (const tab of tabs) tab.onclick = () => {
+    for (const each of tabs) { each.setAttribute('aria-pressed', String(each === tab)); $(each.dataset.tab!).hidden = each !== tab }
+  }
   // Pause and resume: back to the speed it ran at.
   let resumeAt = SPEED_START
   const pause = (): void => {
@@ -1186,10 +1194,11 @@ async function start({ seed, people, police }: Start): Promise<void> {
     // Over a modal window no key reaches the game, but the key that opened it shuts it again.
     const modal = document.querySelector<HTMLDialogElement>('dialog:modal')
     if (modal) { if (MODAL_KEY[key] === modal.id) modal.close(); return }
-    // With the menu down, its two letters pick from it and Escape puts it away.
+    // With the menu down, its letters pick from it and Escape puts it away.
     if (!menu.hasAttribute('hidden')) {
       if (key === 'n') $('menu-new').click()
       else if (key === 'o') $('menu-options').click()
+      else if (key === 'a') $('menu-about').click()
       else if (key === 'escape') showMenu(false)
       return
     }
