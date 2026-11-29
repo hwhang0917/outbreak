@@ -58,6 +58,8 @@ const HEART_MS = 1000
 // The bottom bar's line: how long a letter takes to appear, and how long the line stays before it fades.
 const TYPE_MS = 28
 const TICKER_MS = 14000
+// How long a line on the bar is left, once typed, before what people are saying may replace it.
+const READ_MS = 3500
 // What the prison's own inmates are, by how dangerous.
 const MENACE_NAME = ['', 'A petty offender.', 'A serious offender.', 'A dangerous offender.'] as const
 // The armory's two weapons, in the colours of their racks.
@@ -565,13 +567,18 @@ async function start(asked: Start): Promise<void> {
   // A line comes up on the bottom bar a letter at a time, stays a while, and fades; the window keeps it.
   let typing: { text: () => string; from: number } | null = null, shownAt = -Infinity
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+  let busyTill = 0
   function announce(kind: 'news' | 'post', text: () => string, win: string, item: HTMLElement): void {
+    // What people are saying waits its turn: a line on the bar is typed out and left long enough to read before a
+    // post may take its place (the post is in the feed all the same). News does not wait.
+    if (kind === 'post' && performance.now() < busyTill) return
     told = [win, item]
     ticker.dataset.kind = kind
     ticker.classList.remove('gone')
     shownAt = performance.now()
     // The words are kept, to be said again in another language; typed out unless motion is to be spared.
     tell($('news'), text)
+    busyTill = shownAt + (still ? 0 : text().length * TYPE_MS) + READ_MS
     if (still) return
     typing = { text, from: shownAt }
     $('news').textContent = ''
