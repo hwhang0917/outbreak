@@ -4,6 +4,7 @@
 
 import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, Group, InstancedMesh, MeshLambertMaterial, Points, PointsMaterial } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { TILE } from './iso.ts'
 import { model } from './props.ts'
 import { H, O, PALETTE, T, W, isBunk, isDoor } from '../sim/city.ts'
@@ -72,6 +73,13 @@ const BROOM_AT = [0.03, 0.8, 0.2] as const
 // A squad let down from a helicopter comes down its ropes from this height over this many ticks.
 export const CHOPPER_Y = 6
 export const DROP_TICKS = 45
+// Blood on a figure is a stain, not a square: a blotch at the top (the mouth of a zombie, the bite of the bitten) with
+// a lobe to one side, runs of uneven length down from it and a drop fallen clear. Each piece is a box in a unit square
+// standing on its foot: left, bottom, right, top.
+const STAIN = [
+  [-0.36, 0.56, 0.4, 1], [-0.5, 0.42, -0.08, 0.82], [0.22, 0.66, 0.5, 0.9],
+  [-0.32, 0.04, -0.16, 0.56], [0.04, 0.22, 0.2, 0.6], [0.3, 0.38, 0.42, 0.66], [-0.06, 0, 0.06, 0.1],
+] as const
 // How fast a standing zombie sways (radians a tick); and from what fright, and under what belly, it shows in how one stands.
 const ZOMBIE_SWAY = 0.09
 const FRIGHT_SHOWS = 128
@@ -99,11 +107,11 @@ const LIE = { ground: 0.06, bed: 0.34, bunk: 0.86, carried: 0.74 } as const
 // Each part: its size, and the pivot it turns about, from the feet (x right, y up, z forward).
 const SIZE = {
   leg: [0.1, 0.3, 0.1], torso: [0.26, 0.3, 0.15], head: [0.17, 0.17, 0.17], hair: [0.19, 0.06, 0.19], arm: [0.07, 0.27, 0.07],
-  blood: [0.2, 0.2, 0.03], wound: [0.1, 0.08, 0.03], pack: [0.2, 0.22, 0.12],
+  blood: [0.24, 0.36, 0.03], wound: [0.13, 0.15, 0.03], pack: [0.2, 0.22, 0.12],
 } as const
 const PIVOT = {
   legL: [-0.06, 0.3, 0], legR: [0.06, 0.3, 0], torso: [0, 0.3, 0], head: [0, 0.6, 0], hair: [0, 0.76, 0], armL: [-0.17, 0.59, 0], armR: [0.17, 0.59, 0],
-  blood: [0, 0.42, 0.085], wound: [0.07, 0.5, 0.085], rifle: [0.19, 0.5, 0.05], pack: [0, 0.6, -0.14],
+  blood: [0, 0.32, 0.085], wound: [0.06, 0.44, 0.085], rifle: [0.19, 0.5, 0.05], pack: [0, 0.6, -0.14],
 } as const
 
 const rgb = (hex: string): [number, number, number] => { const c = new Color(hex); return [c.r, c.g, c.b] }
@@ -142,6 +150,15 @@ const FLASHES_MAX = 256
 // An officer holding a line stands this far out from the door, behind the barricade.
 const BEHIND_LINE = 0.75
 const ZOMBIE = rgb(PALETTE.zombie)
+// A zombie's skin is a dead, pale green and its clothes have gone drab, so it is told at a glance from someone
+// living who is only bitten or hurt, whose skin and clothes are still their own.
+const ZOMBIE_SKIN = ['#a9c79b', '#97b98d', '#b6d0a8'].map(rgb)
+const ZOMBIE_DRAB = 0.62
+const drabShirt: [number, number, number] = [0, 0, 0], drabTrousers: [number, number, number] = [0, 0, 0]
+const drab = (colour: readonly number[], into: [number, number, number]): [number, number, number] => {
+  for (let k = 0; k < 3; k++) into[k] = colour[k] * ZOMBIE_DRAB
+  return into
+}
 // An inmate's overalls, top and legs: from the pale orange of someone in for a night to the deep orange of the dangerous.
 const JUMPSUIT = ['#ffc98a', '#ffa64d', '#f07f1e', '#c2560a'].map(hex => [rgb(hex), rgb(hex).map(v => v * 0.82) as [number, number, number], rgb(hex)])
 const STRAIN = { runner: rgb(PALETTE.runner), instant: rgb(PALETTE.instant), swarm: rgb(PALETTE.swarm) }
@@ -161,6 +178,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
   // The Blender parts carry their own light and dark (eyes, belt, shoes), which the tint multiplies.
   const shaded = new MeshLambertMaterial({ vertexColors: true }), plain = new MeshLambertMaterial()
   const group = new Group()
+  const stain = mergeGeometries(STAIN.map(([x0, y0, x1, y1]) => new BoxGeometry(x1 - x0, y1 - y0, 1).translate((x0 + x1) / 2, (y0 + y1) / 2, 0)))
   const part = (geometry: BufferGeometry): Part => {
     const mesh = new InstancedMesh(geometry, geometry.hasAttribute('color') ? shaded : plain, slots)
     // The figures move, and the bounds three.js would cull by are taken once.
@@ -170,7 +188,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
     return { mesh, m: mesh.instanceMatrix.array as Float32Array, c: mesh.instanceColor!.array as Float32Array }
   }
   const legL = part(limb), legR = part(limb), torso = part(trunk), head = part(skull)
-  const hair = part(crown), armL = part(limb), armR = part(limb), mark = part(stand), item = part(hang), gun = part(rifle), broom = part(besom), mallet = part(maul)
+  const hair = part(crown), armL = part(limb), armR = part(limb), mark = part(stain), item = part(hang), gun = part(rifle), broom = part(besom), mallet = part(maul)
   const coarse = [legL, legR, torso, head], fine = [hair, armL, armR, mark, item, gun, broom, mallet]
   const pools = new InstancedMesh(splash(), new MeshLambertMaterial({ color: '#6b0c0c' }), POOLS_MAX)
   pools.frustumCulled = false
@@ -523,8 +541,9 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         // In the cells everyone is in orange, and the prison's own in a darker orange the more dangerous they are.
         const inmate = !zombie && !body && state === S.Jailed
         const uniform = off ? undefined : inmate ? JUMPSUIT[sim.menace[i]] : UNIFORM[role]
-        const shirt = burnt ? CHARCOAL : uniform ? uniform[0] : SHIRT[i * 7 % SHIRT.length]
-        const skin = burnt ? CHARCOAL : SKIN[i % SKIN.length]
+        const worn = uniform ? uniform[0] : SHIRT[i * 7 % SHIRT.length]
+        const shirt = burnt ? CHARCOAL : zombie ? drab(worn, drabShirt) : worn
+        const skin = burnt ? CHARCOAL : zombie ? ZOMBIE_SKIN[i % ZOMBIE_SKIN.length] : SKIN[i % SKIN.length]
         put(legL, i, PIVOT.legL, SIZE.leg, legs)
         put(legR, i, PIVOT.legR, SIZE.leg, other)
         put(torso, i, PIVOT.torso, SIZE.torso, 0)
@@ -534,7 +553,8 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         put(head, i, PIVOT.head, SIZE.head, nod)
         if (detail) put(hair, i, nod ? [0, PIVOT.head[1] + SIZE.head[1] * Math.cos(nod), SIZE.head[1] * Math.sin(nod)] : PIVOT.hair, SIZE.hair, nod)
         c1 = bodyC; s1 = bodyS
-        const trousers = burnt ? CHARCOAL : uniform ? uniform[1] : TROUSERS[i * 3 % TROUSERS.length]
+        const legwear = uniform ? uniform[1] : TROUSERS[i * 3 % TROUSERS.length]
+        const trousers = burnt ? CHARCOAL : zombie ? drab(legwear, drabTrousers) : legwear
         paint(legL, i, trousers)
         paint(legR, i, trousers)
         paint(torso, i, shirt)
@@ -544,9 +564,9 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         paint(hair, i, burnt ? CHARCOAL : state === S.Build && !zombie ? HARD_HAT : sim.act[i] === ACT.Cook && !zombie && !body ? WHITE : uniform && !inmate ? uniform[2] : HAIR[(i >> 2) % HAIR.length])
         put(armL, i, PIVOT.armL, SIZE.arm, left)
         put(armR, i, PIVOT.armR, SIZE.arm, right)
-        // Sleeves on the force, bare arms on the rest.
-        paint(armL, i, uniform && !burnt ? shirt : skin)
-        paint(armR, i, uniform && !burnt ? shirt : skin)
+        // Sleeves on the force, bare arms on the rest; a zombie's sleeves are torn away, its green arms held out.
+        paint(armL, i, uniform && !burnt && !zombie ? shirt : skin)
+        paint(armR, i, uniform && !burnt && !zombie ? shirt : skin)
         // Blood: down the front of a zombie (in its strain's colour) and of the dead, a wound on the bitten.
         if (zombie || (body && !burnt)) { put(mark, i, PIVOT.blood, SIZE.blood, 0); paint(mark, i, zombie ? strain : BLOOD) }
         else if (sim.infect[i] > 0) { put(mark, i, PIVOT.wound, SIZE.wound, 0); paint(mark, i, BLOOD) }
