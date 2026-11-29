@@ -65,6 +65,14 @@ export function splash(): BufferGeometry {
 }
 // A shot or a bite shows in the pose for this many ticks after it.
 const POSE_TICKS = 8
+// A zombie's bite is shown for this long after it lands, the lunge taking the first of it; and how fast it worries at
+// its prey, pounds at what is in its way (blows a tick, the wind-up taking this share of each) and claws when it chases.
+const BITE_TICKS = 14
+const BITE_LUNGE = 3
+const BITE_TEAR = 1.7
+const SMASH_RATE = 0.16
+const SMASH_WIND = 0.7
+const CLAW_RATE = 0.9
 const HALF_PI = Math.PI / 2
 // Sweeping: how fast the strokes come (radians a tick), and where the broom's top is held.
 const SWEEP = 0.45
@@ -338,6 +346,13 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
           const at = sim.zpos[i]
           yaw[i] = Math.atan2(at % W + 0.5 - ox, Math.floor(at / W) + 0.5 - oz)
         }
+        // A zombie turns on what it has its teeth in, and on the door or wall it is pounding.
+        const biting = zombie && sim.cool[i] > BITE_COOL - BITE_TICKS
+        const smashing = zombie && !biting && !moving && sim.act[i] === ACT.Smash
+        if ((biting || smashing) && sim.mark[i] !== c) {
+          const at = sim.mark[i]
+          yaw[i] = Math.atan2(at % W + 0.5 - ox, Math.floor(at / W) + 0.5 - oz)
+        }
         c1 = Math.cos(yaw[i]); s1 = Math.sin(yaw[i])
 
         const role = zombie || body ? sim.was[i] : kind
@@ -376,11 +391,39 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
           const slow = t * ZOMBIE_SWAY + i * 1.3
           // A twitch now and then: a sharp jerk of the head and an arm, and still again.
           const twitch = Math.max(0, Math.sin(t * 0.11 + i * 2.7)) ** 24
-          if (cool > BITE_COOL - POSE_TICKS) {
-            // The bite: a lunge, both arms out, the head down into it.
-            lean = 0.75
-            left = right = -1.5
-            nod = 0.5
+          if (biting) {
+            // The bite: a lunge onto one foot with both arms out to seize, then the head down into it, worrying
+            // at it from side to side while the arms drag the prey in.
+            const into = Math.min(1, (BITE_COOL - cool + alpha) / BITE_LUNGE)
+            const tear = Math.sin(t * BITE_TEAR + i)
+            lean = 0.25 + into * 0.6
+            legs = -into * 0.55
+            other = into * 0.4
+            left = -1.55 + into * tear * 0.25
+            right = -1.55 - into * tear * 0.25
+            nod = into * (0.55 + tear * 0.2)
+            look = into * tear * 0.45
+          } else if (smashing) {
+            // Pounding: both fists hauled up over the head and brought down hard, one a little behind the other,
+            // the whole body thrown into the blow.
+            const beat = (t * SMASH_RATE + i * 0.37) % 1
+            const raised = beat < SMASH_WIND ? beat / SMASH_WIND : 1 - (beat - SMASH_WIND) / (1 - SMASH_WIND)
+            const late = Math.max(0, raised - 0.15)
+            left = -1.0 - raised * 1.8
+            right = -1.0 - late * 1.8
+            lean = 0.55 - raised * 0.5
+            nod = 0.45 - raised * 0.6
+            legs = -0.25
+            other = 0.3
+            sway = Math.sin(t * SMASH_RATE * Math.PI + i) * 0.03
+          } else if (moving && state === S.Chase) {
+            // After prey: faster and lower, both arms out and clawing at the air in turn, the head up at what it wants.
+            other = -swing * 0.6
+            lean = 0.38 + Math.sin(t * rate + i) * 0.1
+            sway = Math.sin(t * rate * 0.5 + i) * 0.05
+            left = -1.45 + Math.sin(t * CLAW_RATE + i) * 0.3
+            right = -1.45 - Math.sin(t * CLAW_RATE + i) * 0.3
+            nod = 0.1
           } else if (moving) {
             // A lurching walk: one leg dragged stiff behind the other, the body rocking, one arm reaching.
             other = -swing * 0.25

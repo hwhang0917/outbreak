@@ -101,7 +101,7 @@ export const INMATES_MIN = 3
 export const MENACE_SHARE = [0.5, 0.85] as const
 export const MENACE_DAYS = [0, 5, 15, 40] as const
 export const MENACE_BREAK = [0, 0.002, 0.008, 0.02] as const
-export const ACT = { None: 0, Seed: 1, Water: 2, Harvest: 3, Restock: 4, Clean: 5, Watch: 6, Cook: 7, Serve: 8, Dine: 9, Copy: 10, Vend: 11 } as const
+export const ACT = { None: 0, Seed: 1, Water: 2, Harvest: 3, Restock: 4, Clean: 5, Watch: 6, Cook: 7, Serve: 8, Dine: 9, Copy: 10, Vend: 11, Smash: 12 } as const
 // A crop's stages: bare soil, seeded, sprouting, grown, ripe.
 export const CROP_RIPE = 4
 export const TRIP = { None: 0, Browse: 1, Stroll: 2, Food: 3, Deliver: 4, Gawk: 5, Coffee: 6, Dine: 7 } as const
@@ -198,7 +198,7 @@ export type Sim = {
   // A soldier's squad, plus one; and what a resident makes of the army: 1 has run to it, 2 runs from it.
   squad: Uint8Array
   dread: Uint8Array
-  // An officer's call: the building it came from, plus one.
+  // An officer's call: the building it came from, plus one. A zombie's: the cell it is biting at or pounding.
   mark: Int32Array
   cause: Uint8Array
 

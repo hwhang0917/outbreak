@@ -7,7 +7,7 @@ import { anyoneAt, horde, nearest, rebuild } from './sense.ts'
 import { catchFire } from './fire.ts'
 import { die, emit, flee, moveTo, setTile, turn, wreck } from './sim.ts'
 import {
-  A, AWARE_TICKS, BLOCKED_RANDOM, BLOCKED_REPLAN, CAUSE, DOOR_HP, EV, FORCE_AGE, LOSE, RANK_LOCKDOWN, S, SCAN, SCARE_MAX, SIGHT,
+  A, ACT, AWARE_TICKS, BLOCKED_RANDOM, BLOCKED_REPLAN, CAUSE, DOOR_HP, EV, FORCE_AGE, LOSE, RANK_LOCKDOWN, S, SCAN, SCARE_MAX, SIGHT,
   WALL_HP, ZOMBIE_FOOD, inMap, type Sim,
 } from './state.ts'
 
@@ -55,6 +55,8 @@ export function hive(sim: Sim): void {
 // Spec §8.1: a bite infects, a second halves the clock; the bitten run on till they turn.
 export function bite(sim: Sim, z: number, v: number): void {
   sim.cool[z] = BITE_COOL
+  // For the view: where the bite is, so the zombie is seen to turn on its prey.
+  sim.mark[z] = sim.pos[v]
   sim.food[z] = ZOMBIE_FOOD
   sim.bites[v]++
   sim.infect[v] = sim.infect[v] > 0 ? Math.max(1, sim.infect[v] >> 1) : int(sim.rng, INFECT)
@@ -100,11 +102,18 @@ function hunt(sim: Sim, i: number): void {
   }
 }
 
+// For the view: what a zombie is pounding at (a door, a window, a wall, the furniture it stands in), till its next step.
+function smash(sim: Sim, i: number, at: number): void {
+  sim.act[i] = ACT.Smash
+  sim.mark[i] = at
+}
+
 // One step straight at the target. A shut door in the way is pounded; under lockdown a
 // horde wears at a wall; anything else in the way is stepped round, by the blocked rule.
 function shamble(sim: Sim, i: number): void {
   const { tile } = sim.city
   const c = sim.pos[i]
+  sim.act[i] = ACT.None
   if (c === sim.target[i]) {
     sim.state[i] = S.Wander
     for (let k = 0; k < WANDER_TRIES; k++) {
@@ -123,12 +132,14 @@ function shamble(sim: Sim, i: number): void {
     if (!way || way === -sim.side[i]) continue
     const n = c + way
     if (tile[n] === T.DoorClosed) {
+      smash(sim, i, n)
       if (++sim.hp[n] >= DOOR_HP) { setTile(sim, n, T.DoorBroken); sim.damage.push(n) }
       return
     }
     if (tile[n] === T.Wall) {
       // A window gives way to one zombie in a few blows, with no horde and no lockdown needed.
       if (sim.city.window[n]) {
+        smash(sim, i, n)
         if (++sim.hp[n] >= WINDOW_HP) { setTile(sim, n, T.Hole); sim.damage.push(n); sim.hp[n] = 0 }
         return
       }
@@ -142,6 +153,7 @@ function shamble(sim: Sim, i: number): void {
   }
   sim.side[i] = 0
   if (wall !== NONE && sim.rank >= RANK_LOCKDOWN && horde(sim, c) >= BREACH_HORDE) {
+    smash(sim, i, wall)
     if (++sim.hp[wall] >= WALL_HP) { setTile(sim, wall, T.Hole); sim.damage.push(wall); sim.outbreak = true; emit(sim, EV.Breach, NONE) }
     return
   }
@@ -174,9 +186,9 @@ export function zombie(sim: Sim, i: number): void {
     }
   }
   // It does not go round a table: sooner or later it goes through it.
-  if (sim.city.obj[c] && sim.rng() < WRECK_P) wreck(sim, c)
   if ((sim.tick + i) % SCAN === 0) hunt(sim, i)
   if (sim.runner || (sim.tick + i) % SHAMBLE_EVERY === 0) shamble(sim, i)
+  if (sim.city.obj[c] && sim.rng() < WRECK_P) { wreck(sim, c); smash(sim, i, c) }
 }
 
 // The player's hand: a person on the cell turns on the spot; else a new zombie stands on
