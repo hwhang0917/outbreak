@@ -92,7 +92,8 @@ const BLOCK = (dx: number, dy: number, room: Rect): boolean => dx >= 1 && dy >= 
 const RACKS_PER_SHOTGUN = 4
 // Somewhere to sit down in a station: sofas round a table, a cooler, a vending machine, a plant; and lockers along the far wall.
 // And beds: those on a night shift lie down in turns.
-const MESS = [O.Bed, O.Bed, O.Bed, O.Sofa, O.Table, O.Sofa, O.Cooler, O.Vending, O.Plant]
+// And the canteen's fridge, which feeds everyone who works there.
+const MESS = [O.Fridge, O.Bed, O.Bed, O.Bed, O.Sofa, O.Table, O.Sofa, O.Cooler, O.Vending, O.Plant]
 const LOCKERS: Lay = { obj: O.Locker, on: (dx, dy, room) => dy === room.h - 1, spin: 2 }
 // A station's armory: its smallest room that does not open on the street, or its smallest if they all do.
 function armoryOf(city: City, b: Building): number {
@@ -663,14 +664,15 @@ function furnish(city: City): void {
       const turn = rest.indexOf(ri), half = r.w >> 1
       if (r.kind === K.Station) {
         // One room for everything: the desk by the door, desks down one side and the cells down the other.
-        if (rest.length < 2) { one = [O.Counter, O.Bed, O.Bed]; many = [{ obj: O.Desk, on: (dx, dy) => dx < half && ROWS(dx, dy) }, { obj: O.Cell, on: (dx, dy, room) => dx > half && BLOCK(dx, dy, room) }] }
-        else if (turn === 0) { one = [O.Counter]; many = [{ obj: O.Desk, on: ROWS }] }
+        if (rest.length < 2) { one = [O.Counter, O.Fridge, O.Bed, O.Bed]; many = [{ obj: O.Desk, on: (dx, dy) => dx < half && ROWS(dx, dy) }, { obj: O.Cell, on: (dx, dy, room) => dx > half && BLOCK(dx, dy, room) }] }
+        // With only the cells behind it, the front office keeps the canteen's fridge.
+        else if (turn === 0) { one = rest.length < 3 ? [O.Counter, O.Fridge] : [O.Counter]; many = [{ obj: O.Desk, on: ROWS }] }
         // Behind the front office: the cells, then somewhere to sit down, then more desks, and round again.
         else if (turn % 3 === 1) many = [{ obj: O.Cell, on: BLOCK }]
         else if (turn % 3 === 2) { one = MESS; many = [LOCKERS] }
         else many = [{ obj: O.Desk, on: ROWS }]
       } else if (r.kind === K.FireStation) {
-        if (rest.length < 2) { one = [O.Counter, O.Bed, O.Bed, O.Sofa, O.Table, O.Cooler]; many = [{ obj: O.Desk, on: (dx, dy) => dx < half && SPARSE(dx, dy) }, LOCKERS] }
+        if (rest.length < 2) { one = [O.Counter, O.Fridge, O.Bed, O.Bed, O.Sofa, O.Table, O.Cooler]; many = [{ obj: O.Desk, on: (dx, dy) => dx < half && SPARSE(dx, dy) }, LOCKERS] }
         else if (turn === 0) { one = [O.Counter]; many = [{ obj: O.Desk, on: SPARSE }] }
         // The mess, then the kit room with lockers down both sides, then desks.
         else if (turn % 3 === 1) { one = MESS; many = [LOCKERS] }
@@ -682,14 +684,14 @@ function furnish(city: City): void {
         const WARDS: Lay = { obj: O.Ward, on: (dx, dy) => dy % 2 === 0 && dx % 3 !== 2 }
         const FRONT_WARD: Lay = { obj: O.Ward, on: (dx, dy) => dx >= 2 && dy % 2 === 0 && dx % 3 !== 1 }
         // With one room, or two, there is no room to spare for a theatre: the front desk stands in a ward.
-        if (rest.length < 3) { if (turn === 0) one = [O.Counter]; many = [turn === 0 ? FRONT_WARD : WARDS] }
-        else if (turn === 0) { one = [O.Counter, O.Plant, O.Vending]; many = [{ obj: O.Sofa, on: (dx, dy, room) => dy === room.h - 1 && dx % 2 === 0, spin: 2 }] }
+        if (rest.length < 3) { if (turn === 0) one = [O.Counter, O.Fridge]; many = [turn === 0 ? FRONT_WARD : WARDS] }
+        else if (turn === 0) { one = [O.Counter, O.Fridge, O.Plant, O.Vending]; many = [{ obj: O.Sofa, on: (dx, dy, room) => dy === room.h - 1 && dx % 2 === 0, spin: 2 }] }
         else if (turn === 1) many = [{ obj: O.Surgery, on: (dx, dy, room) => dx === room.w >> 1 && dy === room.h >> 1 }, { obj: O.Locker, on: (dx, dy) => dy === 0 && dx % 2 === 0 }]
         else many = [WARDS]
       }
     }
-    // The guards' corner of the prison: a couple of beds in its first room, on the walk round the cells.
-    if (r.kind === K.Prison && ri === city.buildings[r.building].rooms[0]) one = [O.Bed, O.Bed]
+    // The guards' corner of the prison: the canteen's fridge and a couple of beds in its first room, on the walk round the cells.
+    if (r.kind === K.Prison && ri === city.buildings[r.building].rooms[0]) one = [O.Fridge, O.Bed, O.Bed]
     for (const o of one) {
       const cells = free(r)
       if (cells.length) obj[cells[0]] = o

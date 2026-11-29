@@ -7,7 +7,7 @@ import { createRoute, hop } from './route.ts'
 import { nearest, rebuild } from './sense.ts'
 import { call, dispatch, enlist, jailed, officer, rank } from './police.ts'
 import { hive, zombie } from './zombie.ts'
-import { lodge } from './duty.ts'
+import { feedInmate, lodge, supply } from './duty.ts'
 import { arms, buyCoffee, chores, clockIn, coffeeRun, dineOut, isCook, openVenues, sitDown, dawnPay, deliver, grow, lunch, nurse, sow, provide, provision, take, unload, unloadHaul } from './life.ts'
 import { HEART_P, collapse, guard, medic, staff, ward } from './medic.ts'
 import { FIRE_EVERY, SPRAY_TICKS, ablaze, alight, build, burnTick, dropJob, enlistBrigade, firefighter, frenzy, isBuilder, seeFire, sendBrigade, takeJob } from './fire.ts'
@@ -25,6 +25,8 @@ export const STUDENT_P = 0.4
 export const GRANDPARENT_P = 0.15
 export const STUDENT_AGE = [18, 24] as const
 export const WORKING_AGE = [18, 64] as const
+// Not in the spec: the hour the services' canteens are filled.
+export const SUPPLY_HOUR = 6
 export const HOME_FILL = [0.85, 0.7, 0.6] as const
 export const ZONE_WEIGHT = [3, 0.5, 0.2] as const
 export const WORK_CANDIDATES = 3
@@ -752,8 +754,8 @@ function civilian(sim: Sim, i: number): void {
   if (held === S.Carried) { if (sim.infect[i] > 1) sim.infect[i]--; return }
   if (held === S.Quarantine) { ward(sim, i); return }
   if (sim.infect[i] > 0 && --sim.infect[i] === 0) { turn(sim, i); return }
-  // An inmate is fed.
-  if (held === S.Jailed) { jailed(sim, i); return }
+  // An inmate is fed from the prison's canteen, while it has anything to give.
+  if (held === S.Jailed) { if (feedInmate(sim, i)) jailed(sim, i); return }
   if (--sim.food[i] <= 0) { die(sim, i, CAUSE.Starved); return }
   if (sim.cup[i] > 0) sim.cup[i]--
   if (sim.food[i] === STARVING) emit(sim, EV.Starving, i)
@@ -799,6 +801,8 @@ export function step(sim: Sim): void {
   const tick = ++sim.tick
   sim.night = isNight(hourOf(tick))
   rebuild(sim)
+  // The canteens' delivery, at six each morning.
+  if (tick % DAY_TICKS === SUPPLY_HOUR * TICKS_PER_HOUR) supply(sim)
   if (tick % DISPATCH_EVERY === 0) {
     rank(sim)
     dispatch(sim)

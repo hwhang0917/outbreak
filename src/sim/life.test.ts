@@ -122,7 +122,8 @@ test('an officer on patrol takes a looter to the cells for a day, and lets them 
   assert.ok(sim.until[thief] - sim.tick <= JAIL_TICKS && sim.record[thief] === 1 && sim.loot[thief] === 0)
   const fed = sim.food[thief]
   run(sim, 50)
-  assert.equal(sim.food[thief], fed, 'an inmate is fed')
+  // The clock runs on in a cell now: an inmate is fed from the prison's canteen when hungry, not kept from hunger.
+  assert.equal(sim.food[thief], fed - 50)
   assert.ok(until(sim, JAIL_TICKS + 10, () => sim.state[thief] !== S.Jailed), 'released')
 })
 

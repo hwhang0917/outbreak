@@ -129,3 +129,22 @@ test('the prison opens with inmates in its cells, and the dangerous try the gate
   assert.equal(sim.state[worst], S.Idle)
   assert.equal(sim.tally[EV.Break], 1)
 })
+
+test('the services and the inmates get hungry and are fed from their canteens, filled each dawn', async () => {
+  const { HUNGRY, FOOD_FULL } = await import('./state.ts')
+  const { O } = await import('./city.ts')
+  const sim = createSim(generate(1, 2000), { hour: 9, police: 20, medics: 10, guards: 6, firefighters: 10 })
+  const fed = [...Array(sim.n).keys()].filter(i => [A.Police, A.Medic, A.Guard, A.Fire].includes(sim.kind[i] as 1) || sim.menace[i] > 0)
+  assert.ok(fed.every(i => sim.food[i] > 0), 'everyone starts with a clock running')
+  // Every one of the four has a canteen with meals in it.
+  for (const kind of [K.Station, K.Hospital, K.Prison, K.FireStation]) {
+    const fridge = sim.city.obj.findIndex((o, c) => o === O.Fridge && sim.city.tile[c] === T.Floor && sim.city.rooms[sim.city.id[c]].kind === kind)
+    assert.ok(fridge >= 0 && sim.stock[sim.city.id[fridge]] > 0, `no stocked canteen in kind ${kind}`)
+  }
+  // Four days on: nobody has starved, and everyone has eaten at least once.
+  for (let t = 0; t < 4 * DAY_TICKS; t++) step(sim)
+  const alive = fed.filter(i => sim.kind[i] !== A.None)
+  assert.equal(alive.length, fed.length, 'nobody starved')
+  assert.ok(alive.every(i => sim.food[i] > FOOD_FULL - 4 * DAY_TICKS), 'everyone ate')
+  assert.ok(alive.filter(i => sim.food[i] < HUNGRY).length < alive.length / 4, 'few are hungry at any time')
+})

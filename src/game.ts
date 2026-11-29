@@ -606,7 +606,7 @@ async function start({ seed, people, police }: Start): Promise<void> {
       [S.Respond]: 'Answering a call.', [S.Collect]: 'Going to collect someone.', [S.Carry]: 'Carrying someone.', [S.Carried]: 'Being carried.',
       [S.Quarantine]: 'In a ward bed.', [S.Hold]: 'Holding a line.', [S.Jailed]: 'In a cell.', [S.Muster]: 'Called up: going to the armory.',
       [S.Raid]: 'Going for the armory.', [S.Down]: sim.hurt[i] ? 'Down with burns, waiting for a medic.' : 'Collapsed.', [S.Douse]: 'Fighting a fire.',
-      [S.Build]: 'Mending the damage.', [S.Off]: 'Off duty.', [S.Rest]: 'On duty, lying down between calls.',
+      [S.Build]: 'Mending the damage.', [S.Off]: 'Off duty.', [S.Mess]: 'Going to the canteen for a meal.', [S.Rest]: 'On duty, lying down between calls.',
     }
     if (state === S.Jailed && sim.menace[i]) return `${t('In a cell.')} ${t(MENACE_NAME[sim.menace[i]])}`
     if (words[state]) return t(words[state])
@@ -736,7 +736,7 @@ async function start({ seed, people, police }: Start): Promise<void> {
       rows.push(['coins in the till', sim.till[room].toLocaleString(), sim.till[room] / TILL_BAR, PALETTE.rack])
       rows.push([staffed(sim, room) ? 'open: the keeper is in' : 'shut: nobody at the counter', '', 0, PALETTE.person])
     } else {
-      say($('stock-name'), t(kind === K.Senior ? 'Care home fridge' : 'Fridge'))
+      say($('stock-name'), t(kind === K.Senior ? 'Care home fridge' : kind === K.Home ? 'Fridge' : 'Canteen'))
       rows.push(['meals in the fridge', sim.stock[room].toLocaleString(), sim.stock[room] / Math.max(1, sim.heads[room] * FRIDGE_START), PALETTE.fridge])
       rows.push(['people it feeds', String(sim.heads[room]), sim.heads[room] / HOUSEHOLD_BAR, PALETTE.person])
       if (kind === K.Senior) rows.push(['coins in the till', sim.till[room].toLocaleString(), sim.till[room] / TILL_BAR, PALETTE.rack])

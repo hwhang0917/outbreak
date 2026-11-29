@@ -79,6 +79,8 @@ export const S = {
   Build: 22,
   // Not in the spec: one of the services off duty at their lodging, and one lying down between calls on a night shift.
   Off: 23, Rest: 24,
+  // And one of them on the way to the canteen for a meal.
+  Mess: 25,
 } as const
 export const CAUSE = { None: 0, Shot: 1, ZombieStarved: 2, Sedated: 3, Starved: 4, Heart: 5, Murdered: 6, Eaten: 7, Burned: 8, Executed: 9, Gunned: 10 } as const
 // What one is out for, till one gets there.
