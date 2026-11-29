@@ -668,8 +668,10 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         const inmate = !zombie && !body && state === S.Jailed
         const uniform = off ? undefined : inmate ? JUMPSUIT[sim.menace[i]] : UNIFORM[role]
         const worn = uniform ? uniform[0] : SHIRT[i * 7 % SHIRT.length]
-        const shirt = burnt ? CHARCOAL : zombie ? drab(worn, drabShirt) : worn
-        const skin = burnt ? CHARCOAL : zombie ? ZOMBIE_SKIN[i % ZOMBIE_SKIN.length] : SKIN[i % SKIN.length]
+        // A zombie put down is a zombie still: its body keeps the dead skin and the drab clothes it walked in.
+        const undead = zombie || (body && sim.was[i] === A.Zombie)
+        const shirt = burnt ? CHARCOAL : undead ? drab(worn, drabShirt) : worn
+        const skin = burnt ? CHARCOAL : undead ? ZOMBIE_SKIN[i % ZOMBIE_SKIN.length] : SKIN[i % SKIN.length]
         put(legL, i, PIVOT.legL, SIZE.leg, legs)
         put(legR, i, PIVOT.legR, SIZE.leg, other)
         put(torso, i, PIVOT.torso, SIZE.torso, 0)
@@ -680,7 +682,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         if (detail) put(hair, i, nod ? [0, PIVOT.head[1] + SIZE.head[1] * Math.cos(nod), SIZE.head[1] * Math.sin(nod)] : PIVOT.hair, SIZE.hair, nod)
         c1 = bodyC; s1 = bodyS
         const legwear = uniform ? uniform[1] : TROUSERS[i * 3 % TROUSERS.length]
-        const trousers = burnt ? CHARCOAL : zombie ? drab(legwear, drabTrousers) : legwear
+        const trousers = burnt ? CHARCOAL : undead ? drab(legwear, drabTrousers) : legwear
         paint(legL, i, trousers)
         paint(legR, i, trousers)
         paint(torso, i, shirt)
@@ -691,8 +693,8 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         put(armL, i, PIVOT.armL, SIZE.arm, left)
         put(armR, i, PIVOT.armR, SIZE.arm, right)
         // Sleeves on the force, bare arms on the rest; a zombie's sleeves are torn away, its green arms held out.
-        paint(armL, i, uniform && !burnt && !zombie ? shirt : skin)
-        paint(armR, i, uniform && !burnt && !zombie ? shirt : skin)
+        paint(armL, i, uniform && !burnt && !undead ? shirt : skin)
+        paint(armR, i, uniform && !burnt && !undead ? shirt : skin)
         // Blood: down the front of a zombie (in its strain's colour) and of the dead, a wound on the bitten.
         if (zombie || (body && !burnt)) { put(mark, i, PIVOT.blood, SIZE.blood, 0); paint(mark, i, zombie ? strain : BLOOD) }
         else if (sim.infect[i] > 0) { put(mark, i, PIVOT.wound, SIZE.wound, 0); paint(mark, i, BLOOD) }

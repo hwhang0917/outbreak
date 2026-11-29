@@ -4,7 +4,7 @@
 import { H, K, NONE, O, PALETTE, PEOPLE, T, W, generate } from './sim/city.ts'
 import {
   A, ACT, AWARE_TICKS, CAUSE, GUN, DAY_TICKS, FOOD_FULL, HUNGRY, MAX_POLICE, POLICE, S, SCARE_MAX, STARVING,
-  START_HOUR, TICKS_PER_HOUR, TICK_HZ, TIRED, TIRED_MAX, HIT, asleep, createSim, dayOf, demolish, hourOf, roomAt, step, type Sim,
+  START_HOUR, TICKS_PER_HOUR, TICK_HZ, TIRED, TIRED_MAX, HIT, asleep, createSim, dayOf, demolish, hourOf, roomAt, step, turn as zombify, type Sim,
 } from './sim/sim.ts'
 import { MAX_SQUADS, SQUAD, SQUADS, dispatchArmy } from './sim/army.ts'
 import { MAX_POSTS, POST_EVERY, postFor, type Post } from './sim/feed.ts'
@@ -48,6 +48,8 @@ const MAX_STEPS_PER_FRAME = 8
 const CLICK_SLOP = 4
 // A click picks the person nearest it within this many cells.
 const PICK_R = 1.5
+// The zombie tool turns whoever is drawn within this many cells of the click; with nobody that near, it puts one down.
+const TURN_R = 0.75
 const FOLLOW_ZOOM = 4
 // The furniture a click shows the stock of; and what the stock window's bars for a till and a household are full at.
 const STOCKED = new Set<number>([O.Rack, O.RackShot, O.Fridge, O.Shelf, O.Counter, O.Stove])
@@ -1362,8 +1364,17 @@ async function start(asked: Start): Promise<void> {
     if (x < 0 || x >= W || y < 0 || y >= H) return
     const cell = y * W + x
     if (zombieTool.checked) {
+      // A click on someone turns them: on where they are drawn, which behind a desk or a counter is not the middle
+      // of their cell, so the cell under the pointer alone put a new zombie down beside them instead.
+      let victim = NONE, least = TURN_R * TURN_R
+      for (let i = 0; i < sim.n; i++) {
+        if (sim.kind[i] === A.None || sim.kind[i] === A.Zombie) continue
+        const [px, pz] = scene.where(i), far = (px - gx) ** 2 + (pz - gy) ** 2
+        if (far < least) { least = far; victim = i }
+      }
       // ponytail: one a click; the spec's held-down line of them is still to do.
-      if (!place(sim, cell)) toast(t('No room for a zombie there.'))
+      if (victim !== NONE) zombify(sim, victim)
+      else if (!place(sim, cell)) toast(t('No room for a zombie there.'))
     } else if (fireTool.checked) {
       // The clicked cell, or the nearest with fuel of the eight round it.
       const round = [0, 1, -1, W, -W, W + 1, W - 1, -W + 1, -W - 1]
