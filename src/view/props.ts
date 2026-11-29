@@ -14,6 +14,7 @@ const MODEL_OF: Record<number, string> = {
   [O.Shelf]: 'prop-shelf', [O.Ward]: 'prop-ward', [O.Table]: 'prop-table', [O.Stove]: 'prop-stove', [O.Rack]: 'prop-rack',
   [O.Sofa]: 'prop-sofa', [O.Tv]: 'prop-tv', [O.Wardrobe]: 'prop-wardrobe', [O.Plant]: 'prop-plant',
   [O.Copier]: 'prop-copier', [O.Vending]: 'prop-vending', [O.Cooler]: 'prop-cooler', [O.Debris]: 'prop-debris',
+  [O.Locker]: 'prop-locker', [O.Surgery]: 'prop-surgery',
 }
 // A home's beds by how well off it is: bunks in a poor one, a plain bed, a divan in a rich one.
 const BED_OF = ['prop-bunk', 'prop-bed', 'prop-divan'] as const

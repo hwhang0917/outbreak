@@ -298,6 +298,7 @@ export type Sim = {
   dining: number[]
   kitchen: Int32Array
   station: number[]
+  // The hospital's ward rooms.
   hospital: number[]
   prison: number[]
   firehouse: number[]

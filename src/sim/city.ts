@@ -17,6 +17,8 @@ export const O = {
   Sofa: 11, Tv: 12, Wardrobe: 13, Plant: 14, Copier: 15, Vending: 16, Cooler: 17,
   // What is left of any of them once it is broken: no use to anyone.
   Debris: 18,
+  // A bank of lockers, and an operating table under its lamp.
+  Locker: 19, Surgery: 20,
 } as const
 export const K = { Home: 0, Office: 1, Shop: 2, Farm: 3, Station: 4, Hospital: 5, College: 6, Senior: 7, Prison: 8, FireStation: 9, Park: 10, Hall: 11, Cafe: 12, Restaurant: 13 } as const
 // A farm and a park are open lots: no walls, one room that is the whole lot, entered from the street beside it.
@@ -80,10 +82,19 @@ const STAGGERED = (dx: number, dy: number): boolean => (dx + dy) % 2 === 0
 const ROWS = (dx: number, dy: number): boolean => dy % 2 === 1 && dx % 3 !== 2
 // `beds` is for a room people sleep in: how many it needs. Where the pattern leaves it
 // short, more are laid on the cells between, down to the last bare cell or two.
-type Lay = { obj: number; on: (dx: number, dy: number, room: Rect) => boolean; beds?: (room: Room) => number }
+// `spin` turns each piece that many quarter turns, to put its back to another wall than the north.
+type Lay = { obj: number; on: (dx: number, dy: number, room: Rect) => boolean; beds?: (room: Room) => number; spin?: number }
 // A holding cell is one block in the middle of its room, a cell's walk left clear all round it:
 // many are held in it together.
 const BLOCK = (dx: number, dy: number, room: Rect): boolean => dx >= 1 && dy >= 1 && dx <= room.w - 2 && dy <= room.h - 2
+// Somewhere to sit down in a station: sofas round a table, a cooler, a vending machine, a plant; and lockers along the far wall.
+const MESS = [O.Sofa, O.Table, O.Sofa, O.Cooler, O.Vending, O.Plant]
+const LOCKERS: Lay = { obj: O.Locker, on: (dx, dy, room) => dy === room.h - 1, spin: 2 }
+// A station's armory: its smallest room that does not open on the street, or its smallest if they all do.
+function armoryOf(city: City, b: Building): number {
+  const inner = b.rooms.filter(q => !city.rooms[q].doors.some(d => b.doors.includes(d)))
+  return (inner.length ? inner : b.rooms).reduce((p, q) => city.rooms[q].cells < city.rooms[p].cells ? q : p)
+}
 // What a room of each kind holds (spec §1.4): one of each `one`, corner-first, then
 // the `many` on their pattern. The spec fixes the kinds and the staggered wards; the
 // other patterns are this port's.
@@ -612,17 +623,40 @@ function furnish(city: City): void {
         many = [{ obj: O.Table, on: (dx, dy) => dx < half && SPARSE(dx, dy) }, { obj: O.Stove, on: (dx, dy) => dx > half && SPARSE(dx, dy) }]
       }
     }
-    // A police station with rooms to spare keeps its cells apart from its desks: leaving out
-    // the armory (its smallest room), a room is one or the other, turn about.
-    if (r.kind === K.Station) {
-      const beside = city.buildings[r.building].rooms
-      const armory = beside.reduce((a, b) => city.rooms[b].cells < city.rooms[a].cells ? b : a)
-      const others = beside.filter(b => b !== armory)
-      if (others.length > 1) many = [others.indexOf(ri) % 2 ? { obj: O.Cell, on: BLOCK } : { obj: O.Desk, on: SPARSE }]
-      // With one room for both, the desks keep to one half of it and the cells to the other.
-      else {
-        const half = r.w >> 1
-        many = [{ obj: O.Desk, on: (dx, dy) => dx < half && SPARSE(dx, dy) }, { obj: O.Cell, on: (dx, dy, room) => dx > half && BLOCK(dx, dy, room) }]
+    // The services' buildings are laid out by what each room is for, the rooms that open on the street first:
+    // a front desk where the public comes in, and the rest behind it.
+    if (r.kind === K.Station || r.kind === K.FireStation || r.kind === K.Hospital) {
+      const b = city.buildings[r.building]
+      const fronts = (q: number): number => +!city.rooms[q].doors.some(d => b.doors.includes(d))
+      // The station's armory is furnished apart, below.
+      const safe = r.kind === K.Station ? armoryOf(city, b) : NONE
+      const rest = b.rooms.filter(q => q !== safe).sort((p, q) => fronts(p) - fronts(q) || p - q)
+      const turn = rest.indexOf(ri), half = r.w >> 1
+      if (r.kind === K.Station) {
+        // One room for everything: the desk by the door, desks down one side and the cells down the other.
+        if (rest.length < 2) { one = [O.Counter]; many = [{ obj: O.Desk, on: (dx, dy) => dx < half && ROWS(dx, dy) }, { obj: O.Cell, on: (dx, dy, room) => dx > half && BLOCK(dx, dy, room) }] }
+        else if (turn === 0) { one = [O.Counter]; many = [{ obj: O.Desk, on: ROWS }] }
+        // Behind the front office: the cells, then somewhere to sit down, then more desks, and round again.
+        else if (turn % 3 === 1) many = [{ obj: O.Cell, on: BLOCK }]
+        else if (turn % 3 === 2) { one = MESS; many = [LOCKERS] }
+        else many = [{ obj: O.Desk, on: ROWS }]
+      } else if (r.kind === K.FireStation) {
+        if (rest.length < 2) { one = [O.Counter, O.Sofa, O.Table, O.Cooler]; many = [{ obj: O.Desk, on: (dx, dy) => dx < half && SPARSE(dx, dy) }, LOCKERS] }
+        else if (turn === 0) { one = [O.Counter]; many = [{ obj: O.Desk, on: SPARSE }] }
+        // The mess, then the kit room with lockers down both sides, then desks.
+        else if (turn % 3 === 1) { one = MESS; many = [LOCKERS] }
+        else if (turn % 3 === 2) many = [{ obj: O.Locker, on: (dx, dy) => dy === 0 }, LOCKERS]
+        else many = [{ obj: O.Desk, on: SPARSE }]
+      } else {
+        // A hospital: reception with seats to wait on, a theatre with the table in the middle of it, and wards with room between the beds.
+        // Beds two and two along the ward with a way between the rows.
+        const WARDS: Lay = { obj: O.Ward, on: (dx, dy) => dy % 2 === 0 && dx % 3 !== 2 }
+        const FRONT_WARD: Lay = { obj: O.Ward, on: (dx, dy) => dx >= 2 && dy % 2 === 0 && dx % 3 !== 1 }
+        // With one room, or two, there is no room to spare for a theatre: the front desk stands in a ward.
+        if (rest.length < 3) { if (turn === 0) one = [O.Counter]; many = [turn === 0 ? FRONT_WARD : WARDS] }
+        else if (turn === 0) { one = [O.Counter, O.Plant, O.Vending]; many = [{ obj: O.Sofa, on: (dx, dy, room) => dy === room.h - 1 && dx % 2 === 0, spin: 2 }] }
+        else if (turn === 1) many = [{ obj: O.Surgery, on: (dx, dy, room) => dx === room.w >> 1 && dy === room.h >> 1 }, { obj: O.Locker, on: (dx, dy) => dy === 0 && dx % 2 === 0 }]
+        else many = [WARDS]
       }
     }
     for (const o of one) {
@@ -635,9 +669,10 @@ function furnish(city: City): void {
       const most = lay.beds ? lay.beds(r) : Infinity
       for (const c of cells) {
         if (placed === most) break
-        if (lay.on(c % W - r.x, Math.floor(c / W) - r.y, r)) { obj[c] = lay.obj; placed++ }
+        if (lay.on(c % W - r.x, Math.floor(c / W) - r.y, r)) { obj[c] = lay.obj; city.spin[c] = lay.spin ?? 0; placed++ }
       }
-      if (!placed && cells.length) { obj[cells[0]] = lay.obj; placed++ }
+      // A kind of room is never left without what makes it one; a row of lockers that found no wall is no loss.
+      if (!placed && cells.length && lay.obj !== O.Locker && lay.obj !== O.Sofa) { obj[cells[0]] = lay.obj; placed++ }
       // A bed a sleeper: the pattern first, then the cells between, the checkerboard's before the rest.
       if (lay.beds) {
         const between = cells.filter(c => obj[c] === O.None).sort((a, b) => +!STAGGERED(a % W - r.x, Math.floor(a / W) - r.y) - +!STAGGERED(b % W - r.x, Math.floor(b / W) - r.y))
@@ -647,10 +682,18 @@ function furnish(city: City): void {
   })
   const station = city.buildings.find(b => b.kind === K.Station)
   if (!station) return
-  const armory = station.rooms.map(r => city.rooms[r]).reduce((a, b) => b.cells < a.cells ? b : a)
-  // The armory is cleared for the rack, unless it is the station's only room: then the desks and cells stay.
+  const armory = city.rooms[armoryOf(city, station)]
+  // The armory is a room of its own, cleared for it, unless it is the station's only room: then the desks and cells stay
+  // and one rack stands among them. Racks along its north wall (the first is the one the rifles are drawn from),
+  // lockers along the south.
   if (station.rooms.length > 1) for (let y = armory.y; y < armory.y + armory.h; y++) for (let x = armory.x; x < armory.x + armory.w; x++) obj[cell(x, y)] = O.None
-  obj[free(armory)[0]] = O.Rack
+  const open = free(armory)
+  obj[open[0]] = O.Rack
+  if (station.rooms.length > 1) for (const c of open) {
+    const y = Math.floor(c / W)
+    if (y === Math.floor(open[0] / W)) obj[c] = O.Rack
+    else if (y === armory.y + armory.h - 1 && armory.h >= 3) { obj[c] = O.Locker; city.spin[c] = 2 }
+  }
 }
 
 // The base colour of every cell, by tile, zone and the kind of its building.

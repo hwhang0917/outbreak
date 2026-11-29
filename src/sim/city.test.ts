@@ -83,16 +83,21 @@ test('a packed colour reads R, G, B, A in memory', () => {
   assert.deepEqual([...new Uint8Array(new Uint32Array([pack('#102030')]).buffer)], [0x10, 0x20, 0x30, 0xff])
 })
 
-test('every room has the furniture of its kind, on floor cells, and the station one rack', () => {
+test('every room has the furniture of its kind, on floor cells, and the station its racks in one room', () => {
   const needs: Record<number, number[]> = {
     [K.Home]: [O.Bed, O.Fridge], [K.Office]: [O.Desk], [K.Shop]: [O.Counter, O.Shelf], [K.Farm]: [],
-    [K.Station]: [], [K.Hall]: [], [K.Cafe]: [O.Counter, O.Table], [K.Restaurant]: [], [K.Hospital]: [O.Ward], [K.College]: [O.Desk],
-    [K.Senior]: [O.Bed, O.Fridge], [K.Prison]: [O.Cell], [K.FireStation]: [O.Desk], [K.Park]: [],
+    [K.Station]: [], [K.Hall]: [], [K.Cafe]: [O.Counter, O.Table], [K.Restaurant]: [], [K.Hospital]: [], [K.College]: [O.Desk],
+    [K.Senior]: [O.Bed, O.Fridge], [K.Prison]: [O.Cell], [K.FireStation]: [], [K.Park]: [],
   }
   for (const seed of SEEDS) {
     const city = generate(seed)
     const armory = city.id[city.obj.indexOf(O.Rack)]
-    assert.equal(city.obj.filter(o => o === O.Rack).length, 1, `seed ${seed}`)
+    // Every rack is in the one room, the armory.
+    city.obj.forEach((o, c) => { if (o === O.Rack) assert.equal(city.id[c], armory, `seed ${seed}`) })
+    // The services each have a front desk; the hospital has its wards and the fire station somewhere to sit at a desk.
+    const somewhere = (kind: number, o: number): boolean => city.obj.some((x, c) => x === o && city.tile[c] === T.Floor && city.rooms[city.id[c]].kind === kind)
+    for (const kind of [K.Station, K.FireStation, K.Hospital]) assert.ok(somewhere(kind, O.Counter), `no front desk in kind ${kind} on seed ${seed}`)
+    assert.ok(somewhere(K.Hospital, O.Ward) && somewhere(K.FireStation, O.Desk), `seed ${seed}`)
     assert.equal(city.rooms[armory].kind, K.Station)
     // The station has its desks and its cells, a room of one or the other, never both.
     const stationRooms = city.rooms.filter(r => r.kind === K.Station)
@@ -111,5 +116,5 @@ test('every room has the furniture of its kind, on floor cells, and the station 
 
 test('the hospital has ward beds by the dozen', () => {
   const city = generate(1)
-  assert.ok(city.obj.filter(o => o === O.Ward).length >= 40)
+  assert.ok(city.obj.filter(o => o === O.Ward).length >= 24)
 })

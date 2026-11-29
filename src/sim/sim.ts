@@ -122,7 +122,7 @@ export function createSim(city: City, { hour = START_HOUR, police = POLICE, medi
     rank: 0, locked: false, ruin: false, outbreak: false,
     calls: [], flashes: [], changed: [], repaint: false,
     runner: false, instant: false, swarm: false, hivePrey: NONE, hiveSeen: -NEVER, heading: NONE, headingAt: -NEVER,
-    shops: ofKind(K.Shop), station: ofKind(K.Station), hospital: ofKind(K.Hospital), prison: ofKind(K.Prison),
+    shops: ofKind(K.Shop), station: ofKind(K.Station), hospital: wards(city), prison: ofKind(K.Prison),
     firehouse: ofKind(K.FireStation),
   }
   populate(sim, ask)
@@ -388,6 +388,17 @@ function barred(sim: Sim, i: number, n: number): boolean {
   const b = sim.body[n] - 1
   if (b < 0 || sim.was[b] === A.Zombie || isDoor(sim.city.tile[n])) return false
   return sim.kind[i] === A.Civ && !sim.armed[i] && !sim.crook[i] && sim.state[i] !== S.Flee
+}
+
+// The hospital's rooms that are wards: where its beds are, the medics are based and the bitten are brought. Its reception and
+// its theatre are the hospital's too, but nobody is nursed there.
+function wards(city: City): number[] {
+  const out: number[] = []
+  city.rooms.forEach((room, r) => {
+    if (room.kind !== K.Hospital) return
+    for (let y = room.y; y < room.y + room.h; y++) for (let x = room.x; x < room.x + room.w; x++) if (city.obj[y * W + x] === O.Ward) { out.push(r); return }
+  })
+  return out
 }
 
 // A step, and with it whoever one carries.
