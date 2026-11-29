@@ -192,6 +192,8 @@ function segment(select: HTMLSelectElement): void {
   const draw = (): void => group.replaceChildren(...[...select.options].map((option, k) => {
     const button = make('button', option.text)
     button.type = 'button'
+    // An option written in a language of its own keeps it, and with it that language's face.
+    if (option.lang) button.lang = option.lang
     button.setAttribute('aria-pressed', String(k === select.selectedIndex))
     button.onclick = () => { select.selectedIndex = k; select.dispatchEvent(new Event('change')); draw() }
     return button

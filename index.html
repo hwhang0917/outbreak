@@ -17,6 +17,9 @@
       font-display: swap;
     }
     :root:lang(ko) { font-family: 'NeoDonggeunmo', 'Pixelify Sans', system-ui, sans-serif; }
+    /* A language's own name is always in its own face, whichever the page is in. */
+    button:lang(en) { font-family: 'Pixelify Sans', system-ui, sans-serif; }
+    button:lang(ko) { font-family: 'NeoDonggeunmo', 'Pixelify Sans', system-ui, sans-serif; }
     :root {
       color-scheme: dark; font: 14px/1.35 'Pixelify Sans', system-ui, sans-serif;
       /* How round the HUD's corners are: panels, and the smaller things inside them. */
@@ -281,6 +284,13 @@
     #end button { margin-top: 10px; font-size: 14px; padding: 6px 12px; }
     dialog:not(.win) { border: 2px solid; border-color: var(--lit) var(--shade) var(--shade) var(--lit); background: var(--face); color: inherit; padding: 20px; min-width: 280px; max-width: min(92vw, 680px); max-height: 86vh; overflow: auto; }
     dialog::backdrop { background: rgb(0 0 0 / 0.6); }
+    /* The New Game window keeps its size whichever language it is read in: a set width, and lines of a set height
+       however tall the face. */
+    #setup { width: 430px; box-sizing: border-box; overflow-x: hidden; }
+    dialog form { margin: 0; }
+    #setup label, #setup button, #setup input, #setup output { line-height: 20px; }
+    #setup h1 { line-height: 28px; }
+    #setup .seg button { height: 30px; padding-top: 0; padding-bottom: 0; }
     dialog h1 { margin: 0 0 12px; font-size: 20px; }
     dialog:not(.win) label { display: block; margin: 12px 0 4px; }
     dialog .row { display: flex; gap: 8px; align-items: center; }
@@ -424,7 +434,7 @@
       <section class="well"><h3 data-i18n>HUD</h3>
         <label><input id="opt-labels" type="checkbox"> <span data-i18n>Name the buildings on the map</span></label></section>
       <section class="well"><h3 data-i18n>Language</h3>
-        <label><select id="opt-language" aria-label="Language"><option value="en">English</option><option value="ko">한국어</option></select></label></section>
+        <label><select id="opt-language" aria-label="Language"><option value="en" lang="en">English</option><option value="ko" lang="ko">한국어</option></select></label></section>
     </div>
   </dialog>
   <dialog id="stock" class="win raised">
@@ -454,7 +464,7 @@
     <form method="dialog">
       <h1 data-i18n>New game</h1>
       <label for="setup-language" data-i18n>Language</label>
-      <div class="row"><select id="setup-language" aria-label="Language"><option value="en">English</option><option value="ko">한국어</option></select></div>
+      <div class="row"><select id="setup-language" aria-label="Language"><option value="en" lang="en">English</option><option value="ko" lang="ko">한국어</option></select></div>
       <label for="seed" data-i18n>Seed</label>
       <div class="row">
         <input id="seed" type="number" min="0" step="1" required>
