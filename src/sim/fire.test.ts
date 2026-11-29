@@ -91,3 +91,21 @@ test('a builder mends a hole by day, in peace', () => {
   assert.equal(sim.tally[EV.Rebuilt], 1)
   assert.equal(sim.damage.length, 0)
 })
+
+test('a builder puts broken furniture back as it was', async () => {
+  const { wreck } = await import('./sim.ts')
+  const sim = empty()
+  const { city } = sim
+  const office = city.rooms.findIndex(r => r.kind === K.Office)
+  const b = put(sim, A.Civ, spot(sim, office, O.None), S.Idle)
+  sim.work[b] = office
+  sim.builder[b] = 1
+  sim.wake[b] = 0
+  sim.back[b] = 3599
+  const room = city.rooms[office]
+  let desk = -1
+  for (let y = room.y; y < room.y + room.h && desk < 0; y++) for (let x = room.x; x < room.x + room.w; x++) if (city.obj[y * W + x] === O.Desk) { desk = y * W + x; break }
+  assert.ok(wreck(sim, desk) && city.obj[desk] === O.Debris)
+  assert.ok(until(sim, 1800, () => city.obj[desk] === O.Desk), 'mended')
+  assert.equal(sim.damage.length, 0)
+})

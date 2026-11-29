@@ -6,7 +6,7 @@ import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasT
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { TILE } from './iso.ts'
 import { model } from './props.ts'
-import { O, PALETTE, T, W, isDoor } from '../sim/city.ts'
+import { H, O, PALETTE, T, W, isBunk, isDoor } from '../sim/city.ts'
 import { ARMY_COOL, CONVOY_N, VEHICLE } from '../sim/army.ts'
 import { CIV_SHOT_COOL } from '../sim/life.ts'
 import { SHOT_COOL } from '../sim/police.ts'
@@ -83,7 +83,7 @@ const RUN = [1.4, 1.0] as const
 // Heights a lying figure lies at: on the ground, on a bed, over a shoulder.
 // How far towards the foot of a bed (the end away from its pillow, whichever way it is turned) a sleeper's feet are.
 const BED_FOOT = 0.4
-const LIE = { ground: 0.06, bed: 0.34, carried: 0.74 } as const
+const LIE = { ground: 0.06, bed: 0.34, bunk: 0.86, carried: 0.74 } as const
 
 // Each part: its size, and the pivot it turns about, from the feet (x right, y up, z forward).
 const SIZE = {
@@ -190,6 +190,9 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
   // Where each stood a tick ago and stands now, to glide between; and the way each faces.
   const from = new Int32Array(slots).fill(-1), to = new Int32Array(slots).fill(-1), yaw = new Float32Array(slots)
   let seen = -1
+  // Per cell, the frame in which a sleeper last took its lower berth.
+  const berth = new Uint32Array(W * H)
+  let frame = 0
   const drawnX = new Float32Array(slots), drawnZ = new Float32Array(slots)
 
   // The pose of the figure being drawn: where its feet are, the way it faces, how far it leans.
@@ -216,6 +219,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         seen = sim.tick
         for (let i = 0; i < n; i++) { from[i] = to[i] < 0 ? sim.pos[i] : to[i]; to[i] = sim.pos[i] }
       }
+      frame++
       const far = zoom < DOT_ZOOM
       for (const p of coarse) { p.mesh.count = n; p.mesh.visible = !far }
       for (const p of fine) { p.mesh.count = n; p.mesh.visible = detail }
@@ -315,6 +319,8 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         else if (!moving && (obj[c] === O.Bed || obj[c] === O.Ward) && (state === S.Idle || state === S.Quarantine || state === S.Restrained || state === S.Hide)) {
           // Along the bed with the head on its pillow, not wherever they stopped: lying across it they hung out over the floor.
           lying = true; oy = LIE.bed
+          // A bunk sleeps two: whoever comes second in the frame's count has the top berth.
+          if (isBunk(sim.city, sim.city.id[c])) { if (berth[c] === frame) oy = LIE.bunk; else berth[c] = frame }
           yaw[i] = sim.city.spin[c] * HALF_PI; c1 = Math.cos(yaw[i]); s1 = Math.sin(yaw[i])
           ox = c % W + 0.5 + s1 * BED_FOOT; oz = Math.floor(c / W) + 0.5 + c1 * BED_FOOT
         }

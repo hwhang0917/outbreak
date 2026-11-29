@@ -410,7 +410,7 @@ export function firefighter(sim: Sim, i: number): void {
 export const isBuilder = (sim: Sim, i: number): boolean =>
   sim.work[i] !== NONE && sim.city.rooms[sim.work[i]].kind === K.Office && hash(sim.city.seed, i, BUILDER_SALT) < BUILDER_P
 
-const damaged = (sim: Sim, c: number): boolean => sim.city.tile[c] === T.Hole || sim.city.tile[c] === T.DoorBroken || sim.charred[c] === 1
+const damaged = (sim: Sim, c: number): boolean => sim.city.tile[c] === T.Hole || sim.city.tile[c] === T.DoorBroken || sim.charred[c] === 1 || sim.city.obj[c] === O.Debris
 
 // On the poll: an idle builder by day, in peace, takes the nearest damage off the list
 // and heads for a place beside it. True when a job is taken.
@@ -464,6 +464,8 @@ export function build(sim: Sim, i: number): void {
   if (city.tile[cell] === T.Hole) setTile(sim, cell, T.Wall)
   else if (city.tile[cell] === T.DoorBroken) setTile(sim, cell, T.DoorClosed)
   else sim.changed.push(cell)
+  // Broken furniture is put back as it was; a fridge comes back empty.
+  if (city.obj[cell] === O.Debris) { city.obj[cell] = sim.broken[cell]; sim.broken[cell] = 0 }
   sim.charred[cell] = 0
   sim.hp[cell] = 0
   city.base[cell] = sim.ground[cell]

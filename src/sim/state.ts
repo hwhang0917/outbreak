@@ -188,6 +188,8 @@ export type Sim = {
   // Fire: the fuel a burning cell has left (0 is cold), floors burnt out, and firefighters standing on the cell.
   fire: Uint8Array
   charred: Uint8Array
+  // What the debris on a cell was before it was broken (an O), for a builder to put back.
+  broken: Uint8Array
   hose: Uint8Array
   // The body lying on the cell, a slot plus one, and the ground's colour before any stain.
   body: Int32Array

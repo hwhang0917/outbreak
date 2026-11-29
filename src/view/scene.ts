@@ -1,7 +1,7 @@
 // The Three.js scene: the ground as one textured quad, the buildings and their
 // furniture standing on it, under an isometric camera.
 
-import { AdditiveBlending, BoxGeometry, CanvasTexture, CircleGeometry, ConeGeometry, IcosahedronGeometry, PlaneGeometry, BufferAttribute, BufferGeometry, DataTexture, DirectionalLight, HemisphereLight, InstancedMesh, Color, LineBasicMaterial, LineSegments, Mesh, MeshLambertMaterial, Object3D, Points, PointsMaterial, RingGeometry, Vector3, MeshBasicMaterial, LinearFilter, NearestFilter, OrthographicCamera, RGBAFormat, SRGBColorSpace, Scene, WebGLRenderer } from 'three'
+import { AdditiveBlending, BoxGeometry, CanvasTexture, CircleGeometry, ConeGeometry, IcosahedronGeometry, PlaneGeometry, BufferAttribute, BufferGeometry, DataTexture, DirectionalLight, HemisphereLight, InstancedMesh, Color, LineBasicMaterial, LineSegments, Mesh, MeshLambertMaterial, Object3D, Points, PointsMaterial, RingGeometry, Vector3, MeshBasicMaterial, LinearFilter, NearestFilter, OrthographicCamera, RGBAFormat, SRGBColorSpace, Scene, WebGLRenderer, EdgesGeometry } from 'three'
 import { H, O, PALETTE, T, W, isDoor, isOpenLot, type City } from '../sim/city.ts'
 import { CONVOY_N, VEHICLE } from '../sim/army.ts'
 import { CAUSE, hourOf, lightLevel, type Sim } from '../sim/sim.ts'
@@ -20,6 +20,13 @@ const MAX_PIXEL_RATIO = 2
 const BACKGROUND = '#0c0c10'
 // Below this zoom a building is a roof; from it on, low walls and the furniture inside.
 export const ROOF_ZOOM = 1.5
+// The box over the cell a tool points at: how solid it is.
+const HOVER_OPACITY = 0.35
+// A touch wider than a cell and higher than what it wraps; and how tall furniture and bare ground count as.
+const HOVER_WIDTH = 1.06
+const HOVER_OVER = 0.04
+const HOVER_THING = 1.05
+const HOVER_FLAT = 0.03
 const SKY_LIGHT = 1.6
 const SUN_LIGHT = 1.8
 // The sun stands still over the city, so the shading turns with the view.
@@ -93,6 +100,8 @@ export type CityView = {
   render(view: View, chosen: number, alpha: number, mark: number): void
   // Whether buildings are roofed over when the view is far out (an option of the page's).
   setRoofs(on: boolean): void
+  // The cell a tool would act on, boxed in the tool's colour round whatever stands there; a negative cell clears it.
+  hover(cell: number, colour?: string): void
   // Where a slot's figure was last drawn, on the ground.
   where(slot: number): [number, number]
   // Where a point on the roofs (x, z on the ground) falls on the page, in CSS pixels, as of the last paint.
@@ -112,7 +121,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
   const sky = new HemisphereLight('#ffffff', '#404048', SKY_LIGHT)
   const land = ground(city)
   const { walls, windows, doors, roofs, rubble, wrecks, setCell, swing } = await buildings(city)
-  const { furniture, lamps, wreck } = await props(city)
+  const { furniture, lamps, wreck, mend } = await props(city)
   const folk = await people(sim)
   const outdoors = await openLand(sim)
   // Shots and extinguisher jets: lines from one cell to another, a few ticks each.
@@ -238,6 +247,15 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
   scene.add(land, sky, sun, outdoors.group, walls, windows, doors, rubble, wrecks, roofs, furniture, lamps, folk.group, shots.mesh, rooms, pools, heads, fireGlow, flames, embers, smoke, mist, trucks, tanks, choppers, rotors, muzzles, barricade, ring)
 
   let roofed = true
+  // Drawn over everything, so it shows on a wall's cell as well as on open floor.
+  // A box a little larger than the cell, as tall as whatever stands on it, with its edges drawn: it wraps a wall or a table rather than lying under it.
+  const aimBox = new BoxGeometry(HOVER_WIDTH, 1, HOVER_WIDTH)
+  const aim = new Mesh(aimBox, new MeshBasicMaterial({ transparent: true, opacity: HOVER_OPACITY, depthWrite: false }))
+  const aimEdges = new LineSegments(new EdgesGeometry(aimBox), new LineBasicMaterial({ depthTest: false }))
+  aim.add(aimEdges)
+  aim.visible = false
+  aim.renderOrder = 10
+  scene.add(aim)
   return {
     resize(width, height) {
       renderer.setSize(width, height, false)
@@ -252,11 +270,21 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       return [(spot.x + 1) / 2 * canvas.clientWidth, (1 - spot.y) / 2 * canvas.clientHeight]
     },
     setRoofs(on) { roofed = on },
+    hover(cell, colour) {
+      aim.visible = cell >= 0
+      if (cell < 0) return
+      // As tall as the wall or the door on the cell, or the furniture; flat on bare ground.
+      const t = city.tile[cell]
+      const tall = t === T.Wall || isDoor(t) ? ROOF_Y : city.obj[cell] ? HOVER_THING : HOVER_FLAT
+      aim.scale.y = tall + HOVER_OVER
+      aim.position.set(cell % W + 0.5, (tall + HOVER_OVER) / 2, Math.floor(cell / W) + 0.5)
+      if (colour) { aim.material.color.set(colour); aimEdges.material.color.set(colour) }
+    },
     render(view, chosen, alpha, mark) {
       camera.zoom = view.zoom
       roofs.visible = roofed && view.zoom < ROOF_ZOOM
       furniture.visible = !roofs.visible
-      for (const c of sim.changed) { setCell(c); relight(c); if (city.obj[c] === O.Debris) wreck(c) }
+      for (const c of sim.changed) { setCell(c); relight(c); if (city.obj[c] === O.Debris) wreck(c); else mend(c) }
       swing()
       sim.changed.length = 0
       // A stain, a broken door or a hole is a new colour on the ground.

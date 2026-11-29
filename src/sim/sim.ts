@@ -1,7 +1,7 @@
 // The simulation's core (docs/spec.md §2–5, §7.1–7.2, §7.7): who lives where and works
 // where, the civilian's day and flight, the steps every walker shares, and the tick.
 
-import { FAMILY_MAX, H, K, NONE, O, PALETTE, SENIOR_FILL, T, W, Z, isDoor, pack, type City } from './city.ts'
+import { FAMILY_MAX, H, K, NONE, O, PALETTE, SENIOR_FILL, T, W, Z, isDoor, pack, type City, isBunk } from './city.ts'
 import { int, seeded, type Rng } from './rng.ts'
 import { createRoute, hop } from './route.ts'
 import { nearest, rebuild } from './sense.ts'
@@ -106,7 +106,7 @@ export function createSim(city: City, { hour = START_HOUR, police = POLICE, medi
     cure: new Float32Array(cap), burn: new Uint8Array(cap), hurt: new Uint8Array(cap), builder: new Uint8Array(cap),
     squad: new Uint8Array(cap), dread: new Uint8Array(cap), soldiers: 0, army: 0, trust: true, convoy: [],
     grace: new Int32Array(MAX_SQUADS), swept: new Int32Array(rooms),
-    fire: new Uint8Array(W * H), charred: new Uint8Array(W * H), hose: new Uint8Array(W * H),
+    fire: new Uint8Array(W * H), charred: new Uint8Array(W * H), broken: new Uint8Array(W * H), hose: new Uint8Array(W * H),
     roomFire: new Uint16Array(rooms), bFire: new Uint16Array(buckets), fireCalled: new Int32Array(buckets).fill(-CALL_EVERY),
     blaze: [], alarms: [], damage: [], sprays: [], firefighters: 0,
     body: new Int32Array(W * H), ground: city.base.slice(),
@@ -178,7 +178,7 @@ function populate(sim: Sim, ask: number): void {
     const room = rooms[r]
     let beds = 0
     for (let y = room.y; y < room.y + room.h; y++) for (let x = room.x; x < room.x + room.w; x++) if (city.obj[y * W + x] === O.Bed) beds++
-    return beds
+    return isBunk(city, r) ? beds * 2 : beds
   }
   const held = new Map<number, number>()
   const holds = (r: number): number => {
@@ -296,11 +296,13 @@ const doorstep = (tile: Uint8Array, c: number): boolean =>
 export function spot(sim: Sim, r: number, seat: number): number {
   const { tile, obj, rooms } = sim.city
   const room = rooms[r]
+  // A poor home's beds are bunks: two sleep on each.
+  const bunks = seat === O.Bed && isBunk(sim.city, r)
   let seatCell = NONE, seats = 0, floorCell = NONE, floors = 0, clearCell = NONE, clears = 0
   for (let y = room.y; y < room.y + room.h; y++) for (let x = room.x; x < room.x + room.w; x++) {
     const c = y * W + x
     // One of all that will do, each as likely as another, with no list kept.
-    if (seat !== O.None && obj[c] === seat && sim.crowd[c] === 0) { if (sim.rng() * ++seats < 1) seatCell = c }
+    if (seat !== O.None && obj[c] === seat && (sim.crowd[c] === 0 || (bunks && sim.crowd[c] === 1))) { if (sim.rng() * ++seats < 1) seatCell = c }
     else if (obj[c] === O.None && !doorstep(tile, c)) {
       if (sim.rng() * ++floors < 1) floorCell = c
       // Bare floor nobody stands on is taken before floor someone does: people spread out over a room.
@@ -346,7 +348,7 @@ export function setTile(sim: Sim, c: number, t: number): void {
 }
 
 // Not in the spec: furniture can be broken, by the player's hammer or by a zombie blundering through it.
-// What is left is debris: nobody sleeps, sits or works at it, and a fridge's food is lost with it.
+// What is left is debris: nobody sleeps, sits or works at it till a builder mends it, and a fridge's food is lost with it.
 // The armory's rack and the holding cells are built to last.
 export function wreck(sim: Sim, c: number): boolean {
   const { obj, tile, id } = sim.city
@@ -354,6 +356,9 @@ export function wreck(sim: Sim, c: number): boolean {
   if (o === O.None || o === O.Debris || o === O.Cell || o === O.Rack) return false
   if (o === O.Fridge && tile[c] === T.Floor) sim.stock[id[c]] = 0
   obj[c] = O.Debris
+  // Remembered, and put on the builders' list: they mend furniture as they mend walls.
+  sim.broken[c] = o
+  sim.damage.push(c)
   sim.changed.push(c)
   return true
 }
@@ -677,10 +682,10 @@ function walk(sim: Sim, i: number): void {
     else advance(sim, i)
     return
   }
-  // Arrival (spec §5): on the cell, or in its room off a doorstep when the cell is taken.
+  // Arrival (spec §5): on the cell, or in its room off a doorstep when the cell is taken. A bunk is not taken by one sleeper.
   // Blocked for too long, one gives up where one stands and thinks again at the next poll.
   if (c === t || sim.stuck[i] >= BLOCKED_REPLAN
-    || (sim.crowd[t] > 0 && tile[c] === T.Floor && tile[t] === T.Floor && id[c] === id[t] && !doorstep(tile, c))) {
+    || (sim.crowd[t] > (sim.city.obj[t] === O.Bed && isBunk(sim.city, id[t]) ? 1 : 0) && tile[c] === T.Floor && tile[t] === T.Floor && id[c] === id[t] && !doorstep(tile, c))) {
     arrive(sim, i)
     return
   }

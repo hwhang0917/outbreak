@@ -61,7 +61,9 @@ export const WEALTH = { Poor: 0, Middle: 1, Rich: 2 } as const
 // suburbs mostly comfortable, the country in between. By zone (Z): downtown, suburb, rural.
 export const WEALTH_SHARE = [[0.6, 0.92], [0.1, 0.55], [0.35, 0.85]] as const
 const WEALTH_SALT = 9
-const HOME_BEDS = [FAMILY_MAX, 5, 4] as const
+// A poor home's are bunks, each sleeping two.
+const HOME_BEDS = [FAMILY_MAX / 2, 5, 4] as const
+export const isBunk = (city: City, room: number): boolean => city.rooms[room].kind === K.Home && city.wealth[room] === WEALTH.Poor
 // The cell in front of a thing turned so many quarter turns, and the walls in that order: north, west, south, east.
 const FRONT = [W, 1, -W, -1] as const
 // A home keeps this share of its floor bare whatever it owns.

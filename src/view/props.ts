@@ -40,7 +40,7 @@ export async function model(loader: GLTFLoader, name: string): Promise<BufferGeo
 }
 
 // The furniture as one group (hidden under the roofs from far off) and the lamps apart.
-export async function props(city: City): Promise<{ furniture: Group; lamps: InstancedMesh; wreck(cell: number): void }> {
+export async function props(city: City): Promise<{ furniture: Group; lamps: InstancedMesh; wreck(cell: number): void; mend(cell: number): void }> {
   const loader = new GLTFLoader()
   const material = new MeshLambertMaterial({ vertexColors: true })
   const at = new Object3D()
@@ -96,10 +96,14 @@ export async function props(city: City): Promise<{ furniture: Group; lamps: Inst
   const heaps = scatter(await model(loader, DEBRIS_MODEL), material, DEBRIS_MAX)
   furniture.add(heaps.mesh)
   const lamps = place(await model(loader, LAMP_MODEL), city.lamps)
+  const gone = new Map<number, [InstancedMesh, number, Matrix4]>()
   const wreck = (c: number): void => {
     const stand = stands.get(c)
     if (!stand) return
     stands.delete(c)
+    const was = new Matrix4()
+    stand[0].getMatrixAt(stand[1], was)
+    gone.set(c, [stand[0], stand[1], was])
     stand[0].setMatrixAt(stand[1], NOTHING)
     stand[0].instanceMatrix.needsUpdate = true
     at.position.set(c % W + 0.5, 0, Math.floor(c / W) + 0.5)
@@ -108,5 +112,15 @@ export async function props(city: City): Promise<{ furniture: Group; lamps: Inst
     heaps.put(c, at.matrix)
     at.rotation.set(0, 0, 0)
   }
-  return { furniture, lamps, wreck }
+  // Mended: the heap cleared and the thing stood back where it was.
+  const mend = (c: number): void => {
+    const was = gone.get(c)
+    if (!was) return
+    gone.delete(c)
+    was[0].setMatrixAt(was[1], was[2])
+    was[0].instanceMatrix.needsUpdate = true
+    stands.set(c, [was[0], was[1]])
+    heaps.drop(c)
+  }
+  return { furniture, lamps, wreck, mend }
 }
