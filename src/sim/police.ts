@@ -277,6 +277,7 @@ export function dispatch(sim: Sim): void {
   if (medic === NONE) return
   sim.state[medic] = S.Respond
   sim.target[medic] = site
+  sim.mark[medic] = building + 1
   sim.stuck[medic] = 0
 }
 
@@ -332,6 +333,20 @@ function atScene(sim: Sim, i: number): void {
     }
   }
   linger(sim, i)
+  search(sim, i)
+}
+
+// Not in the spec, which leaves an officer standing in the street outside a building for as long as the call holds:
+// with a zombie indoors that was every officer at the scene doing nothing. They go in, and look in a room at a time.
+export const SEARCH_PAUSE = 40
+export const SEARCH_R = 24
+function search(sim: Sim, i: number): void {
+  const b = sim.mark[i] - 1
+  // Only the building at hand: an officer who lost a zombie streets away is not sent back to an old call.
+  if (b < 0 || apart(sim.pos[i], sim.city.buildings[b].anchor) > SEARCH_R) return
+  const { rooms } = sim.city.buildings[b]
+  sim.target[i] = spot(sim, rooms[Math.floor(sim.rng() * rooms.length)], O.None)
+  sim.stuck[i] = 0
 }
 
 export function officer(sim: Sim, i: number): void {
@@ -405,7 +420,12 @@ export function officer(sim: Sim, i: number): void {
       offDuty(sim, i)
     }
   } else if (state === S.Patrol) {
-    if (lingering) return
+    if (lingering) {
+      // At a scene: on through the building the call came from, with a moment's look about in each room.
+      if (c !== sim.target[i] && sim.stuck[i] < BLOCKED_REPLAN) advance(sim, i)
+      else if ((tick + i) % SEARCH_PAUSE === 0) search(sim, i)
+      return
+    }
     if (c === sim.target[i] || sim.stuck[i] >= BLOCKED_REPLAN) offDuty(sim, i)
     else advance(sim, i)
   } else if (state === S.Going) {

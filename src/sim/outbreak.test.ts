@@ -4,7 +4,7 @@ import { K, NONE, T, W, generate } from './city.ts'
 import { city1, empty, put, run, stretch } from './kit.ts'
 import { nearest, ray, rebuild } from './sense.ts'
 import { A, AWARE_TICKS, CAUSE, DAY_TICKS, DOOR_HP, FLEE_NEAR, S, SCAN, SCARE_MAX, SIGHT, ZOMBIE_FOOD, createSim, step } from './sim.ts'
-import { DANGER_Z, RANGE, SHOT_COOL } from './police.ts'
+import { DANGER_Z, RANGE, RESPOND_LINGER, SHOT_COOL } from './police.ts'
 import { BITE_COOL, INFECT, SHAMBLE_EVERY, STARVE_FAST, WINDOW_HP, bite, place, seedOutbreak } from './zombie.ts'
 
 test('sight goes down a street and not through a wall or a shut door', () => {
@@ -108,6 +108,21 @@ test('a zombie pounding at a door is heard inside: those in the room hide, afrai
   assert.equal(sim.state[v], S.Hide)
   assert.equal(sim.fright[v], SCARE_MAX)
   assert.ok(sim.calls.length > 0, 'the police are called')
+})
+
+test('an officer at a call from a building goes in and looks through it, and does not stand in the street', () => {
+  const sim = empty()
+  const { city } = sim
+  const b = city.buildings.findIndex(h => h.kind === K.Home && h.zone === 0)
+  const i = put(sim, A.Police, city.buildings[b].anchor, S.Respond)
+  sim.mark[i] = b + 1
+  const seen = new Set<number>()
+  for (let k = 0; k < RESPOND_LINGER; k++) {
+    step(sim)
+    const c = sim.pos[i]
+    if (city.tile[c] === T.Floor && city.rooms[city.id[c]].building === b) seen.add(city.id[c])
+  }
+  assert.ok(seen.size >= Math.min(2, city.buildings[b].rooms.length), `${seen.size} rooms looked into`)
 })
 
 test('a window gives way to one zombie far sooner than a door', () => {

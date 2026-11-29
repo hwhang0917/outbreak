@@ -298,7 +298,10 @@ export function medic(sim: Sim, i: number): void {
   } else if (state === S.Respond) {
     if (apart(c, t) <= RESPOND_NEAR || sim.stuck[i] >= BLOCKED_REPLAN) {
       sim.state[i] = S.Patrol
-      sim.target[i] = c
+      // (Not in the spec: into the building the call came from, where the bitten are, not left standing in the street.)
+      const b = sim.mark[i] - 1
+      sim.target[i] = b < 0 ? c : spot(sim, sim.city.buildings[b].rooms[Math.floor(sim.rng() * sim.city.buildings[b].rooms.length)], O.None)
+      sim.stuck[i] = 0
       sim.until[i] = sim.tick + RESPOND_LINGER
     } else advance(sim, i)
   } else if (state === S.Patrol) {
