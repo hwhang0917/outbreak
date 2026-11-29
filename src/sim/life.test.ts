@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { K, NONE, O, W, generate } from './city.ts'
 import { empty, put, run, stretch, until } from './kit.ts'
 import { rebuild } from './sense.ts'
-import { A, CAUSE, DAY_TICKS, EV, FOOD_FULL, HUNGRY, RANK_LOCKDOWN, S, SCARE_HOME, STARVING, createSim, roomAt, spot, type Sim } from './sim.ts'
+import { A, ACT, CAUSE, DAY_TICKS, EV, FOOD_FULL, HUNGRY, RANK_LOCKDOWN, S, SCARE_HOME, STARVING, TRIP, createSim, roomAt, spot, type Sim } from './sim.ts'
 import { ARMS_PER_OFFICER, callUp, isMale } from './armory.ts'
 import { CIV_RANGE, DOLE, MEALS_A_HEAD, MEAL_PRICE, SCARE_LOOTING, SCARE_SHOOTING, WAGE, clockIn, dawnPay, scare, take } from './life.ts'
 import { DOWN_TICKS, collapse } from './medic.ts'
@@ -254,4 +254,23 @@ test('money is neither made nor lost: purses, tills and the treasury add up to t
     assert.equal(total(), start, `day ${d + 1}`)
   }
   assert.ok(sim.treasury > 0, 'the treasury ran dry in a week of peace')
+})
+
+test('a diner whose table is taken on the way sits at another, not just inside the door', () => {
+  const sim = empty()
+  const { city } = sim
+  const room = sim.dining[0], kitchen = sim.kitchen[city.rooms[room].building]
+  const tables = [...city.obj.keys()].filter(c => city.obj[c] === O.Table && city.id[c] === room)
+  assert.ok(tables.length >= 2, 'the restaurant has tables')
+  sim.stock[kitchen] = 10
+  // Someone at the table already, and a diner in the room bound for it.
+  put(sim, A.Civ, tables[0], S.Idle)
+  const from = spot(sim, room, O.None)
+  const diner = put(sim, A.Civ, from, S.Going)
+  sim.target[diner] = tables[0]
+  sim.trip[diner] = TRIP.Dine
+  sim.money[diner] = 100
+  assert.ok(until(sim, 400, () => sim.act[diner] === ACT.Dine), 'sits down to eat')
+  assert.equal(city.obj[sim.pos[diner]], O.Table, 'at a table')
+  assert.notEqual(sim.pos[diner], tables[0], 'and not the one that was taken')
 })

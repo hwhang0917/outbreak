@@ -768,6 +768,14 @@ function walk(sim: Sim, i: number): void {
     else advance(sim, i)
     return
   }
+  // Not in the spec: a diner whose table was taken on the way finds another, or failing that some clear floor, and
+  // goes on to it. By the rule below they had "arrived" the moment they were through the door, and ate standing
+  // there: a knot of people in the doorway of every busy restaurant.
+  if (sim.trip[i] === TRIP.Dine && c !== t && sim.crowd[t] > 0 && tile[c] === T.Floor && tile[t] === T.Floor && id[c] === id[t]) {
+    sim.target[i] = spot(sim, id[t], O.Table)
+    advance(sim, i)
+    return
+  }
   // Arrival (spec §5): on the cell, or in its room off a doorstep when the cell is taken. A bunk is not taken by one sleeper.
   // Blocked for too long, one gives up where one stands and thinks again at the next poll.
   if (c === t || sim.stuck[i] >= BLOCKED_REPLAN
