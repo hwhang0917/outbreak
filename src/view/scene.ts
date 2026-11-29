@@ -22,14 +22,15 @@ const BACKGROUND = '#0c0c10'
 // Below this zoom a building is a roof; from it on, low walls and the furniture inside.
 export const ROOF_ZOOM = 1.5
 // The quality settings, from a slow machine's to a fast one's: the most device pixels drawn to a CSS pixel, how people
-// are drawn, whether a fire is tongues of flame or a square of colour, and whether there is smoke and mist, night
+// are drawn, whether a fire is tongues of flame or a square of colour and furniture its model or a plain block, and
+// whether there is smoke and mist, night
 // lighting, soot, plants, and grain in the ground.
 export type Quality = 'low' | 'mid' | 'high' | 'ultra'
-const QUALITY: Record<Quality, { ratio: number; figures: Figures; flames: boolean; haze: boolean; lights: boolean; soot: boolean; plants: boolean; grain: boolean }> = {
-  low: { ratio: 1, figures: 'dots', flames: false, haze: false, lights: false, soot: false, plants: false, grain: false },
-  mid: { ratio: 1.25, figures: 'plain', flames: true, haze: false, lights: true, soot: true, plants: true, grain: true },
-  high: { ratio: 2, figures: 'full', flames: true, haze: true, lights: true, soot: true, plants: true, grain: true },
-  ultra: { ratio: 4, figures: 'full', flames: true, haze: true, lights: true, soot: true, plants: true, grain: true },
+const QUALITY: Record<Quality, { ratio: number; figures: Figures; flames: boolean; furniture: boolean; haze: boolean; lights: boolean; soot: boolean; plants: boolean; grain: boolean }> = {
+  low: { ratio: 1, figures: 'dots', flames: false, furniture: false, haze: false, lights: false, soot: false, plants: false, grain: false },
+  mid: { ratio: 1.25, figures: 'plain', flames: true, furniture: true, haze: false, lights: true, soot: true, plants: true, grain: true },
+  high: { ratio: 2, figures: 'full', flames: true, furniture: true, haze: true, lights: true, soot: true, plants: true, grain: true },
+  ultra: { ratio: 4, figures: 'full', flames: true, furniture: true, haze: true, lights: true, soot: true, plants: true, grain: true },
 }
 // Soot on a burnt floor: how dark the floor itself goes, and the smear over it: how solid, how high, how big by its cell, and how many at most.
 const SCORCH = 0.72
@@ -184,7 +185,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
   // How far a wall or a window is to giving way under the zombies' blows, from 0 to 1.
   const worn = (c: number): number => city.tile[c] === T.Wall ? sim.hp[c] / (city.window[c] ? WINDOW_HP : WALL_HP) : 0
   const pounded = new Set<number>()
-  const { furniture, lamps, wreck, mend, scorch, stand, gate: swingGate } = await props(city)
+  const { furniture, lamps, wreck, mend, scorch, stand, gate: swingGate, plain: plainFurniture } = await props(city)
   const folk = await people(sim)
   const outdoors = await openLand(sim)
   // Shots and extinguisher jets: lines from one cell to another, a few ticks each.
@@ -430,6 +431,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       renderer.setPixelRatio(Math.min(devicePixelRatio, quality.ratio))
       renderer.setSize(canvas.clientWidth, canvas.clientHeight, false)
       folk.setFigures(quality.figures)
+      plainFurniture(!quality.furniture)
       smoke.visible = mist.visible = embers.visible = quality.haze
       // What is on a stove goes under the roof with the stove.
       burners.visible = furniture.visible

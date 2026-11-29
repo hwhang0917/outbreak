@@ -2,7 +2,7 @@
 // (blender/make_assets.py) and coloured by their vertices. Furniture comes in variants
 // (prop-bed-a, -b, ...); each cell takes one, the same every time for that cell.
 
-import { Color, Group, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Object3D, type BufferGeometry } from 'three'
+import { Color, Group, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Object3D, type BufferGeometry, BoxGeometry, BufferAttribute, Vector3 } from 'three'
 import { scatter } from './buildings.ts'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { H, K, O, W, cellGates, type City } from '../sim/city.ts'
@@ -53,8 +53,20 @@ export async function model(loader: GLTFLoader, name: string): Promise<BufferGeo
   return geometry
 }
 
+// A model as one box: its bounds, in the average of its colours.
+function block(detailed: BufferGeometry): BufferGeometry {
+  detailed.computeBoundingBox()
+  const bounds = detailed.boundingBox!, size = bounds.getSize(new Vector3()), middle = bounds.getCenter(new Vector3())
+  const box = new BoxGeometry(size.x, size.y, size.z).translate(middle.x, middle.y, middle.z)
+  const colours = detailed.getAttribute('color'), mean = [0, 0, 0]
+  if (colours) for (let k = 0; k < colours.count; k++) { mean[0] += colours.getX(k); mean[1] += colours.getY(k); mean[2] += colours.getZ(k) }
+  const corners = box.getAttribute('position').count, shade = new Float32Array(corners * 3)
+  for (let k = 0; k < corners; k++) for (let j = 0; j < 3; j++) shade[k * 3 + j] = colours ? mean[j] / colours.count : 1
+  return box.setAttribute('color', new BufferAttribute(shade, 3))
+}
+
 // The furniture as one group (hidden under the roofs from far off) and the lamps apart.
-export async function props(city: City): Promise<{ furniture: Group; lamps: InstancedMesh; wreck(cell: number): void; mend(cell: number): void; scorch(cell: number, burnt: boolean): void; gate(k: number, open: boolean, broken: boolean): void; stand(cell: number): [InstancedMesh, number] | undefined }> {
+export async function props(city: City): Promise<{ furniture: Group; lamps: InstancedMesh; wreck(cell: number): void; mend(cell: number): void; scorch(cell: number, burnt: boolean): void; plain(on: boolean): void; gate(k: number, open: boolean, broken: boolean): void; stand(cell: number): [InstancedMesh, number] | undefined }> {
   const loader = new GLTFLoader()
   const material = new MeshLambertMaterial({ vertexColors: true })
   const at = new Object3D()
@@ -90,7 +102,15 @@ export async function props(city: City): Promise<{ furniture: Group; lamps: Inst
     byModel.get(name)!.push(c)
   }
   const furniture = new Group()
-  for (const [name, cells] of byModel) furniture.add(place(await model(loader, name), cells))
+  // Each kind of furniture as modelled, and as a plain block for a slow machine: one box the size of the model, in
+  // the model's average colour. The same instances wear either, so what is broken or burnt stays so.
+  const kinds: [InstancedMesh, BufferGeometry, BufferGeometry][] = []
+  for (const [name, cells] of byModel) {
+    const detailed = await model(loader, name), mesh = place(detailed, cells)
+    kinds.push([mesh, detailed, block(detailed)])
+    furniture.add(mesh)
+  }
+  const plain = (on: boolean): void => { for (const [mesh, detailed, simple] of kinds) mesh.geometry = on ? simple : detailed }
   // The bars of the holding cells: a length of them on every edge of a cell that is the block's edge, but where its gate is.
   const gateways = cellGates(city)
   const edges: [number, number][] = []
@@ -166,5 +186,5 @@ export async function props(city: City): Promise<{ furniture: Group; lamps: Inst
     stand[0].setColorAt(stand[1], burnt ? SCORCHED : UNBURNT)
     stand[0].instanceColor!.needsUpdate = true
   }
-  return { furniture, lamps, wreck, mend, scorch, stand: c => stands.get(c), gate }
+  return { furniture, lamps, wreck, mend, scorch, stand: c => stands.get(c), gate, plain }
 }
