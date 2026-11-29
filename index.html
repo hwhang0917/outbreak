@@ -145,6 +145,8 @@
     :root[data-mobile] #setup .seg { flex-wrap: wrap; }
     /* With only the menu button in the top bar, the stars sit beside it, in the bar's own row. */
     :root[data-mobile] #wanted { top: 8px; }
+    /* There is no key to press to resume: the hint under PAUSED is for a keyboard. */
+    :root[data-mobile] #paused small { display: none; }
     /* The tools along the bottom, a thumb's width each. */
     :root[data-mobile] { --tools-height: 68px; }
     :root[data-mobile] #tools { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); border-radius: 0; }

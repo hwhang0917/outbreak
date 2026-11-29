@@ -2,7 +2,7 @@
 // shoes): legs, torso, head, hair or hat, arms, and a mark of blood and a thing carried. Skin stays skin; who someone is shows in what they wear, what they
 // hold and how they stand. Each part is one instanced box, posed here every paint.
 
-import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, Group, InstancedMesh, MeshLambertMaterial, Points, PointsMaterial } from 'three'
+import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, Group, InstancedMesh, MeshLambertMaterial, NearestFilter, Points, PointsMaterial } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { TILE } from './iso.ts'
@@ -35,6 +35,11 @@ const DOT_Y = 0.5
 // and how big each is, in cells (and the least, in pixels).
 const BLOCK_Y = [0.14, 0.42, 0.68] as const
 const BLOCK_CELLS = 0.26
+// A square drawn that wide is a slab; each is drawn this much of its height across, so the three make a figure.
+const BLOCK_WIDE = 0.5
+const BLOCK_TEXELS = 16
+// The white edge round whoever is chosen, as dots: this many pixels all round.
+const HALO_PX = 2
 const POOLS_MAX = 8000
 // A pool of blood is a splash, not a disc: a lobed, ragged rim with a few drops flung clear of it. One shape, turned
 // and stretched differently on every cell so no two pools match.
@@ -187,7 +192,7 @@ export type Figures = 'dots' | 'plain' | 'full'
 type Part = { mesh: InstancedMesh; m: Float32Array; c: Float32Array }
 
 // `where` is where a slot's figure was last drawn (x, z on the ground): the ring and the camera go by it.
-export async function people(sim: Sim): Promise<{ group: Group; update(alpha: number, zoom: number): void; where(slot: number): [number, number]; works: number[]; meshes: InstancedMesh[]; sizeDots(zoom: number): void; setFigures(mode: Figures): void; dotted(zoom: number): boolean }> {
+export async function people(sim: Sim): Promise<{ group: Group; update(alpha: number, zoom: number): void; where(slot: number): [number, number]; works: number[]; meshes: InstancedMesh[]; sizeDots(zoom: number): void; pick(slot: number): void; setFigures(mode: Figures): void; dotted(zoom: number): boolean }> {
   const slots = sim.kind.length
   const { tile, obj } = sim.city
   // A box hanging from its pivot (a limb) and one standing on it (a torso, a head).
@@ -232,12 +237,31 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
   const flashAt = new BufferAttribute(new Float32Array(FLASHES_MAX * 3), 3)
   const flashLight = new PointsMaterial({ map: new CanvasTexture(burst), sizeAttenuation: false, transparent: true, blending: AdditiveBlending, depthWrite: false, depthTest: false })
   const dotAt = new BufferAttribute(new Float32Array(slots * BLOCK_Y.length * 3), 3), dotColour = new BufferAttribute(new Float32Array(slots * BLOCK_Y.length * 3), 3)
-  const dotLook = new PointsMaterial({ vertexColors: true, sizeAttenuation: false })
+  const dotLook = new PointsMaterial({ vertexColors: true, sizeAttenuation: false, alphaTest: 0.5 })
+  // A point is drawn square: for the stacked figures it wears a picture that is solid only down its middle.
+  const slim = document.createElement('canvas')
+  slim.width = slim.height = BLOCK_TEXELS
+  const across = Math.round(BLOCK_TEXELS * BLOCK_WIDE)
+  const slimPen = slim.getContext('2d')!
+  // White, so each point keeps its own colour.
+  slimPen.fillStyle = '#fff'
+  slimPen.fillRect((BLOCK_TEXELS - across) >> 1, 0, across, BLOCK_TEXELS)
+  const slimMap = new CanvasTexture(slim)
+  slimMap.magFilter = slimMap.minFilter = NearestFilter
   const dots = new Points(new BufferGeometry().setAttribute('position', dotAt).setAttribute('color', dotColour), dotLook)
   dots.frustumCulled = false
+  // Whoever is chosen, as dots: the same dots in white and a little bigger, drawn under their own, so a white edge
+  // shows all round them. (Through a wall too: it marks where they are.)
+  const haloAt = new BufferAttribute(new Float32Array(BLOCK_Y.length * 3), 3)
+  const haloLook = new PointsMaterial({ color: '#ffffff', sizeAttenuation: false, alphaTest: 0.5, depthTest: false })
+  const halo = new Points(new BufferGeometry().setAttribute('position', haloAt), haloLook)
+  halo.frustumCulled = false
+  halo.renderOrder = 1
+  dots.renderOrder = 2
+  let picked = -1
   const flashes = new Points(new BufferGeometry().setAttribute('position', flashAt), flashLight)
   flashes.frustumCulled = false
-  group.add(pools, flashes, dots)
+  group.add(pools, flashes, halo, dots)
 
   // Where each stood a tick ago and stands now, to glide between; and the way each faces.
   const from = new Int32Array(slots).fill(-1), to = new Int32Array(slots).fill(-1), yaw = new Float32Array(slots)
@@ -249,6 +273,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
   // squares fill the map).
   let stacked = false
   const sizeDots = (zoom: number): void => {
+    haloLook.size = HALO_PX * 2 * devicePixelRatio + (stacked ? Math.max(DOT_PX_MIN, BLOCK_CELLS * TILE * zoom) : Math.min(DOT_PX_MAX, Math.max(DOT_PX_MIN, DOT_CELLS * TILE * zoom))) * devicePixelRatio
     dotLook.size = (stacked ? Math.max(DOT_PX_MIN, BLOCK_CELLS * TILE * zoom) : Math.min(DOT_PX_MAX, Math.max(DOT_PX_MIN, DOT_CELLS * TILE * zoom))) * devicePixelRatio
   }
   // The cells being mended this frame and how far along each is (0 to 1), in pairs.
@@ -278,6 +303,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
     where: slot => [drawnX[slot], drawnZ[slot]],
     works,
     setFigures(mode) { figures = mode },
+    pick(slot) { picked = slot },
     sizeDots,
     dotted: zoom => figures === 'dots' || zoom < DOT_ZOOM,
     meshes: [...coarse, ...fine].map(p => p.mesh),
@@ -293,6 +319,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
       for (const p of coarse) { p.mesh.count = n; p.mesh.visible = !far }
       for (const p of fine) { p.mesh.count = n; p.mesh.visible = detail }
       dots.visible = far
+      halo.visible = false
       pools.visible = flashes.visible = !far
       if (far) {
         // The whole city in view: a dot each, where they are between this cell and the last. Close in on the lowest
@@ -308,6 +335,11 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
           const near = Math.abs(c % W - a % W) + Math.abs(Math.floor(c / W) - Math.floor(a / W)) <= 2, back = near ? 1 - alpha : 0
           const x = c % W + 0.5 + (a % W - c % W) * back, z = Math.floor(c / W) + 0.5 + (Math.floor(a / W) - Math.floor(c / W)) * back
           drawnX[i] = x; drawnZ[i] = z
+          if (i === picked) {
+            halo.visible = true
+            for (let k = 0; k < BLOCK_Y.length; k++) haloAt.setXYZ(k, x, blocks ? BLOCK_Y[k] : DOT_Y, z)
+            haloAt.needsUpdate = true
+          }
           const colour = kind === A.Zombie ? zed : UNIFORM[kind]?.[0] ?? SHIRT[i * 7 % SHIRT.length]
           if (!blocks) {
             at[count * 3] = x; at[count * 3 + 1] = DOT_Y; at[count * 3 + 2] = z
@@ -325,6 +357,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         }
         dots.geometry.setDrawRange(0, count)
         dotAt.needsUpdate = dotColour.needsUpdate = true
+        if (stacked !== blocks) { dotLook.map = haloLook.map = blocks ? slimMap : null; dotLook.needsUpdate = haloLook.needsUpdate = true }
         stacked = blocks
         sizeDots(zoom)
         return

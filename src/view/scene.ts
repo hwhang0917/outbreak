@@ -474,6 +474,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
         sim.repaint = false
       }
       // With a close-up to draw the figures are posed in full, however far out the main view is.
+      folk.pick(chosen)
       folk.update(alpha, thumb ? Math.max(view.zoom, THUMB_ZOOM) : view.zoom)
       // Work in hand: trestles and a toolbox on every cell being mended, and on a holed wall the new courses going up, a third at a time.
       for (const c of mending) { trestles.drop(c); courses.drop(c) }
