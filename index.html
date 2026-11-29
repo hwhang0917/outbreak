@@ -48,7 +48,9 @@
       border-radius: var(--round-small); padding: 5px 12px;
     }
     button:not(.btn):not([data-close]):not([role=menuitem]):not(#status):not(.phone *):hover, .seg button:hover { filter: brightness(1.15); }
-    button:not(.btn):not([data-close]):not([role=menuitem]):not(#status):not(.phone *):active, .seg button[aria-pressed=true] {
+    /* Pressed: while held down, and for as long as a toggle is on. */
+    button:not(.btn):not([data-close]):not([role=menuitem]):not(#status):not(.phone *):active,
+    button:not(.btn):not([data-close]):not([role=menuitem]):not(#status):not(.phone *)[aria-pressed=true], .seg button[aria-pressed=true] {
       border-color: var(--shade) var(--lit) var(--lit) var(--shade); background: #3f5053; color: var(--hot);
     }
     button:focus-visible, .seg button:focus-visible { outline: 2px solid var(--hot); outline-offset: 1px; }
@@ -231,7 +233,6 @@
     #card .camera, #stock .camera { display: flex; gap: 6px; border-top: 1px solid rgb(0 0 0 / 0.25); padding-top: 10px; }
     #card .camera button { flex: 1; padding: 5px 8px; cursor: pointer; background: var(--face); border: 2px solid; border-color: var(--lit) var(--shade) var(--shade) var(--lit); }
     #card .camera button:hover { filter: brightness(1.15); }
-    #card .camera button[aria-pressed=true] { border-color: var(--shade) var(--lit) var(--lit) var(--shade); background: #3f5053; color: var(--hot); }
     #card .camera button:focus-visible { outline: 2px solid var(--hot); }
 
     /* The death report: the toll as one bar split by cause, then a bar a cause. */
