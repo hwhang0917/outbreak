@@ -66,6 +66,8 @@ const SHOTGUN_COLOUR = '#d77a2f'
 const HOUSEHOLD_BAR = 10
 // How long a warning stays on the screen.
 const TOAST_MS = 3000
+// Under this width the bottom bar drops the news and every speed goes into the row's menu.
+const NARROW = '(max-width: 760px)'
 // A phone or a small tablet: touch only, with nothing to hover with, and a narrow screen. A touchscreen laptop and
 // a small window on a desktop are neither.
 const SMALL_SCREEN = '(hover: none) and (pointer: coarse) and (max-width: 900px)'
@@ -178,6 +180,13 @@ function clock(tick: number): string {
   // Korean puts the day's count and the half of the day before the figures.
   return getLanguage() === 'ko' ? `${dayOf(tick)}${t('Day')} · ${half} ${hours}` : `Day ${dayOf(tick)} · ${hours} ${half}`
 }
+
+// The page is marked while it is narrow, for its styles; and the stars are hung under the top bar however many rows it wraps to.
+const narrow = matchMedia(NARROW)
+const mark = (): void => { document.documentElement.toggleAttribute('data-narrow', narrow.matches) }
+narrow.addEventListener('change', mark)
+mark()
+new ResizeObserver(() => document.documentElement.style.setProperty('--top-height', `${$('top').offsetHeight}px`)).observe($('top'))
 
 const options = loadOptions()
 setLanguage(options.language)
@@ -362,8 +371,14 @@ async function start(asked: Start): Promise<void> {
     button.onclick = () => { showMore(false); speedBox.selectedIndex = k; speedBox.dispatchEvent(new Event('change')) }
     return button
   })
-  moreButton.before(...speedButtons.slice(1, SPEEDS_SHOWN + 1))
   more.append(...speedButtons.slice(SPEEDS_SHOWN + 1))
+  // The first speeds have buttons in the row, or on a narrow window lead the menu with the rest.
+  const tuck = (): void => {
+    if (narrow.matches) more.prepend(...speedButtons.slice(1, SPEEDS_SHOWN + 1))
+    else moreButton.before(...speedButtons.slice(1, SPEEDS_SHOWN + 1))
+  }
+  tuck()
+  narrow.addEventListener('change', () => { tuck(); pace() })
   moreButton.onclick = () => showMore(more.hasAttribute('hidden'))
   addEventListener('pointerdown', e => { if (!more.hasAttribute('hidden') && !more.contains(e.target as Node) && !moreButton.contains(e.target as Node)) showMore(false) })
   $('seed-label').textContent = `${t('seed')} ${seed}`
@@ -454,7 +469,7 @@ async function start(asked: Start): Promise<void> {
     $('pause').setAttribute('aria-pressed', String(!speed))
     speedButtons.forEach((button, k) => button.setAttribute('aria-pressed', String(k === speedBox.selectedIndex)))
     // The menu's button shows a speed picked from it.
-    const beyond = speedBox.selectedIndex > SPEEDS_SHOWN
+    const beyond = narrow.matches ? speed > 0 : speedBox.selectedIndex > SPEEDS_SHOWN
     moreButton.setAttribute('aria-pressed', String(beyond))
     say(moreButton, beyond ? `${speed}×` : '…')
     // The button shows what pressing it will do (its two icons are switched by aria-pressed in the page's styles).

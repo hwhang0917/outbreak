@@ -77,7 +77,9 @@
     .bar { position: fixed; left: 0; right: 0; display: flex; align-items: stretch; gap: 6px; padding: 3px; z-index: 5; pointer-events: none; }
     .bar > * { pointer-events: auto; }
     /* Three groups: the game on the left, the tools in the middle, the windows on the right. */
-    #top { top: 0; justify-content: space-between; }
+    /* On a narrow window the top bar's groups wrap to a second row, the last one kept to the right. */
+    #top { top: 0; justify-content: space-between; flex-wrap: wrap; }
+    :root[data-narrow] #top > :last-child { margin-left: auto; }
     #bottom { bottom: 0; }
     .group { display: flex; gap: 2px; padding: 2px; }
     .btn { all: unset; box-sizing: border-box; min-width: 34px; height: 34px; display: grid; place-items: center; font-size: 19px; cursor: pointer; }
@@ -114,7 +116,7 @@
     #status .track { display: block; height: 7px; background: rgb(0 0 0 / 0.4); border-radius: 4px; overflow: hidden; box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.5); }
     #status .fill { display: block; height: 100%; width: 0; background: var(--c); border-radius: 4px; transition: width 0.3s; }
     /* The danger, as stars under the top right corner with its name beneath: no panel, only an outline to stand off the map. */
-    #wanted { position: fixed; right: 10px; top: 50px; z-index: 4; display: grid; justify-items: end; gap: 2px; pointer-events: none; filter: drop-shadow(0 2px 0 rgb(0 0 0 / 0.85)) drop-shadow(0 0 3px rgb(0 0 0 / 0.7)); }
+    #wanted { position: fixed; right: 10px; top: calc(var(--top-height, 44px) + 6px); z-index: 4; display: grid; justify-items: end; gap: 2px; pointer-events: none; filter: drop-shadow(0 2px 0 rgb(0 0 0 / 0.85)) drop-shadow(0 0 3px rgb(0 0 0 / 0.7)); }
     #stars { color: var(--hot); display: flex; gap: 3px; }
     #stars svg { width: 26px; height: 26px; color: #c9c9c9; stroke-width: 2.5; }
     #stars svg.on { fill: var(--hot); color: var(--hot); }
@@ -156,6 +158,9 @@
     #pause { display: grid; place-items: center; }
     #speed-more { position: absolute; right: 0; bottom: calc(100% + 4px); display: grid; gap: 2px; padding: 4px; z-index: 30; }
     #speed-more[hidden] { display: none; }
+    /* A narrow window (marked by the script) has no room for the news bar: the people and the clock share the row. */
+    :root[data-narrow] #ticker { display: none; }
+    :root[data-narrow] #status { flex: 1; width: auto; min-width: 0; }
 
     /* Windows: they float over the city, are dragged by the title, and close with the cross. */
     dialog.win, .bar { user-select: none; -webkit-user-select: none; }
