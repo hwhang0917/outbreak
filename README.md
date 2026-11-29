@@ -62,7 +62,7 @@ blender --background --factory-startup --python-expr "ROOT='$PWD'; exec(open(ROO
 ## Credits
 
 - [three.js](https://threejs.org/) (MIT)
-- [Lucide](https://lucide.dev) icons (ISC)
+- [Lucide](https://lucide.dev) icons (ISC), and the menu's from Lucid Icons by Midhil M (Leo Red), CC0
 - [boring-avatars-vanilla](https://github.com/hustcc/boring-avatars-vanilla) (MIT), after
   [Boring Avatars](https://boringavatars.com/)
 - [Pixelify Sans](https://fonts.google.com/specimen/Pixelify+Sans) and

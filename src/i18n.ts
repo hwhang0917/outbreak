@@ -153,6 +153,7 @@ const KO: Record<string, string> = {
   'Criminal record': '범죄 기록', 'Status': '상태', 'in custody': '수감 중', 'wanted by the police': '경찰 수배 중', 'at liberty': '석방됨', 'Offender': '등급', 'petty': '경범', 'serious': '중범', 'dangerous': '흉악범', 'Kind': '유형', 'a career criminal': '상습범', 'driven to it by hunger': '굶주림에 의한 범행', 'Held for': '수감 사유', 'Wanted for': '수배 사유', 'looting a shop': '상점 약탈', 'burgling a home': '주택 침입 절도', 'raiding the armory': '무기고 습격', 'murder': '살인', 'Sentence left': '남은 형기', 'Release': '석방 예정', 'Convictions': '전과', 'a call-up rifle': '징집 소총', 'a rifle from the armory': '무기고에서 가져온 소총', 'a rifle off a body': '시신에서 주운 소총', 'a shotgun': '산탄총', 'a pistol': '권총', 'a builder': '건설 기술자',
   'Make this fill the screen': '전체 화면으로 펼치기',
   'Zomstagram': '좀스타그램',
+  'Menu icons': '메뉴 아이콘',
   'Resume': '이어하기', 'The saved game could not be opened: this is a new one.': '저장된 게임을 열 수 없어 새 게임을 시작합니다.',
   'About': '정보', 'A zombie outbreak in a living city.': '살아 움직이는 도시에 퍼지는 좀비 사태.', 'License': '라이선스', 'Open source': '오픈소스',
   '3D rendering': '3D 렌더링', 'Icons': '아이콘', 'Feed avatars': '피드 프로필 이미지', 'Font': '글꼴', 'Korean font': '한글 글꼴', 'Models made with': '모델 제작 도구', 'Build tool': '빌드 도구',

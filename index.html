@@ -192,6 +192,10 @@
     :root[data-mobile] #social .phone { width: 100%; box-sizing: border-box; border-radius: 0; }
     #menu > button { all: unset; cursor: pointer; padding: 7px 8px 7px 12px; border-radius: var(--round-small); display: flex; align-items: center; justify-content: space-between; gap: 18px; }
     #menu kbd { font: inherit; font-size: 11px; line-height: 1; min-width: 10px; text-align: center; padding: 3px 5px; border-radius: 3px; background: rgb(0 0 0 / 0.55); color: var(--hot); }
+    /* Each entry: its icon, its name, and on a desktop its key at the far end. */
+    #menu > button { justify-content: flex-start; gap: 10px; }
+    #menu > button img { flex: none; width: 18px; height: 18px; object-fit: contain; image-rendering: pixelated; }
+    #menu > button span { flex: 1; }
     #menu > button:hover, #menu > button:focus-visible { background: #3f5053; color: var(--hot); }
     #labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; user-select: none; -webkit-user-select: none; }
     #labels span { position: absolute; left: 0; top: 0; padding: 1px 6px; border-radius: var(--round-small); background: rgb(12 12 16 / 0.72); font-size: 12px; white-space: nowrap; will-change: transform; }
@@ -521,15 +525,15 @@
   </header>
   <div id="wanted" role="status"><span id="stars"></span><span id="danger"></span></div>
   <div id="menu" class="raised" role="menu" hidden>
-    <button id="menu-new" type="button" role="menuitem"><span data-i18n>New game</span><kbd>N</kbd></button>
-    <button id="menu-options" type="button" role="menuitem"><span data-i18n>Options</span><kbd>O</kbd></button>
-    <button id="menu-about" type="button" role="menuitem"><span data-i18n>About</span><kbd>A</kbd></button>
-    <button class="on-mobile" type="button" role="menuitem" data-for="dna-open"><span data-i18n>Strains</span></button>
-    <button class="on-mobile" type="button" role="menuitem" data-for="social-open"><span data-i18n>Zomstagram</span></button>
-    <button class="on-mobile" type="button" role="menuitem" data-for="news-open"><span data-i18n>News</span></button>
-    <button class="on-mobile" type="button" role="menuitem" data-for="deaths-open"><span data-i18n>Death report</span></button>
-    <button class="on-mobile" type="button" role="menuitem" data-for="army-open"><span data-i18n>Send the army</span></button>
-    <button class="on-mobile" type="button" role="menuitem" data-for="legend-open"><span data-i18n>Legend</span></button>
+    <button id="menu-new" type="button" role="menuitem"><img src="/icons/new.svg" alt=""><span data-i18n>New game</span><kbd>N</kbd></button>
+    <button id="menu-options" type="button" role="menuitem"><img src="/icons/options.svg" alt=""><span data-i18n>Options</span><kbd>O</kbd></button>
+    <button id="menu-about" type="button" role="menuitem"><img src="/icons/about.svg" alt=""><span data-i18n>About</span><kbd>A</kbd></button>
+    <button class="on-mobile" type="button" role="menuitem" data-for="dna-open"><img src="/icons/strains.svg" alt=""><span data-i18n>Strains</span></button>
+    <button class="on-mobile" type="button" role="menuitem" data-for="social-open"><img src="/icons/feed.svg" alt=""><span data-i18n>Zomstagram</span></button>
+    <button class="on-mobile" type="button" role="menuitem" data-for="news-open"><img src="/icons/news.svg" alt=""><span data-i18n>News</span></button>
+    <button class="on-mobile" type="button" role="menuitem" data-for="deaths-open"><img src="/icons/deaths.svg" alt=""><span data-i18n>Death report</span></button>
+    <button class="on-mobile" type="button" role="menuitem" data-for="army-open"><img src="/icons/army.svg" alt=""><span data-i18n>Send the army</span></button>
+    <button class="on-mobile" type="button" role="menuitem" data-for="legend-open"><img src="/icons/legend.svg" alt=""><span data-i18n>Legend</span></button>
   </div>
   <div id="labels" aria-hidden="true"></div>
   <div id="toast" class="raised" role="status" aria-live="polite"></div>
@@ -634,6 +638,7 @@
       <ul id="about-credits" class="well" hidden>
         <li><a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a><span data-i18n>3D rendering</span><i>MIT</i></li>
         <li><a href="https://lucide.dev" target="_blank" rel="noopener">Lucide</a><span data-i18n>Icons</span><i>ISC</i></li>
+        <li><a href="https://twitter.com/LeoRed457" target="_blank" rel="noopener">Lucid Icons</a><span data-i18n>Menu icons</span><i>CC0</i></li>
         <li><a href="https://github.com/hustcc/boring-avatars-vanilla" target="_blank" rel="noopener">boring-avatars-vanilla</a><span data-i18n>Feed avatars</span><i>MIT</i></li>
         <li><a href="https://fonts.google.com/specimen/Pixelify+Sans" target="_blank" rel="noopener">Pixelify Sans</a><span data-i18n>Font</span><i>OFL 1.1</i></li>
         <li><a href="https://github.com/neodgm/neodgm" target="_blank" rel="noopener">NeoDunggeunmo</a><span data-i18n>Korean font</span><i>OFL 1.1</i></li>
