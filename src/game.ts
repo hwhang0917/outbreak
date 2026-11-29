@@ -49,6 +49,8 @@ const FOLLOW_ZOOM = 4
 // The furniture a click shows the stock of; and what the stock window's bars for a till and a household are full at.
 const STOCKED = new Set<number>([O.Rack, O.RackShot, O.Fridge, O.Shelf, O.Counter, O.Stove])
 const TILL_BAR = 500
+// What the prison's own inmates are, by how dangerous.
+const MENACE_NAME = ['', 'A petty offender.', 'A serious offender.', 'A dangerous offender.'] as const
 // The armory's two weapons, in the colours of their racks.
 const PISTOL_COLOUR = '#5f86c8'
 const SHOTGUN_COLOUR = '#d77a2f'
@@ -606,6 +608,7 @@ async function start({ seed, people, police }: Start): Promise<void> {
       [S.Raid]: 'Going for the armory.', [S.Down]: sim.hurt[i] ? 'Down with burns, waiting for a medic.' : 'Collapsed.', [S.Douse]: 'Fighting a fire.',
       [S.Build]: 'Mending the damage.', [S.Off]: 'Off duty.', [S.Rest]: 'On duty, lying down between calls.',
     }
+    if (state === S.Jailed && sim.menace[i]) return `${t('In a cell.')} ${t(MENACE_NAME[sim.menace[i]])}`
     if (words[state]) return t(words[state])
     if (state === S.Idle && sim.act[i] === ACT.Dine) return t('Eating out.')
     if (state === S.Idle && sim.act[i] === ACT.Cook) return t('Cooking.')

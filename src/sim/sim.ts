@@ -13,7 +13,7 @@ import { HEART_P, collapse, guard, medic, staff, ward } from './medic.ts'
 import { FIRE_EVERY, SPRAY_TICKS, ablaze, alight, build, burnTick, dropJob, enlistBrigade, firefighter, frenzy, isBuilder, seeFire, sendBrigade, takeJob } from './fire.ts'
 import { MAX_SQUADS, command, meetArmy, soldier, toTheEdge } from './army.ts'
 import { ARMS_PER_OFFICER, MUSTER_FLEE, RAID_FLEE, RAID_HOLD, armUp, atRack, raids } from './armory.ts'
-import { A, ACT, ALARM_TICKS, AWARE_TICKS, BH, BITE_SLOW_MAX, BLOCKED_RANDOM, BLOCKED_REPLAN, BW, CAUSE, DAY_TICKS, DISPATCH_EVERY, EV, FEAR_HALF, FEAR_UNIT, FEAR_W, FIREFIGHTERS, FLASH_TICKS, GUARDS, IDLE_SHUFFLE, MAX_EVENTS, MEDICS, NEVER, OLD_AGE, OLD_EVERY, POLICE, POLL, S, REST_BED, REST_FLOOR, SCAN, SCARE_FADE, SCARE_HOME, SCARE_MAX, SIGHT, SPARE, STARVING, TIRED, TIRED_MAX, START_HOUR, TICKS_PER_HOUR, TRIP, ZOMBIE_FOOD, apart, bucketOf, dayOf, inMap, isNight, isOld, hourOf, type Sim, SHOTGUN_SHARE } from './state.ts'
+import { INMATES_MIN, INMATES_PER, MENACE_DAYS, MENACE_SHARE, A, ACT, ALARM_TICKS, AWARE_TICKS, BH, BITE_SLOW_MAX, BLOCKED_RANDOM, BLOCKED_REPLAN, BW, CAUSE, DAY_TICKS, DISPATCH_EVERY, EV, FEAR_HALF, FEAR_UNIT, FEAR_W, FIREFIGHTERS, FLASH_TICKS, GUARDS, IDLE_SHUFFLE, MAX_EVENTS, MEDICS, NEVER, OLD_AGE, OLD_EVERY, POLICE, POLL, S, REST_BED, REST_FLOOR, SCAN, SCARE_FADE, SCARE_HOME, SCARE_MAX, SIGHT, SPARE, STARVING, TIRED, TIRED_MAX, START_HOUR, TICKS_PER_HOUR, TRIP, ZOMBIE_FOOD, apart, bucketOf, dayOf, inMap, isNight, isOld, hourOf, type Sim, SHOTGUN_SHARE } from './state.ts'
 
 export * from './state.ts'
 
@@ -88,7 +88,7 @@ export function createSim(city: City, { hour = START_HOUR, police = POLICE, medi
     kind: new Uint8Array(cap).fill(A.None), was: new Uint8Array(cap).fill(A.None),
     pos: new Int32Array(cap), target: new Int32Array(cap),
     home: new Int32Array(cap).fill(NONE), work: new Int32Array(cap).fill(NONE), state: new Uint8Array(cap),
-    until: new Int32Array(cap), lodge: new Int32Array(cap).fill(NONE), stay: new Uint16Array(cap), age: new Uint8Array(cap),
+    menace: new Uint8Array(cap), until: new Int32Array(cap), lodge: new Int32Array(cap).fill(NONE), stay: new Uint16Array(cap), age: new Uint8Array(cap),
     wake: new Uint16Array(cap), back: new Uint16Array(cap),
     seen: new Int32Array(cap), zpos: new Int32Array(cap), aware: new Uint16Array(cap), infect: new Uint16Array(cap),
     cool: new Uint8Array(cap), bites: new Uint8Array(cap), stuck: new Uint8Array(cap), side: new Int16Array(cap),
@@ -123,6 +123,7 @@ export function createSim(city: City, { hour = START_HOUR, police = POLICE, medi
   }
   populate(sim, ask)
   provision(sim)
+  imprison(sim)
   sow(sim)
   openVenues(sim)
   enlist(sim, police)
@@ -409,6 +410,29 @@ function wards(city: City): number[] {
     for (let y = room.y; y < room.y + room.h; y++) for (let x = room.x; x < room.x + room.w; x++) if (city.obj[y * W + x] === O.Ward) { out.push(r); return }
   })
   return out
+}
+
+// The prison's first inmates: residents taken from their homes to its cells before the city opens, each with a
+// danger of their own and the days of it still to serve. The serious and the dangerous are criminals for good.
+function imprison(sim: Sim): void {
+  const { obj } = sim.city
+  if (!sim.prison.length) return
+  const cells: number[] = []
+  for (let c = 0; c < obj.length; c++) if (obj[c] === O.Cell && sim.city.rooms[sim.city.id[c]].kind === K.Prison) cells.push(c)
+  const want = Math.min(cells.length, Math.max(INMATES_MIN, Math.round(sim.n / INMATES_PER)))
+  for (let k = 0, tries = 0; k < want && tries < sim.n; tries++) {
+    const i = Math.floor(sim.rng() * sim.n)
+    if (sim.kind[i] !== A.Civ || sim.menace[i] || sim.age[i] < WORKING_AGE[0] || sim.age[i] > WORKING_AGE[1]) continue
+    const roll = sim.rng()
+    const menace = roll < MENACE_SHARE[0] ? 1 : roll < MENACE_SHARE[1] ? 2 : 3
+    sim.menace[i] = sim.record[i] = menace
+    if (menace > 1) sim.crook[i] = 2
+    moveTo(sim, i, cells[Math.floor(sim.rng() * cells.length)])
+    sim.state[i] = S.Jailed
+    sim.target[i] = sim.pos[i]
+    sim.until[i] = sim.tick + DAY_TICKS * MENACE_DAYS[menace]
+    k++
+  }
 }
 
 // A step, and with it whoever one carries.

@@ -20,7 +20,8 @@ test('the people are housed by the spec: grown, a family a home, the old in the 
     for (let i = 0; i < sim.n; i++) {
       const home = city.rooms[sim.home[i]]
       assert.ok(sim.age[i] >= 18)
-      assert.equal(roomAt(sim, i), sim.home[i], 'the day opens at home')
+      // But for the few the prison opens with, who are in its cells.
+      if (!sim.menace[i]) assert.equal(roomAt(sim, i), sim.home[i], 'the day opens at home')
       if (home.kind === K.Senior) {
         assert.ok(sim.age[i] >= OLD_AGE[0] && sim.work[i] === NONE)
         continue
@@ -98,4 +99,33 @@ test('the services work in shifts: half off duty at their lodgings in a quiet ci
   seedOutbreak(sim, 3)
   for (let t = 0; t < 120; t++) step(sim)
   assert.equal(off(), 0, 'all hands in an outbreak')
+})
+
+test('the prison opens with inmates in its cells, and the dangerous try the gate in an outbreak', async () => {
+  const { jailed } = await import('./police.ts')
+  const { EV, RANK_LINES } = await import('./state.ts')
+  const { O } = await import('./city.ts')
+  const sim = createSim(generate(1, 2000))
+  const inmates = [...Array(sim.n).keys()].filter(i => sim.menace[i] > 0)
+  assert.ok(inmates.length >= 3, `${inmates.length} inmates`)
+  for (const i of inmates) {
+    assert.equal(sim.state[i], S.Jailed)
+    assert.equal(sim.city.obj[sim.pos[i]], O.Cell)
+    assert.ok(sim.menace[i] <= 3 && sim.until[i] > sim.tick)
+  }
+  // In peace nobody tries it, however long they are given.
+  const worst = inmates.reduce((a, b) => sim.menace[b] > sim.menace[a] ? b : a)
+  // Stepped a poll at a time, on the ticks that are this inmate's to be polled on.
+  const first = (POLL - worst % POLL) % POLL
+  sim.tick = first
+  for (let k = 0; k < 400; k++) { sim.tick += POLL; jailed(sim, worst) }
+  assert.equal(sim.state[worst], S.Jailed)
+  // With an outbreak on and the police drawing lines, they do.
+  sim.tick = first
+  sim.outbreak = true
+  sim.rank = RANK_LINES
+  sim.menace[worst] = 3
+  for (let k = 0; k < 400 && sim.state[worst] === S.Jailed; k++) { sim.tick += POLL; jailed(sim, worst) }
+  assert.equal(sim.state[worst], S.Idle)
+  assert.equal(sim.tally[EV.Break], 1)
 })

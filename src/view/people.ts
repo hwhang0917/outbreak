@@ -138,6 +138,8 @@ const FLASHES_MAX = 256
 // An officer holding a line stands this far out from the door, behind the barricade.
 const BEHIND_LINE = 0.75
 const ZOMBIE = rgb(PALETTE.zombie)
+// An inmate's overalls, top and legs: from the pale orange of someone in for a night to the deep orange of the dangerous.
+const JUMPSUIT = ['#ffc98a', '#ffa64d', '#f07f1e', '#c2560a'].map(hex => [rgb(hex), rgb(hex).map(v => v * 0.82) as [number, number, number], rgb(hex)])
 const STRAIN = { runner: rgb(PALETTE.runner), instant: rgb(PALETTE.instant), swarm: rgb(PALETTE.swarm) }
 
 type Part = { mesh: InstancedMesh; m: Float32Array; c: Float32Array }
@@ -498,7 +500,9 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         cb = Math.cos(lean); sb = Math.sin(lean)
 
         const burnt = body && sim.cause[i] === CAUSE.Burned
-        const uniform = off ? undefined : UNIFORM[role]
+        // In the cells everyone is in orange, and the prison's own in a darker orange the more dangerous they are.
+        const inmate = !zombie && !body && state === S.Jailed
+        const uniform = off ? undefined : inmate ? JUMPSUIT[sim.menace[i]] : UNIFORM[role]
         const shirt = burnt ? CHARCOAL : uniform ? uniform[0] : SHIRT[i * 7 % SHIRT.length]
         const skin = burnt ? CHARCOAL : SKIN[i % SKIN.length]
         put(legL, i, PIVOT.legL, SIZE.leg, legs)
@@ -517,7 +521,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         paint(head, i, skin)
         if (!detail) continue
 
-        paint(hair, i, burnt ? CHARCOAL : state === S.Build && !zombie ? HARD_HAT : sim.act[i] === ACT.Cook && !zombie && !body ? WHITE : uniform ? uniform[2] : HAIR[(i >> 2) % HAIR.length])
+        paint(hair, i, burnt ? CHARCOAL : state === S.Build && !zombie ? HARD_HAT : sim.act[i] === ACT.Cook && !zombie && !body ? WHITE : uniform && !inmate ? uniform[2] : HAIR[(i >> 2) % HAIR.length])
         put(armL, i, PIVOT.armL, SIZE.arm, left)
         put(armR, i, PIVOT.armR, SIZE.arm, right)
         // Sleeves on the force, bare arms on the rest.

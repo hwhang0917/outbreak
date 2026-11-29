@@ -91,6 +91,14 @@ export const SHOTGUN_SHARE = 0.25
 export const SHOTGUN_RANGE = 0.6
 export const SHOTGUN_COOL = 1.8
 export const SHOTGUN_SPREAD = 2
+// Not in the spec: the prison opens with inmates in it. One to every so many residents and never fewer than the least;
+// how many in a hundred are petty and petty-or-serious; the days each has left; and the odds a poll, once the police
+// are drawing lines in an outbreak, that one tries the gate: the worse the inmate the likelier.
+export const INMATES_PER = 400
+export const INMATES_MIN = 3
+export const MENACE_SHARE = [0.5, 0.85] as const
+export const MENACE_DAYS = [0, 5, 15, 40] as const
+export const MENACE_BREAK = [0, 0.002, 0.008, 0.02] as const
 export const ACT = { None: 0, Seed: 1, Water: 2, Harvest: 3, Restock: 4, Clean: 5, Watch: 6, Cook: 7, Serve: 8, Dine: 9, Copy: 10, Vend: 11 } as const
 // A crop's stages: bare soil, seeded, sprouting, grown, ripe.
 export const CROP_RIPE = 4
@@ -166,6 +174,8 @@ export type Sim = {
   // The charge (1 a shop looted, 2 a home, 3 the armory, 4 a murder) and the convictions.
   crime: Uint8Array
   record: Uint8Array
+  // How dangerous an inmate the prison began with is: 0 not one of them, then petty, serious, dangerous.
+  menace: Uint8Array
   // 0 honest, 1 turned by hunger, 2 born a criminal.
   crook: Uint8Array
   // The room one shops for, paying from its till: a nurse's errand. NONE for one's own.

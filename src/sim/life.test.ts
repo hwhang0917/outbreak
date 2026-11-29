@@ -215,5 +215,6 @@ test('a guard shoots at the gate, and with the guards fallen the inmates walk ou
   rank(sim)
   assert.ok(sim.breakOut)
   assert.ok(until(sim, 600, () => sim.state[inmate] !== S.Jailed))
-  assert.equal(sim.tally[EV.Break], 1)
+  // The prison's own inmates are out through the gate with them, or will be.
+  assert.ok(sim.tally[EV.Break] >= 1)
 })

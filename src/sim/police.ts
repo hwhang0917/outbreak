@@ -14,7 +14,7 @@ import { ward } from './medic.ts'
 import {
   A, BH, BLOCKED_REPLAN, BUCKET, BW, CAUSE, DAY_TICKS, EV, FORCE_AGE, LOSE, POLL, RANK_LINES, RANK_OVERRUN, RANK_STATION_EMPTIES,
   RANK_LOCKDOWN, S, SCAN, NEVER, SCARE_HOME, SIGHT, TRIP, apart, bucketOf, inMap, type Sim,
-  GUN, SHOTGUN_COOL, SHOTGUN_RANGE, SHOTGUN_SHARE, SHOTGUN_SPREAD,
+  GUN, MENACE_BREAK, SHOTGUN_COOL, SHOTGUN_RANGE, SHOTGUN_SHARE, SHOTGUN_SPREAD,
 } from './state.ts'
 
 export const RANGE = 10
@@ -148,7 +148,10 @@ export function rank(sim: Sim): void {
 // out through the gate when the guards have fallen.
 export function jailed(sim: Sim, i: number): void {
   const out = sim.tick >= sim.until[i] && !sim.locked
-  const broke = sim.breakOut && (sim.tick + i) % POLL === 0 && sim.rng() < BREAK_P
+  // Out through the gate with the guards fallen; or, for one of the prison's own, a try at it while they still stand,
+  // once the police are drawing lines: the more dangerous the likelier.
+  const poll = (sim.tick + i) % POLL === 0
+  const broke = poll && ((sim.breakOut && sim.rng() < BREAK_P) || (sim.menace[i] > 0 && sim.outbreak && sim.rank >= RANK_LINES && sim.rng() < MENACE_BREAK[sim.menace[i]]))
   if (!out && !broke) return
   sim.state[i] = S.Idle
   sim.crime[i] = 0
