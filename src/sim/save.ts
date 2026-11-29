@@ -54,7 +54,7 @@ export function restore(sim: Sim, desk: Desk, save: Save): void {
   pour(desk as unknown as Record<string, unknown>, save.desk as unknown as Record<string, unknown>)
   ;(sim.rng as Seeded).state = save.rng
   for (let c = 0; c < tile.length; c++) {
-    if (tile[c] !== city.tile[c] || obj[c] !== city.obj[c] || base[c] !== city.base[c] || sim.charred[c] || sim.broken[c]) sim.changed.push(c)
+    if (tile[c] !== city.tile[c] || obj[c] !== city.obj[c] || base[c] !== city.base[c] || sim.charred[c] || sim.broken[c] || sim.hp[c]) sim.changed.push(c)
   }
   sim.repaint = true
 }

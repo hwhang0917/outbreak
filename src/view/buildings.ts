@@ -2,8 +2,9 @@
 // broken are Blender models (blender/make_assets.py), instanced. Walls stand low, so the
 // rooms can be seen into from the game's angle; from far off each building wears a roof.
 
-import { BoxGeometry, Color, InstancedMesh, MeshLambertMaterial, Object3D, SRGBColorSpace, type BufferGeometry, type Material, type Matrix4 } from 'three'
+import { BoxGeometry, Color, InstancedMesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, SRGBColorSpace, type BufferGeometry, type Material, type Matrix4 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { H, T, W, cell, isOpenLot, type City } from '../sim/city.ts'
 import { model } from './props.ts'
 
@@ -17,6 +18,37 @@ const ROOF_T = 0.3
 // Each wall block is drawn a little lighter or darker than the next, by its cell, so a wall is not one flat slab.
 const WALL_SHADES = [0.9, 0.97, 1.04, 1.1] as const
 const SHADE_MIX = 0x9e3779b1
+// A door being pounded shakes on its hinges: how far (radians) and how fast (radians a tick).
+const RATTLE = 0.13
+const RATTLE_RATE = 2.3
+// Cracks in a wall or a window that is being broken through: lines across each face of the block, from its top down.
+// Each is a run of points on a face (across from -0.5 to 0.5, up from 0 to 1). The first is all a little damage shows;
+// from CRACKED_BADLY of the way to giving, the rest are there too.
+const CRACKS = [
+  [[[-0.15, 0.96], [-0.05, 0.8], [-0.2, 0.62], [-0.02, 0.45]]],
+  [
+    [[-0.15, 0.96], [-0.05, 0.8], [-0.2, 0.62], [-0.02, 0.45], [0.1, 0.3], [-0.05, 0.12], [0.05, 0.03]],
+    [[-0.05, 0.8], [0.2, 0.7], [0.32, 0.82]], [[0.1, 0.3], [0.3, 0.22], [0.38, 0.05]], [[-0.2, 0.62], [-0.38, 0.5]],
+  ],
+] as const
+const CRACKED_BADLY = 0.5
+const CRACK_WIDE = 0.035
+// How far a crack stands off the face it is on, so it is drawn over it and not through it.
+const CRACK_OFF = 0.008
+const CRACK_COLOUR = '#131116'
+// The most walls and windows that can be cracked, lightly or badly, at once.
+const CRACKS_MAX = 2048
+
+// One stage of cracks as a shape: its lines on all four faces of a block a cell across and one high.
+function cracked(lines: readonly (readonly (readonly [number, number])[])[]): BufferGeometry {
+  const pieces: BufferGeometry[] = []
+  for (let face = 0; face < 4; face++) for (const line of lines) for (let k = 1; k < line.length; k++) {
+    const [u0, v0] = line[k - 1], [u1, v1] = line[k]
+    pieces.push(new BoxGeometry(Math.hypot(u1 - u0, v1 - v0) + CRACK_WIDE, CRACK_WIDE, CRACK_OFF)
+      .rotateZ(Math.atan2(v1 - v0, u1 - u0)).translate((u0 + u1) / 2, (v0 + v1) / 2, 0.5 + CRACK_OFF).rotateY(face * Math.PI / 2))
+  }
+  return mergeGeometries(pieces)
+}
 
 export type Buildings = {
   walls: InstancedMesh
@@ -32,6 +64,12 @@ export type Buildings = {
   smoke(cell: number, sooty: boolean): void
   // Swings the doors that are opening or shutting a little further. True while any is still moving.
   swing(): boolean
+  // The cracks in walls and windows, lightly and badly broken.
+  cracks: InstancedMesh[]
+  // Shakes the shut doors on these cells, as they are at the time t, and stills the ones shaken before.
+  rattle(cells: Iterable<number>, t: number): void
+  // Cracks the wall or window on a cell by how far it is to giving way (0 to 1), or clears it at 0.
+  strain(cell: number, share: number): void
 }
 
 // Instances that come and go by cell: the last takes the place of one removed.
@@ -131,7 +169,7 @@ export async function buildings(city: City): Promise<Buildings> {
   // How far open each is (0 shut, 1 open), where it is going, and the ones on the move.
   const open = new Float32Array(doorCells.length), want = new Float32Array(doorCells.length)
   const moving = new Set<number>()
-  const hang = (i: number): void => {
+  const hang = (i: number, shake = 0): void => {
     const c = doorCells[i], x = c % W, z = Math.floor(c / W)
     const broken = city.tile[c] === T.DoorBroken
     const alongX = [c - 1, c + 1].some(n => city.tile[n] === T.Wall || city.tile[n] === T.Hole)
@@ -142,7 +180,7 @@ export async function buildings(city: City): Promise<Buildings> {
     // A broken door is gone from its hinges: what is left of it lies in the frame.
     if (broken) wrecks.put(c, at.matrix)
     else wrecks.drop(c)
-    at.rotation.y += open[i] * Math.PI / 2
+    at.rotation.y += open[i] * Math.PI / 2 + shake
     at.scale.set(1, broken ? 0 : DOOR_H, 1)
     at.updateMatrix()
     doors.setMatrixAt(i, at.matrix)
@@ -178,5 +216,35 @@ export async function buildings(city: City): Promise<Buildings> {
     mesh.setColorAt((windowAt.get(c) ?? wallAt.get(c))!, sooty ? SOOT : CLEAN)
     mesh.instanceColor!.needsUpdate = true
   }
-  return { walls, windows, doors, roofs, rubble: rubble.mesh, wrecks: wrecks.mesh, setCell, swing, smoke }
+  const rattled = new Set<number>()
+  const rattle = (pounded: Iterable<number>, t: number): void => {
+    let any = rattled.size > 0
+    for (const d of rattled) hang(d)
+    rattled.clear()
+    for (const c of pounded) {
+      const d = doorAt.get(c)
+      if (d === undefined || city.tile[c] !== T.DoorClosed) continue
+      hang(d, Math.sin(t * RATTLE_RATE + c) * RATTLE)
+      rattled.add(d)
+      any = true
+    }
+    if (any) doors.instanceMatrix.needsUpdate = true
+  }
+  const cracks = CRACKS.map(lines => scatter(cracked(lines), new MeshBasicMaterial({ color: CRACK_COLOUR }), CRACKS_MAX))
+  const stageOf = new Map<number, number>()
+  const strain = (c: number, share: number): void => {
+    const stage = share <= 0 || city.tile[c] !== T.Wall ? -1 : share < CRACKED_BADLY ? 0 : 1
+    const was = stageOf.get(c) ?? -1
+    if (stage === was) return
+    if (was >= 0) { cracks[was].drop(c); stageOf.delete(c) }
+    // ponytail: past the most, a newly cracked wall shows nothing; raise CRACKS_MAX if a city ever has that many under attack.
+    if (stage < 0 || cracks[stage].mesh.count >= CRACKS_MAX) return
+    at.position.set(c % W + 0.5, 0, Math.floor(c / W) + 0.5)
+    at.rotation.set(0, 0, 0)
+    at.scale.set(1, WALL_H, 1)
+    at.updateMatrix()
+    cracks[stage].put(c, at.matrix)
+    stageOf.set(c, stage)
+  }
+  return { walls, windows, doors, roofs, rubble: rubble.mesh, wrecks: wrecks.mesh, setCell, swing, smoke, cracks: cracks.map(c => c.mesh), rattle, strain }
 }
