@@ -196,3 +196,22 @@ test('a burnt farm with no hands of its own is sent some at dawn from the farms 
   assert.equal(hands.filter(i => sim.work[i] === burnt).length, 2, 'half of them go')
   assert.equal(hands.filter(i => sim.work[i] === whole).length, 2, 'and half stay')
 })
+
+test('a builder puts a burnt park right: the turf round where they work is green again', () => {
+  const sim = empty()
+  const { city } = sim
+  const office = city.rooms.findIndex(r => r.kind === K.Office)
+  const b = put(sim, A.Civ, spot(sim, office, O.None), S.Idle)
+  sim.work[b] = office
+  sim.builder[b] = 1
+  sim.wake[b] = 0
+  sim.back[b] = 3599
+  const park = city.rooms.findIndex(r => r.kind === K.Park), room = city.rooms[park]
+  const middle = (room.y + (room.h >> 1)) * W + room.x + (room.w >> 1)
+  // Burnt as a fire would leave it: black, and on the builders' list.
+  const burnt = [middle, middle + 1, middle + W]
+  for (const c of burnt) { sim.charred[c] = 1; sim.damage.push(c) }
+  assert.ok(until(sim, 6000, () => burnt.every(c => !sim.charred[c])), 'mended')
+  assert.equal(sim.tally[EV.Rebuilt], 1, 'in one visit')
+  for (const c of burnt) assert.equal(city.base[c], sim.ground[c])
+})

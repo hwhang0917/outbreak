@@ -63,6 +63,8 @@ export const BUILDER_P = 0.1
 export const BUILDER_SALT = 11
 export const REPAIR_TICKS = 150
 export const BUILD_BUDGET = 900
+// How far round the cell a builder mends in a burnt park the new turf reaches.
+export const TURF_PATCH = 2
 const SIDES = [1, -1, W, -W] as const
 const CHAR = pack(PALETTE.char)
 
@@ -136,9 +138,13 @@ export function burnTick(sim: Sim): void {
     if (--sim.fire[c] > 0) continue
     cold(sim, c)
     if (isOpen(tile[c])) {
-      // The crop is gone and the ground black; grass stays burnt, a field is sown again. Nothing here for a builder.
+      // The crop is gone and the ground black; a field is sown again by its hands.
       if (tile[c] === T.Field && rooms[city.id[c]].kind === K.Farm) { sim.crop[c] = 0; sim.soil[c] = SOIL.Burnt }
-      else sim.charred[c] = 1
+      else {
+        sim.charred[c] = 1
+        // A park is the builders' to put right: new turf, and the trees and benches replaced. (A lawn stays burnt.)
+        if (tile[c] === T.Field) sim.damage.push(c)
+      }
       base[c] = CHAR
       sim.repaint = true
       sim.changed.push(c)
@@ -511,7 +517,7 @@ export function takeJob(sim: Sim, i: number): boolean {
   least = Infinity
   for (const side of SIDES) {
     const n = cell + side
-    if ((tile[n] === T.Floor || tile[n] === T.Street) && !sim.fire[n] && apart(n, c) < least) { least = apart(n, c); stand = n }
+    if ((tile[n] === T.Floor || tile[n] === T.Street || tile[n] === T.Field) && !sim.fire[n] && apart(n, c) < least) { least = apart(n, c); stand = n }
   }
   // Nowhere to stand by it: left on the list for another day.
   if (stand === NONE) return false
@@ -549,6 +555,14 @@ export function build(sim: Sim, i: number): void {
   sim.charred[cell] = 0
   sim.hp[cell] = 0
   city.base[cell] = sim.ground[cell]
+  // Turf is laid a patch at a time: the burnt cells of the park round the one mended come back with it.
+  if (city.tile[cell] === T.Field) for (let dy = -TURF_PATCH; dy <= TURF_PATCH; dy++) for (let dx = -TURF_PATCH; dx <= TURF_PATCH; dx++) {
+    const n = cell + dy * W + dx
+    if (!sim.charred[n] || city.tile[n] !== T.Field || city.id[n] !== city.id[cell] || sim.fire[n]) continue
+    sim.charred[n] = 0
+    city.base[n] = sim.ground[n]
+    sim.changed.push(n)
+  }
   sim.repaint = true
   emit(sim, EV.Rebuilt, i)
   sim.quarry[i] = sim.mark[i] = 0
