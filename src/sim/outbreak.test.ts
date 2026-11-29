@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { K, NONE, T, W, generate } from './city.ts'
 import { city1, empty, put, run, stretch } from './kit.ts'
 import { nearest, ray, rebuild } from './sense.ts'
-import { A, CAUSE, DAY_TICKS, DOOR_HP, S, SIGHT, ZOMBIE_FOOD, createSim, step } from './sim.ts'
+import { A, AWARE_TICKS, CAUSE, DAY_TICKS, DOOR_HP, FLEE_NEAR, S, SCAN, SIGHT, ZOMBIE_FOOD, createSim, step } from './sim.ts'
 import { DANGER_Z, RANGE, SHOT_COOL } from './police.ts'
 import { BITE_COOL, INFECT, SHAMBLE_EVERY, STARVE_FAST, WINDOW_HP, bite, place, seedOutbreak } from './zombie.ts'
 
@@ -40,6 +40,21 @@ test('a bite infects, the bitten turn when the clock runs out, and a second bite
   run(sim, clock)
   assert.equal(sim.kind[v], A.Zombie)
   assert.equal(sim.was[v], A.Civ)
+})
+
+test('someone who already knows of the zombies still runs when one comes close, bitten or not', () => {
+  for (const bitten of [false, true]) {
+    const sim = empty()
+    const a = stretch(sim.city, 20)
+    put(sim, A.Zombie, a, S.Wander)
+    const v = put(sim, A.Civ, a + FLEE_NEAR - 1, S.Idle)
+    // Not their first sight of one: the alarm is old, and they are standing about.
+    sim.aware[v] = AWARE_TICKS
+    if (bitten) sim.infect[v] = INFECT[1]
+    sim.zombies = 1
+    run(sim, SCAN)
+    assert.equal(sim.state[v], S.Flee, bitten ? 'the bitten' : 'the well')
+  }
 })
 
 test('instant infection turns on the bite', () => {

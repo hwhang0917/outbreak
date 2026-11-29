@@ -55,6 +55,8 @@ export const CORDON_HOLD = 900
 export const FEAR_LOCK = 0.5
 export const FEAR_HOME_P = 0.02
 export const FEAR_HOLD = 600
+// A zombie in sight this near sets running anyone who is not: however long they have known of it.
+export const FLEE_NEAR = 6
 export const MOOD_P = 0.001
 // What `armed` reads on a body with a gun by it, and on whoever takes that gun.
 export const ARMED_BODY = 3
@@ -647,8 +649,9 @@ function look(sim: Sim, i: number): void {
       // A raider waits a while before trying the rack again.
       if (state === S.Raid) sim.until[i] = sim.tick + RAID_HOLD
     } else if (fresh && raids(sim, i)) return
-    // Seen from where one hid, it is time to break for somewhere else.
-    else if (fresh || state === S.Hide) flee(sim, i, !fresh)
+    // Seen from where one hid, it is time to break for somewhere else. (Not in the spec: so it is for anyone not
+    // already running with a zombie this close; the bitten and the frightened used to walk on, or stand, beside one.)
+    else if (fresh || state === S.Hide || (far <= FLEE_NEAR && state !== S.Flee)) flee(sim, i, !fresh)
   } else if (sim.aware[i] === 0 && state !== S.Muster && state !== S.Raid) {
     if (sim.alarm[b] > sim.tick) {
       sim.aware[i] = AWARE_TICKS
@@ -691,7 +694,9 @@ function poll(sim: Sim, i: number): void {
   // Lockdown, ruin, a panic or a fright past the line: home is where one wants to be.
   // (Not in the spec: the city's fear keeps people home only once there is an outbreak to be afraid of. In peace a bad
   // fire or a murder could frighten the whole city indoors for days, and with nobody at work the care homes starved.)
-  const indoors = sim.locked || sim.ruin || (sim.outbreak && sim.fear >= FEAR_LOCK) || sim.fright[i] > SCARE_HOME
+  // (Nor is this: the bitten are in no state for a day's work or a walk, and take to their beds.)
+  const sick = sim.infect[i] > 0
+  const indoors = sick || sim.locked || sim.ruin || (sim.outbreak && sim.fear >= FEAR_LOCK) || sim.fright[i] > SCARE_HOME
   // Not in the spec: nobody goes to work a day from starving, or too tired to stand. With a long way to go and a slow
   // walk for being tired, a worker could spend every hour between the job and the road, never home long enough to
   // eat or sleep, and starve with food in the fridge and coins in the purse. Such a day is spent at home instead.
@@ -707,7 +712,7 @@ function poll(sim: Sim, i: number): void {
     if (working && here === home && coffeeRun(sim, i)) return
     // A cook's place is at a stove; a waiter's on the floor; the rest by the kind of room.
     const seat = rooms[want].kind === K.Restaurant ? (isCook(sim, i) ? O.Stove : O.None) : SEAT[rooms[want].kind] ?? O.None
-    go(sim, i, spot(sim, want, working ? seat : night ? O.Bed : O.Sofa))
+    go(sim, i, spot(sim, want, working ? seat : night || sick ? O.Bed : O.Sofa))
     return
   }
   if (state !== S.Idle) return
