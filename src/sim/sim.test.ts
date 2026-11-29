@@ -81,3 +81,21 @@ test('a quiet day: to work in the morning, home at night, through doors that shu
 test('the light by the hour', () => {
   assert.deepEqual([12, 6.5, 20, 22, 23, 3, 5.9, 7].map(lightLevel), [0, 1, 1, 2, 3, 3, 3, 0])
 })
+
+test('the services work in shifts: half off duty at their lodgings in a quiet city, everyone back in an emergency', async () => {
+  const { seedOutbreak } = await import('./zombie.ts')
+  const { S: State } = await import('./state.ts')
+  const sim = createSim(generate(1, 2000), { hour: 9, police: 20, medics: 10, guards: 6, firefighters: 10 })
+  const services = (): number[] => [...Array(sim.n).keys()].filter(i => [A.Police, A.Medic, A.Guard, A.Fire].includes(sim.kind[i] as 1))
+  const off = (): number => services().filter(i => sim.state[i] === State.Off).length
+  for (let t = 0; t < 600; t++) step(sim)
+  const total = services().length
+  assert.equal(total, 46)
+  assert.ok(off() >= total * 0.3 && off() <= total * 0.6, `${off()} of ${total} off duty by day`)
+  // Those off duty went home: to a room that is somebody's home, not their station.
+  const home = services().find(i => sim.state[i] === State.Off && sim.pos[i] === sim.target[i])
+  assert.ok(home !== undefined && sim.city.rooms[sim.city.id[sim.pos[home]]].kind === K.Home)
+  seedOutbreak(sim, 3)
+  for (let t = 0; t < 120; t++) step(sim)
+  assert.equal(off(), 0, 'all hands in an outbreak')
+})

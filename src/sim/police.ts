@@ -1,6 +1,7 @@
 // The police (docs/spec.md §9.1) and the danger rank (§10): calls and dispatch, the
 // engagement and the shot, the cordon, lines on doors, standby and patrol.
 
+import { rota } from './duty.ts'
 import { isDoor, isOpenLot, K, NONE, O, T, W } from './city.ts'
 import { hash, int } from './rng.ts'
 import { nearest, ray } from './sense.ts'
@@ -288,6 +289,7 @@ function atScene(sim: Sim, i: number): void {
 
 export function officer(sim: Sim, i: number): void {
   if (sim.state[i] === S.Quarantine) { ward(sim, i); return }
+  if (sim.state[i] !== S.Carried && rota(sim, i)) return
   if (sim.state[i] === S.Carried) { if (sim.infect[i] > 1) sim.infect[i]--; return }
   if (sim.infect[i] > 0 && --sim.infect[i] === 0) { turn(sim, i); return }
   // Out of a burning building: an officer standing by, or just back, takes to the street.

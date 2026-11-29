@@ -1,6 +1,7 @@
 // The medics (docs/spec.md §9.2), the collapsed they revive (§7.8), the ward, the bodies
 // they clear, and the prison guards (§9.3).
 
+import { rota } from './duty.ts'
 import { K, NONE, O, T, W } from './city.ts'
 import { int } from './rng.ts'
 import { find, nearest, ray } from './sense.ts'
@@ -229,6 +230,7 @@ function setDown(sim: Sim, i: number): void {
 
 export function medic(sim: Sim, i: number): void {
   if (sim.state[i] === S.Quarantine) { ward(sim, i); return }
+  if (sim.state[i] !== S.Carried && rota(sim, i)) return
   if (sim.state[i] === S.Carried) { if (sim.infect[i] > 1) sim.infect[i]--; return }
   const c = sim.pos[i]
   if (sim.infect[i] > 0) {
@@ -278,6 +280,7 @@ export function medic(sim: Sim, i: number): void {
 // back in if shoved out.
 export function guard(sim: Sim, i: number): void {
   if (sim.state[i] === S.Quarantine) { ward(sim, i); return }
+  if (sim.state[i] !== S.Carried && rota(sim, i)) return
   if (sim.infect[i] > 0 && --sim.infect[i] === 0) { turn(sim, i); return }
   if (sim.cool[i] > 0) sim.cool[i]--
   const c = sim.pos[i]

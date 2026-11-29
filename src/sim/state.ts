@@ -77,6 +77,8 @@ export const S = {
   Idle: 0, Going: 1, Flee: 2, Hide: 3, Wander: 4, Chase: 5, Patrol: 6, Engage: 7, Standby: 8, Respond: 9, Collect: 10, Carry: 11,
   Carried: 12, Quarantine: 13, Hold: 14, Jailed: 15, Muster: 16, Raid: 17, Down: 18, Restrained: 19, Frenzy: 20, Douse: 21,
   Build: 22,
+  // Not in the spec: one of the services off duty at their lodging, and one lying down between calls on a night shift.
+  Off: 23, Rest: 24,
 } as const
 export const CAUSE = { None: 0, Shot: 1, ZombieStarved: 2, Sedated: 3, Starved: 4, Heart: 5, Murdered: 6, Eaten: 7, Burned: 8, Executed: 9, Gunned: 10 } as const
 // What one is out for, till one gets there.
@@ -127,6 +129,8 @@ export type Sim = {
   state: Uint8Array
   // Polls wait for this tick: a stay somewhere, a line's end, or NEVER on the way to a trip.
   until: Int32Array
+  // For one of the services: the home they live at off duty, or NONE.
+  lodge: Int32Array
   // The ticks to stay at the end of the trip under way.
   stay: Uint16Array
   age: Uint8Array

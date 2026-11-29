@@ -310,7 +310,9 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         c1 = Math.cos(yaw[i]); s1 = Math.sin(yaw[i])
 
         const role = zombie || body ? sim.was[i] : kind
-        const armed = !zombie && !body && (sim.armed[i] > 0 || role === A.Police || role === A.Guard || role === A.Soldier)
+        // Off duty one of the services is in their own clothes, the gun left at work.
+        const off = !zombie && !body && sim.state[i] === S.Off
+        const armed = !zombie && !body && !off && (sim.armed[i] > 0 || role === A.Police || role === A.Guard || role === A.Soldier)
         const cool = sim.cool[i]
         const shooting = armed && cool > (role === A.Soldier ? ARMY_COOL : role === A.Civ ? CIV_SHOT_COOL : SHOT_COOL) - POSE_TICKS
         const running = moving && (state === S.Flee || state === S.Frenzy || state === S.Respond || (zombie && sim.runner))
@@ -327,7 +329,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         if (body) { lying = true; oy = LIE.ground }
         else if (state === S.Carried) { lying = true; oy = LIE.carried }
         else if (state === S.Down) { lying = true; oy = LIE.ground }
-        else if (!moving && (obj[c] === O.Bed || obj[c] === O.Ward) && (state === S.Idle || state === S.Quarantine || state === S.Restrained || state === S.Hide)) {
+        else if (!moving && (obj[c] === O.Bed || obj[c] === O.Ward) && (state === S.Idle || state === S.Quarantine || state === S.Restrained || state === S.Hide || state === S.Off || state === S.Rest)) {
           // Along the bed with the head on its pillow, not wherever they stopped: lying across it they hung out over the floor.
           lying = true; oy = LIE.bed
           // A bunk sleeps two: whoever comes second in the frame's count has the top berth.
@@ -496,7 +498,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         cb = Math.cos(lean); sb = Math.sin(lean)
 
         const burnt = body && sim.cause[i] === CAUSE.Burned
-        const uniform = UNIFORM[role]
+        const uniform = off ? undefined : UNIFORM[role]
         const shirt = burnt ? CHARCOAL : uniform ? uniform[0] : SHIRT[i * 7 % SHIRT.length]
         const skin = burnt ? CHARCOAL : SKIN[i % SKIN.length]
         put(legL, i, PIVOT.legL, SIZE.leg, legs)

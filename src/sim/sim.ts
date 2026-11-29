@@ -7,6 +7,7 @@ import { createRoute, hop } from './route.ts'
 import { nearest, rebuild } from './sense.ts'
 import { call, dispatch, enlist, jailed, officer, rank } from './police.ts'
 import { hive, zombie } from './zombie.ts'
+import { lodge } from './duty.ts'
 import { arms, buyCoffee, chores, clockIn, coffeeRun, dineOut, isCook, openVenues, sitDown, dawnPay, deliver, grow, lunch, nurse, sow, provide, provision, take, unload, unloadHaul } from './life.ts'
 import { HEART_P, collapse, guard, medic, staff, ward } from './medic.ts'
 import { FIRE_EVERY, SPRAY_TICKS, ablaze, alight, build, burnTick, dropJob, enlistBrigade, firefighter, frenzy, isBuilder, seeFire, sendBrigade, takeJob } from './fire.ts'
@@ -87,7 +88,7 @@ export function createSim(city: City, { hour = START_HOUR, police = POLICE, medi
     kind: new Uint8Array(cap).fill(A.None), was: new Uint8Array(cap).fill(A.None),
     pos: new Int32Array(cap), target: new Int32Array(cap),
     home: new Int32Array(cap).fill(NONE), work: new Int32Array(cap).fill(NONE), state: new Uint8Array(cap),
-    until: new Int32Array(cap), stay: new Uint16Array(cap), age: new Uint8Array(cap),
+    until: new Int32Array(cap), lodge: new Int32Array(cap).fill(NONE), stay: new Uint16Array(cap), age: new Uint8Array(cap),
     wake: new Uint16Array(cap), back: new Uint16Array(cap),
     seen: new Int32Array(cap), zpos: new Int32Array(cap), aware: new Uint16Array(cap), infect: new Uint16Array(cap),
     cool: new Uint8Array(cap), bites: new Uint8Array(cap), stuck: new Uint8Array(cap), side: new Int16Array(cap),
@@ -127,6 +128,7 @@ export function createSim(city: City, { hour = START_HOUR, police = POLICE, medi
   enlist(sim, police)
   staff(sim, medics, guards)
   enlistBrigade(sim, firefighters)
+  lodge(sim)
   for (let i = 0; i < sim.n; i++) sim.builder[i] = +isBuilder(sim, i)
   sim.start = sim.n
   rebuild(sim)

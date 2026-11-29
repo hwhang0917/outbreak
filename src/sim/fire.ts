@@ -1,6 +1,7 @@
 // Fire (docs/spec.md §7a), the brigade that puts it out (§9.5) and the builders who mend
 // what it and the horde leave (§7.5a).
 
+import { rota } from './duty.ts'
 import { K, NONE, O, PALETTE, T, W, isDoor, isOpenLot, pack, type City } from './city.ts'
 import { hash, int } from './rng.ts'
 import { find, nearest } from './sense.ts'
@@ -336,6 +337,7 @@ function aim(sim: Sim, i: number, building: number): boolean {
 
 export function firefighter(sim: Sim, i: number): void {
   if (sim.state[i] === S.Quarantine) { ward(sim, i); return }
+  if (sim.state[i] !== S.Carried && rota(sim, i)) return
   if (sim.state[i] === S.Carried) { if (sim.infect[i] > 1) sim.infect[i]--; return }
   if (sim.infect[i] > 0 && --sim.infect[i] === 0) { turn(sim, i); return }
   if (sim.cool[i] > 0) sim.cool[i]--

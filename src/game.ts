@@ -604,7 +604,7 @@ async function start({ seed, people, police }: Start): Promise<void> {
       [S.Respond]: 'Answering a call.', [S.Collect]: 'Going to collect someone.', [S.Carry]: 'Carrying someone.', [S.Carried]: 'Being carried.',
       [S.Quarantine]: 'In a ward bed.', [S.Hold]: 'Holding a line.', [S.Jailed]: 'In a cell.', [S.Muster]: 'Called up: going to the armory.',
       [S.Raid]: 'Going for the armory.', [S.Down]: sim.hurt[i] ? 'Down with burns, waiting for a medic.' : 'Collapsed.', [S.Douse]: 'Fighting a fire.',
-      [S.Build]: 'Mending the damage.',
+      [S.Build]: 'Mending the damage.', [S.Off]: 'Off duty.', [S.Rest]: 'On duty, lying down between calls.',
     }
     if (words[state]) return t(words[state])
     if (state === S.Idle && sim.act[i] === ACT.Dine) return t('Eating out.')
@@ -620,7 +620,7 @@ async function start({ seed, people, police }: Start): Promise<void> {
   // A job title in the page's language; a zombie's is what they were.
   const job = (i: number): string => {
     const title = jobTitle(sim, i), was = 'zombie, was a '
-    return title.startsWith(was) ? `${t('zombie, was a')} ${t(title.slice(was.length))}${getLanguage() === 'ko' ? ')' : ''}` : t(title)
+    return title.startsWith(was) ? `${t('zombie, was a')} ${t(title.slice(was.length))}${getLanguage() === 'ko' ? ')' : ''}` : sim.state[i] === S.Off ? `${t(title)} · ${t('off duty')}` : t(title)
   }
   function card(): void {
     if (chosen === NONE) return
