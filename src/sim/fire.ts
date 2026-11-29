@@ -2,7 +2,7 @@
 // what it and the horde leave (§7.5a).
 
 import { rota } from './duty.ts'
-import { K, NONE, O, PALETTE, T, W, isDoor, isOpenLot, pack, type City } from './city.ts'
+import { K, NONE, O, PALETTE, T, W, Z, isDoor, isOpenLot, pack, zoneAt, type City } from './city.ts'
 import { hash, int } from './rng.ts'
 import { find, nearest } from './sense.ts'
 import { CALL_EVERY, advance, die, drop, emit, moveTo, roomAt, setTile, spot, turn } from './sim.ts'
@@ -19,6 +19,17 @@ export const FUEL_FLOOR = 45
 export const FUEL_DOOR = 30
 export const FUEL_WALL = 120
 export const SPREAD_P = 0.06
+// Not in the spec: open ground burns too. A standing crop and grass (a park's, and the lawns outside downtown) catch
+// and burn out quickly, the fire running on from cell to cell faster than it does indoors; bare soil and paving stop
+// it. A burning wall lights the grass at its foot, but grass does not light a building.
+export const FUEL_CROP = 12
+export const FUEL_GRASS = 6
+export const SPREAD_OPEN_P = 0.14
+// The lawns round the houses are short grass, and join one house's wall to the next all through the suburbs: a fire
+// creeps across a patch of them and dies, where in a field or a park (which streets bound) it runs. With lawns as
+// ready to burn as a crop, one house fire blackened a whole district and doubled a month's dead.
+export const SPREAD_LAWN_P = 0.035
+export const WALL_TO_LAWN_P = 0.02
 export const WALL_CATCH = 0.1
 export const EMBER_P = 0.01
 // An ember carries from a wall across this many cells of ground at most.
@@ -53,9 +64,14 @@ export const BUILD_BUDGET = 900
 const SIDES = [1, -1, W, -W] as const
 const CHAR = pack(PALETTE.char)
 
+const isOpen = (t: number): boolean => t === T.Field || t === T.Ground
 const fuel = (sim: Sim, c: number): number => {
-  const t = sim.city.tile[c]
+  const { city } = sim
+  const t = city.tile[c]
   if (t === T.Floor) return sim.charred[c] ? 0 : FUEL_FLOOR
+  // A farm's field burns where a crop stands; burnt grass does not burn again.
+  if (t === T.Field) return city.rooms[city.id[c]].kind === K.Farm ? (sim.crop[c] ? FUEL_CROP : 0) : sim.charred[c] ? 0 : FUEL_GRASS
+  if (t === T.Ground) return sim.charred[c] || zoneAt(city, c % W, Math.floor(c / W)) === Z.Downtown ? 0 : FUEL_GRASS
   return t === T.Wall ? FUEL_WALL : t === T.DoorClosed || t === T.DoorOpen ? FUEL_DOOR : 0
 }
 // The building a floor, wall or door cell is part of, or NONE.
@@ -92,6 +108,13 @@ export function burnTick(sim: Sim): void {
     const c = blaze[k], b = buildingOf(city, c)
     for (const side of SIDES) {
       const n = c + side
+      // Open ground: from crop to crop and grass to grass, and from a burning wall or door to the grass beside it.
+      if (isOpen(tile[n]) || isOpen(tile[c])) {
+        if (!isOpen(tile[n]) || sim.fire[n] || sim.hose[n] || !fuel(sim, n)) continue
+        const lawn = tile[n] === T.Ground
+        if (isOpen(tile[c]) ? rng() < (lawn ? SPREAD_LAWN_P : SPREAD_OPEN_P) : (tile[c] === T.Wall || isDoor(tile[c])) && rng() < (lawn ? WALL_TO_LAWN_P : SPREAD_P)) ignite(sim, n)
+        continue
+      }
       // A cell a firefighter stands on never catches from a neighbour.
       if (!sim.fire[n] && !sim.hose[n] && fuel(sim, n) && buildingOf(city, n) === b) {
         if (rng() < SPREAD_P * (tile[n] === T.Wall ? WALL_CATCH : 1)) ignite(sim, n)
@@ -106,6 +129,15 @@ export function burnTick(sim: Sim): void {
     }
     if (--sim.fire[c] > 0) continue
     cold(sim, c)
+    if (isOpen(tile[c])) {
+      // The crop is gone and the ground black; grass stays burnt, a field is sown again. Nothing here for a builder.
+      if (tile[c] === T.Field && rooms[city.id[c]].kind === K.Farm) sim.crop[c] = 0
+      else sim.charred[c] = 1
+      base[c] = CHAR
+      sim.repaint = true
+      sim.changed.push(c)
+      continue
+    }
     if (tile[c] === T.Floor) { sim.charred[c] = 1; base[c] = CHAR; sim.repaint = true; sim.changed.push(c) }
     else setTile(sim, c, tile[c] === T.Wall ? T.Hole : T.DoorBroken)
     sim.damage.push(c)

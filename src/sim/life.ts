@@ -470,7 +470,12 @@ export function chores(sim: Sim, i: number): boolean {
   if (room.kind !== K.Farm || tile[c] !== T.Field || id[c] !== work) return false
   if (isCropCell(c) && sim.act[i] === ACT.None) {
     const stage = sim.crop[c]
-    if (stage === 0) { sim.crop[c] = 1; sim.act[i] = ACT.Seed }
+    if (stage === 0) {
+      sim.crop[c] = 1
+      sim.act[i] = ACT.Seed
+      // Sown again, a burnt field is soil once more.
+      if (sim.city.base[c] !== sim.ground[c]) { sim.city.base[c] = sim.ground[c]; sim.repaint = true }
+    }
     else if (stage === CROP_RIPE) { sim.crop[c] = 0; sim.act[i] = ACT.Harvest }
     else { sim.crop[c]++; sim.act[i] = ACT.Water }
     return false

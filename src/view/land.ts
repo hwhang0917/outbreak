@@ -2,7 +2,7 @@
 // stage the sim has each and a scarecrow here and there, grass on the lawns, trees and benches in the parks, and the
 // barricade on a door the police hold.
 
-import { Group, InstancedMesh, MeshLambertMaterial, Object3D } from 'three'
+import { Color, Group, InstancedMesh, MeshLambertMaterial, Object3D } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { H, K, T, W, Z, zoneAt } from '../sim/city.ts'
 import { A, CROP_RIPE, S, type Sim } from '../sim/sim.ts'
@@ -16,11 +16,13 @@ const BENCH_EVERY = 31
 // And one farm field cell in so many a scarecrow: a few to a field, none in most rows.
 const SCARECROW_EVERY = 157
 const MIX = 0x9e3779b1
+// A tree or a bench that has stood in a fire is left black; one that has not is as it was modelled.
+const BURNT = new Color('#1c1917'), UNBURNT = new Color(1, 1, 1)
 const BARRICADES_MAX = 256
 // The stages' models, from seeded to ripe (bare soil has none).
 const CROP_MODELS = ['crop-seed', 'crop-sprout', 'crop-grown', 'crop-ripe'] as const
 
-export async function land(sim: Sim): Promise<{ group: Group; update(near: boolean): void }> {
+export async function land(sim: Sim): Promise<{ group: Group; update(near: boolean): void; scorch(cell: number): void }> {
   const { city } = sim
   const loader = new GLTFLoader()
   const material = new MeshLambertMaterial({ vertexColors: true })
@@ -51,8 +53,28 @@ export async function land(sim: Sim): Promise<{ group: Group; update(near: boole
     else if (park && stir(c) % BENCH_EVERY === 0) benches.push(c)
     else if ((park || (city.tile[c] === T.Ground && zoneAt(city, c % W, Math.floor(c / W)) !== Z.Downtown)) && stir(c) % GRASS_EVERY === 0) lawn.push(c)
   }
-  small.add(await fixed('grass', lawn))
-  group.add(await fixed('tree', trees), await fixed('bench', benches), await fixed('scarecrow', scarecrows), small)
+  const grass = await fixed('grass', lawn), wood = [await fixed('tree', trees), await fixed('bench', benches)]
+  small.add(grass)
+  group.add(...wood, await fixed('scarecrow', scarecrows), small)
+  // Burnt ground: its grass is gone, and the tree or bench on it is charred.
+  const lawnAt = new Map(lawn.map((c, k) => [c, k])), woodAt = [new Map(trees.map((c, k) => [c, k])), new Map(benches.map((c, k) => [c, k]))]
+  const scorch = (c: number): void => {
+    const burnt = sim.charred[c] === 1, tuft = lawnAt.get(c)
+    if (tuft !== undefined) {
+      stand(c, true)
+      at.scale.setScalar(burnt ? 0 : 1)
+      at.updateMatrix()
+      at.scale.setScalar(1)
+      grass.setMatrixAt(tuft, at.matrix)
+      grass.instanceMatrix.needsUpdate = true
+    }
+    woodAt.forEach((where, k) => {
+      const i = where.get(c)
+      if (i === undefined) return
+      wood[k].setColorAt(i, burnt ? BURNT : UNBURNT)
+      wood[k].instanceColor!.needsUpdate = true
+    })
+  }
 
   // The crops: each field cell's plant sits in the mesh of its stage, and moves when it grows or is picked.
   const stages = await Promise.all(CROP_MODELS.map(async name => scatter(await model(loader, name), material, sim.fields.length)))
@@ -75,6 +97,7 @@ export async function land(sim: Sim): Promise<{ group: Group; update(near: boole
 
   return {
     group,
+    scorch,
     // `near` is whether the view is close enough for grass and crops to be worth drawing.
     update(near) {
       small.visible = near

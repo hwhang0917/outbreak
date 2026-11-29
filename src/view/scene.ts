@@ -440,7 +440,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       camera.zoom = view.zoom
       roofs.visible = roofed && view.zoom < ROOF_ZOOM
       furniture.visible = !roofs.visible
-      for (const c of sim.changed) { setCell(c); relight(c); if (city.obj[c] === O.Debris) wreck(c); else mend(c); soot(c); strain(c, worn(c)) }
+      for (const c of sim.changed) { setCell(c); relight(c); if (city.obj[c] === O.Debris) wreck(c); else mend(c); soot(c); strain(c, worn(c)); outdoors.scorch(c) }
       swing()
       // What the zombies are pounding at: a door shakes under it, a wall or a window cracks further.
       pounded.clear()

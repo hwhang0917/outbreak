@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { K, O, T, W, generate } from './city.ts'
 import { empty, put, run, stretch, until } from './kit.ts'
 import { A, CAUSE, EV, S, createSim, setTile, spot } from './sim.ts'
-import { BURN_TICKS, FIRE_EVERY, FUEL_FLOOR, FUEL_WALL, buildingOf, catchFire, douse, ignite } from './fire.ts'
+import { BURN_TICKS, FIRE_EVERY, FUEL_CROP, FUEL_FLOOR, FUEL_WALL, buildingOf, catchFire, douse, ignite } from './fire.ts'
 import { DOWN_TICKS } from './medic.ts'
 
 // A die that never comes up, and one that lights whatever is of the same building (walls
@@ -108,4 +108,22 @@ test('a builder puts broken furniture back as it was', async () => {
   assert.ok(wreck(sim, desk) && city.obj[desk] === O.Debris)
   assert.ok(until(sim, 1800, () => city.obj[desk] === O.Desk), 'mended')
   assert.equal(sim.damage.length, 0)
+})
+
+test('a standing crop burns and the fire runs through the field; bare soil does not, and a burnt field can be sown again', () => {
+  const sim = empty()
+  const { city } = sim
+  const farm = city.rooms.findIndex(r => r.kind === K.Farm)
+  const field = [...city.tile.keys()].filter(c => city.tile[c] === T.Field && city.id[c] === farm)
+  assert.ok(!ignite(sim, field[0]), 'bare soil has nothing to burn')
+  for (const c of field) sim.crop[c] = 3
+  // Every chance to spread taken, and no fire of the city's own.
+  sim.rng = WITHIN
+  assert.ok(ignite(sim, field[0]))
+  run(sim, FIRE_EVERY * (FUEL_CROP + 2) * (city.rooms[farm].w + city.rooms[farm].h))
+  assert.equal(sim.blaze.length, 0, 'burnt out')
+  assert.ok(field.every(c => sim.crop[c] === 0), 'the whole crop is gone')
+  assert.ok(field.every(c => !sim.charred[c]), 'and the soil can be sown again')
+  assert.equal(sim.damage.length, 0, 'nothing for a builder to mend')
+  assert.ok(city.tile.every(t => t !== T.Hole && t !== T.DoorBroken), 'no building was lit by it')
 })
