@@ -157,13 +157,15 @@ export async function buildings(city: City): Promise<Buildings> {
     }
   }
   const swing = (): boolean => {
+    // Asked before the loop: a door broken where it stood is rehung and done in the one pass, and must still be redrawn.
+    const any = moving.size > 0
     for (const d of moving) {
       const left = want[d] - open[d]
       open[d] = Math.abs(left) <= DOOR_SWING ? want[d] : open[d] + Math.sign(left) * DOOR_SWING
       hang(d)
       if (open[d] === want[d]) moving.delete(d)
     }
-    if (moving.size) doors.instanceMatrix.needsUpdate = true
+    if (any) doors.instanceMatrix.needsUpdate = true
     return moving.size > 0
   }
   return { walls, windows, doors, roofs, rubble: rubble.mesh, wrecks: wrecks.mesh, setCell, swing }
