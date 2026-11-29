@@ -190,6 +190,20 @@ export function douse(sim: Sim, i: number): void {
 // The civilian's scan with no zombie in sight: a fire near, walls or no (the smoke is
 // seen over the roof), is a fright, a call to the brigade, and for those inside the
 // burning building, or whose home burns, the way straight out.
+// One step straight away from where a zombie was seen (zpos), taking along whoever is carried.
+export function runFrom(sim: Sim, i: number): void {
+  const c = sim.pos[i], from = sim.zpos[i]
+  let best = NONE, most = apart(c, from)
+  for (const side of SIDES) {
+    const n = c + side, t = sim.city.tile[n]
+    if (t === undefined || t === T.Wall || t === T.Hole || sim.zed[n] || sim.line[n] || sim.fire[n]) continue
+    if (apart(n, from) > most) { most = apart(n, from); best = n }
+  }
+  if (best === NONE) return
+  moveTo(sim, i, best)
+  if (sim.carry[i]) moveTo(sim, sim.carry[i] - 1, best)
+}
+
 // The nearest burning cell within sight of someone, or NONE.
 function fireSeen(sim: Sim, i: number): number {
   const c = sim.pos[i], cx = c % W, cy = Math.floor(c / W), sight = SIGHT[A.Civ]
@@ -394,17 +408,7 @@ export function firefighter(sim: Sim, i: number): void {
     }
   }
   // Running: straight away from where the zombie was seen, till it has been out of reach a while.
-  if (sim.tick - sim.seen[i] < RUN_TICKS) {
-    const from = sim.zpos[i]
-    let best = NONE, most = apart(c, from)
-    for (const side of SIDES) {
-      const n = c + side, t = sim.city.tile[n]
-      if (t === undefined || t === T.Wall || t === T.Hole || sim.zed[n] || sim.line[n] || sim.fire[n]) continue
-      if (apart(n, from) > most) { most = apart(n, from); best = n }
-    }
-    if (best !== NONE) moveTo(sim, i, best)
-    return
-  }
+  if (sim.tick - sim.seen[i] < RUN_TICKS) { runFrom(sim, i); return }
   const state = sim.state[i]
   const t = sim.target[i]
   if (state === S.Respond) {

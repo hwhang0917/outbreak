@@ -219,3 +219,15 @@ test('a guard shoots at the gate, and with the guards fallen the inmates walk ou
   // The prison's own inmates are out through the gate with them, or will be.
   assert.ok(sim.tally[EV.Break] >= 1)
 })
+
+test('a medic runs from a zombie that comes close', () => {
+  const sim = empty()
+  const a = stretch(sim.city, 20)
+  const medic = put(sim, A.Medic, a + 10, S.Standby)
+  const z = put(sim, A.Zombie, a + 8, S.Wander)
+  sim.cool[z] = 400
+  const before = Math.abs(sim.pos[medic] - sim.pos[z])
+  run(sim, 12)
+  assert.ok(sim.kind[medic] === A.Medic && sim.infect[medic] === 0, 'caught')
+  assert.ok(Math.abs(sim.pos[medic] % W - sim.pos[z] % W) + Math.abs(Math.floor(sim.pos[medic] / W) - Math.floor(sim.pos[z] / W)) > before, 'the medic did not get away')
+})
