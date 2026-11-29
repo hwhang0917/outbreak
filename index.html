@@ -230,6 +230,8 @@
     .marked { outline: 2px solid var(--hot); outline-offset: -2px; background: rgb(255 210 63 / 0.14); border-radius: var(--round-small); }
     #news { color: var(--ink); font-weight: 400; font-size: 18px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #news.old { opacity: 0.75; }
+    /* Who said it, before a post: heavier and in the feed's colour, to tell the name from the words. */
+    #news-by { font-weight: 700; color: var(--hot); }
     /* A line that has had its time fades out, icon and all; the bar is still there to click. */
     #ticker > * { transition: opacity 0.8s; }
     #ticker.gone > * { opacity: 0; }
@@ -547,7 +549,7 @@
     </button>
     <div id="ticker" class="sunk" role="button" tabindex="0" title="Open this in its window" data-i18n-title>
       <i data-lucide="newspaper" class="of-news"></i><i data-lucide="smartphone" class="of-post"></i>
-      <div id="news" aria-live="polite"></div>
+      <div id="news" aria-live="polite"><b id="news-by"></b><span id="news-said"></span></div>
     </div>
     <div id="when" class="raised">
       <span id="clock"></span><span id="pace-box"><i data-lucide="pause" class="at-paused"></i><i data-lucide="play" class="at-play"></i><i data-lucide="fast-forward" class="at-fast"></i><span id="pace"></span></span>

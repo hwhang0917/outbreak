@@ -651,17 +651,19 @@ async function start(asked: Start): Promise<void> {
     else feed.append(li)
     while (feed.childElementCount > MAX_POSTS) (newestFirst ? feed.lastElementChild : feed.firstElementChild)!.remove()
     // With no news lately, the bottom bar shows what people are saying.
-    if (sim.tick - headlineAt > NEWS_OLD_HOURS * TICKS_PER_HOUR) announce('post', () => `${handle(sim, post.slot)}: ${postText(post)}`, 'social', li)
+    if (sim.tick - headlineAt > NEWS_OLD_HOURS * TICKS_PER_HOUR) announce('post', () => postText(post), 'social', li, handle(sim, post.slot))
   }
   // What the bottom bar is showing: the window that keeps it and its line there. A click on the bar opens
   // that window with the line in view and marked.
   let told: [string, HTMLElement] | null = null
   const ticker = $('ticker')
   // A line comes up on the bottom bar a letter at a time, stays a while, and fades; the window keeps it.
-  let typing: { text: () => string; from: number } | null = null, shownAt = -Infinity
+  let typing: { text: () => string; lead: string; from: number } | null = null, shownAt = -Infinity
+  const newsBy = $('news-by'), newsSaid = $('news-said')
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
   let busyTill = 0
-  function announce(kind: 'news' | 'post', text: () => string, win: string, item: HTMLElement): void {
+  // `by` is whose words they are, for a post: said first, in bold.
+  function announce(kind: 'news' | 'post', text: () => string, win: string, item: HTMLElement, by = ''): void {
     // What people are saying waits its turn: a line on the bar is typed out and left long enough to read before a
     // post may take its place (the post is in the feed all the same). News does not wait.
     if (kind === 'post' && performance.now() < busyTill) return
@@ -670,18 +672,21 @@ async function start(asked: Start): Promise<void> {
     ticker.classList.remove('gone')
     shownAt = performance.now()
     // The words are kept, to be said again in another language; typed out unless motion is to be spared.
-    tell($('news'), text)
-    busyTill = shownAt + (still ? 0 : text().length * TYPE_MS) + READ_MS
+    const lead = by ? `${by}: ` : ''
+    tell(newsSaid, text)
+    say(newsBy, lead)
+    busyTill = shownAt + (still ? 0 : (lead.length + text().length) * TYPE_MS) + READ_MS
     if (still) return
-    typing = { text, from: shownAt }
-    $('news').textContent = ''
+    typing = { text, lead, from: shownAt }
+    newsBy.textContent = newsSaid.textContent = ''
   }
   // Each frame: the next letters of a line being typed, and the fading of one that has had its time.
   function tick(now: number): void {
     if (typing) {
       const whole = typing.text(), letters = Math.floor((now - typing.from) / TYPE_MS)
-      say($('news'), whole.slice(0, letters))
-      if (letters >= whole.length) typing = null
+      say(newsBy, typing.lead.slice(0, letters))
+      say(newsSaid, whole.slice(0, Math.max(0, letters - typing.lead.length)))
+      if (letters >= typing.lead.length + whole.length) typing = null
     }
     if (now - shownAt > TICKER_MS && !ticker.classList.contains('gone') && $('news').textContent) ticker.classList.add('gone')
   }
@@ -1200,8 +1205,7 @@ async function start(asked: Start): Promise<void> {
 
   // The bottom bar flashes a headline, and the news window keeps it.
   const publish = (told_: Headline): void => {
-    const news = $('news'), item = make('li'), words = make('div')
-    tell(news, () => headlineText(told_))
+    const item = make('li'), words = make('div')
     tell(words, () => headlineText(told_))
     headlineAt = told_.tick
     const when = make('time')
