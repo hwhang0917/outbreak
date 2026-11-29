@@ -5,7 +5,7 @@
 
 import { K, NONE, O, T, W, isBunk } from './city.ts'
 import { ablaze } from './fire.ts'
-import { advance, die, spot } from './sim.ts'
+import { advance, die, paced, spot } from './sim.ts'
 import { A, BLOCKED_REPLAN, CAUSE, DAY_TICKS, FOOD_FULL, HUNGRY, POLL, RANK_OVERRUN, RANK_STATION_EMPTIES, S, apart, hourOf, type Sim } from './state.ts'
 
 // The day shift's hours; the night shift has the rest.
@@ -142,7 +142,7 @@ function restBed(sim: Sim, i: number): number {
 // Off duty: home to bed at night; by day at home, or out to a park, a café or a shop for a while.
 function leisure(sim: Sim, i: number): void {
   const c = sim.pos[i], home = sim.lodge[i]
-  if (c !== sim.target[i] && sim.stuck[i] < BLOCKED_REPLAN) { if ((sim.tick + i) % 2 === 0) advance(sim, i); return }
+  if (c !== sim.target[i] && sim.stuck[i] < BLOCKED_REPLAN) { if (paced(sim, i)) advance(sim, i); return }
   sim.stuck[i] = 0
   if ((sim.tick + i) % POLL) return
   if (sim.night) {
@@ -177,7 +177,7 @@ export function rota(sim: Sim, i: number): boolean {
     const fridge = canteen(sim, sim.home[i]), room = fridge === NONE ? NONE : sim.city.id[fridge]
     // Beside the fridge, or as near as can be got: a meal if there is one, and back to what one was at.
     const there = fridge !== NONE && (apart(sim.pos[i], fridge) <= 1 || sim.stuck[i] >= BLOCKED_REPLAN)
-    if (fridge !== NONE && !there && sim.infect[i] === 0) { if ((sim.tick + i) % 2 === 0) advance(sim, i); return true }
+    if (fridge !== NONE && !there && sim.infect[i] === 0) { if (paced(sim, i)) advance(sim, i); return true }
     if (there && sim.stock[room] > 0) { sim.stock[room]--; sim.food[i] = FOOD_FULL }
     if (due(sim, i) || sim.lodge[i] === NONE) { report(sim, i); return false }
     sim.state[i] = S.Off
@@ -199,7 +199,7 @@ export function rota(sim: Sim, i: number): boolean {
     // Bitten, or needed: up and back to work.
     if (sim.infect[i] > 0 || (state === S.Off ? due(sim, i) : emergency(sim, kind) || !resting(sim, i) || !onShift(sim, i))) { report(sim, i); return false }
     if (state === S.Off) leisure(sim, i)
-    else if (sim.pos[i] !== sim.target[i] && sim.stuck[i] < BLOCKED_REPLAN && (sim.tick + i) % 2 === 0) advance(sim, i)
+    else if (sim.pos[i] !== sim.target[i] && sim.stuck[i] < BLOCKED_REPLAN && paced(sim, i)) advance(sim, i)
     return true
   }
   if ((sim.tick + i) % POLL || sim.infect[i] > 0 || sim.carry[i]) return false
