@@ -402,7 +402,8 @@ async function start(asked: Start): Promise<void> {
     win.querySelector('[data-close]')!.addEventListener('click', () => win.close())
     // Dragged by its title, and the phone by its status strip as well.
     for (const title of win.querySelectorAll<HTMLElement>('.title, .statusbar')) title.onpointerdown = e => {
-      if (e.target instanceof HTMLButtonElement || win.matches(':modal')) return
+      // A press on a button in the title is the button's, wherever on it: on its icon too, which is not the button itself.
+      if ((e.target as Element).closest('button') || win.matches(':modal')) return
       title.setPointerCapture(e.pointerId)
       const box = win.getBoundingClientRect()
       const dx = e.clientX - box.left, dy = e.clientY - box.top
