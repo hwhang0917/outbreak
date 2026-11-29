@@ -809,11 +809,13 @@ function civilian(sim: Sim, i: number): void {
     if (sim.armed[i] || sim.outbreak) arms(sim, i)
     if (sim.kind[i] !== A.Civ) return
     if (sim.soldiers && meetArmy(sim, i)) {
-      // The trust gone, a soldier in sight is a zombie in sight.
+      // The trust gone, a soldier in sight is a zombie in sight. (Not in the spec: to everyone who is not already
+      // running, not only to those who had seen nothing yet: by the time the army comes most have, and they stood
+      // where they were to be shot. And one with a gun does not run: they close with the soldiers and fire.)
       const fresh = sim.aware[i] === 0
       sim.aware[i] = AWARE_TICKS
       sim.fright[i] = SCARE_MAX
-      if (fresh || sim.state[i] === S.Hide) flee(sim, i, !fresh)
+      if (!sim.armed[i] && sim.state[i] !== S.Flee) flee(sim, i, !fresh)
     }
     // Someone looking on leaves when it stops being safe to.
     if (sim.act[i] === ACT.Watch && spectate(sim, i)) return

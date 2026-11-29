@@ -3,8 +3,28 @@ import assert from 'node:assert/strict'
 import { T, W } from './city.ts'
 import { empty, put, run, until } from './kit.ts'
 import { rebuild } from './sense.ts'
-import { A, CAUSE, DAY_TICKS, EV, S } from './sim.ts'
+import { A, AWARE_TICKS, CAUSE, DAY_TICKS, EV, S, SCAN } from './sim.ts'
 import { CONVOY_GAP, GRACE, SQUAD, TRUCK_TICKS, dispatchArmy, entries } from './army.ts'
+
+test('once the soldiers have shot a person, the unarmed run from them and the armed go for them', () => {
+  const sim = empty()
+  inmate(sim)
+  dispatchArmy(sim, 1)
+  run(sim, TRUCK_TICKS + 20)
+  sim.trust = false
+  const s = soldiers(sim)[0], at = sim.pos[s]
+  // Both already knew of the zombies, and were only standing about.
+  const runner = put(sim, A.Civ, at + 8, S.Idle), fighter = put(sim, A.Civ, at + 9, S.Idle)
+  sim.aware[runner] = sim.aware[fighter] = AWARE_TICKS
+  sim.armed[fighter] = 1
+  // Beyond the soldiers' grace no one is spared, so only the first moments are looked at.
+  run(sim, SCAN)
+  // The runner breaks for the ring road, which here is where they stand: so run, and already there, hiding.
+  assert.ok(sim.state[runner] === S.Flee || sim.state[runner] === S.Hide, `the runner is in state ${sim.state[runner]}`)
+  assert.equal(sim.dread[runner], 2)
+  assert.equal(sim.state[fighter], S.Going)
+  assert.equal(sim.target[fighter], sim.pos[soldiers(sim).reduce((a, b) => Math.abs(sim.pos[a] - sim.pos[fighter]) <= Math.abs(sim.pos[b] - sim.pos[fighter]) ? a : b)])
+})
 
 // Somebody alive and out of the way, in a cell for the week: an empty city is sterile at once.
 function inmate(sim: ReturnType<typeof empty>): number {

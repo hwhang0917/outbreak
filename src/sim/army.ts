@@ -6,7 +6,7 @@ import { int } from './rng.ts'
 import { find, nearest, ray } from './sense.ts'
 import { advance, die, emit, go, spot, turn } from './sim.ts'
 import { A, BH, BLOCKED_REPLAN, BUCKET, BW, CAUSE, EV, FORCE_AGE, LOSE, NEVER, S, SCAN, SIGHT, apart, inMap, type Sim } from './state.ts'
-import { SCARE_SHOOTING, scare } from './life.ts'
+import { CIV_RANGE, SCARE_SHOOTING, scare } from './life.ts'
 import { RANGE, close } from './police.ts'
 
 export const SQUADS = 16
@@ -268,8 +268,11 @@ export function meetArmy(sim: Sim, i: number): boolean {
     go(sim, i, sim.pos[s])
     return false
   }
-  if (soldierNear(sim, c, SIGHT[A.Civ]) === NONE) return false
+  const s = soldierNear(sim, c, SIGHT[A.Civ])
+  if (s === NONE) return false
   sim.dread[i] = 2
+  // Not in the spec: one with a gun does not only shoot a soldier who strays near, but goes for them.
+  if (sim.armed[i] && apart(c, sim.pos[s]) > CIV_RANGE - 1 && state !== S.Jailed && state !== S.Down) go(sim, i, sim.pos[s])
   return true
 }
 
