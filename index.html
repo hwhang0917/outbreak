@@ -233,8 +233,12 @@
     /* Who said it, before a post: heavier and in the feed's colour, to tell the name from the words. */
     #news-by { font-weight: 700; color: var(--hot); }
     /* A line that has had its time fades out, icon and all; the bar is still there to click. */
-    #ticker > * { transition: opacity 0.8s; }
-    #ticker.gone > * { opacity: 0; }
+    /* The bar is there only while it has something to say: it pops up from under the screen's edge with each new
+       line, and sinks away again once that has had its time. Its place in the row is kept, so nothing else moves. */
+    #ticker { transition: transform 0.35s ease-in, opacity 0.35s ease-in; }
+    #ticker.gone { transform: translateY(130%); opacity: 0; pointer-events: none; }
+    #ticker.pop { animation: ticker-pop 0.4s cubic-bezier(0.2, 1.4, 0.4, 1); }
+    @keyframes ticker-pop { from { transform: translateY(130%); opacity: 0; } }
     /* A warning: a panel that comes up in the middle, a fifth of the way down, and goes again. */
     #toast { position: fixed; left: 50%; top: 20%; transform: translate(-50%, -50%); z-index: 25; padding: 8px 16px; color: #ffd0c8; background: #5a2a26; border-color: #c97a70 #3a1410 #3a1410 #c97a70; pointer-events: none; opacity: 0; transition: opacity 0.25s; }
     #toast.show { opacity: 1; }
@@ -547,7 +551,7 @@
       <span class="meter" style="--c: #8a8a92" title="Deaths so far" data-i18n-title><i data-lucide="skull"></i><span class="track"><span id="bar-dead" class="fill"></span></span><b id="deadcount"></b></span>
       <span class="meter" style="--c: var(--hot)" title="Public fear: how frightened the city is" data-i18n-title><i data-lucide="ghost"></i><span class="track"><span id="bar-fear" class="fill"></span></span><b id="fear"></b></span>
     </button>
-    <div id="ticker" class="sunk" role="button" tabindex="0" title="Open this in its window" data-i18n-title>
+    <div id="ticker" class="sunk gone" role="button" tabindex="0" title="Open this in its window" data-i18n-title>
       <i data-lucide="newspaper" class="of-news"></i><i data-lucide="smartphone" class="of-post"></i>
       <div id="news" aria-live="polite"><b id="news-by"></b><span id="news-said"></span></div>
     </div>

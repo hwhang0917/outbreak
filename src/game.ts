@@ -78,6 +78,8 @@ const TOAST_MS = 3000
 const NARROW = '(max-width: 760px)'
 // How often the game is put away while it runs; it is also put away as the page is hidden or left.
 const AUTOSAVE_MS = 30_000
+// How long a loading stage waits for the page to draw its notice before getting on with the work, frame or no frame.
+const STAGE_WAIT_MS = 150
 // The zoom a new game opens at, and the step of the population slider.
 const ZOOM_START = 2
 const POP_STEP = 100
@@ -337,7 +339,8 @@ async function start(asked: Start): Promise<void> {
   const stage = (text: string): Promise<void> => {
     say($('loading-text'), t(text))
     loading.hidden = false
-    return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done())))
+    // A frame, or as long as one would take: a page that is not being shown is given no frames, and would wait for ever.
+    return new Promise(done => { requestAnimationFrame(() => requestAnimationFrame(() => done())); setTimeout(done, STAGE_WAIT_MS) })
   }
   await stage('Building the city…')
   const sim = createSim(generate(seed, Math.max(0, Math.floor(people))), { police: Math.min(Math.max(0, Math.floor(police)), MAX_POLICE) })
@@ -680,7 +683,9 @@ async function start(asked: Start): Promise<void> {
     if (kind === 'post' && performance.now() < busyTill) return
     told = [win, item]
     ticker.dataset.kind = kind
-    ticker.classList.remove('gone')
+    ticker.classList.remove('gone', 'pop')
+    // Popped up afresh for each line (the style is taken off and put back on, with a look at the bar between, so it plays again).
+    if (!still) { void ticker.offsetWidth; ticker.classList.add('pop') }
     shownAt = performance.now()
     // The words are kept, to be said again in another language; typed out unless motion is to be spared.
     const lead = by ? `${by}: ` : ''
