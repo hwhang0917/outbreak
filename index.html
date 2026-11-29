@@ -126,6 +126,33 @@
     /* The menu drops from its button; the names of buildings float over the map, out of the pointer's way. */
     #menu { position: fixed; left: 3px; top: 46px; z-index: 30; display: grid; padding: 4px; min-width: 150px; }
     #menu[hidden] { display: none; }
+    #menu .on-mobile { display: none; }
+    /* A phone (marked by the script). The top bar is the menu button and the stars: its other buttons are entries in
+       the menu, there is no turning the view, and no key to show a letter for. */
+    :root[data-mobile] #menu .on-mobile { display: flex; }
+    :root[data-mobile] #menu button { padding: 12px 14px; font-size: 16px; }
+    :root[data-mobile] #menu { max-height: 80dvh; overflow-y: auto; min-width: 200px; }
+    :root[data-mobile] #turn-left, :root[data-mobile] #turn-right, :root[data-mobile] #shortcuts, :root[data-mobile] kbd { display: none; }
+    /* The New Game window fits the screen, its rows of choices wrapping. */
+    :root[data-mobile] #setup { width: min(430px, 94vw); padding: 16px; }
+    :root[data-mobile] #setup .seg { flex-wrap: wrap; }
+    /* With only the menu button in the top bar, the stars sit beside it, in the bar's own row. */
+    :root[data-mobile] #wanted { top: 8px; }
+    /* The tools along the bottom, a thumb's width each; the people and the clock sit on top of them. */
+    :root[data-mobile] { --tools-height: 68px; }
+    :root[data-mobile] #tools { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); border-radius: 0; }
+    :root[data-mobile] #tools .tool { display: grid; }
+    :root[data-mobile] #tools .btn { width: 100%; height: calc(var(--tools-height) - 12px); font-size: 28px; }
+    :root[data-mobile] #bottom { bottom: calc(var(--tools-height) + env(safe-area-inset-bottom)); }
+    /* Windows are drawers: the width of the screen, up from the bottom over the tools. */
+    :root[data-mobile] dialog.win, :root[data-mobile] dialog.win:modal { left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important; width: 100% !important; max-width: none; height: auto; margin: 0; max-height: 80dvh; border-radius: 14px 14px 0 0; z-index: 12; }
+    :root[data-mobile] dialog.win .body { max-height: calc(80dvh - 44px); box-sizing: border-box; }
+    :root[data-mobile] dialog.win .title { cursor: default; padding: 9px 8px 9px 14px; }
+    :root[data-mobile] dialog.win .title button { width: 28px; height: 28px; font-size: 15px; }
+    /* A person's card is kept low, so whoever it is about can still be seen over it. */
+    :root[data-mobile] #person { max-height: 46dvh; }
+    :root[data-mobile] #person .body { max-height: calc(46dvh - 44px); }
+    :root[data-mobile] #social .phone { width: 100%; height: 72dvh; box-sizing: border-box; border-radius: 14px 14px 0 0; }
     #menu button { all: unset; cursor: pointer; padding: 7px 8px 7px 12px; border-radius: var(--round-small); display: flex; align-items: center; justify-content: space-between; gap: 18px; }
     #menu kbd { font: inherit; font-size: 11px; line-height: 1; min-width: 10px; text-align: center; padding: 3px 5px; border-radius: 3px; background: rgb(0 0 0 / 0.55); color: var(--hot); }
     #menu button:hover, #menu button:focus-visible { background: #3f5053; color: var(--hot); }
@@ -383,8 +410,6 @@
     dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     /* The New Game window keeps its size whichever language it is read in: a set width, and lines of a set height
        however tall the face. */
-    #small { width: 320px; box-sizing: border-box; }
-    #small p { margin-top: 10px; line-height: 1.5; }
     #setup { width: 430px; box-sizing: border-box; overflow-x: hidden; }
     dialog form { margin: 0; }
     #setup label, #setup button, #setup input, #setup output { line-height: 20px; }
@@ -436,13 +461,13 @@
       <button id="turn-left" class="btn raised" type="button" title="Rotate left (Q)" data-i18n-title aria-label="Rotate the view left">⟲</button>
       <button id="turn-right" class="btn raised" type="button" title="Rotate right (E)" data-i18n-title aria-label="Rotate the view right">⟳</button>
     </div>
-    <div class="group raised" role="radiogroup" aria-label="Tools">
+    <div id="tools" class="group raised" role="radiogroup" aria-label="Tools">
       <label class="tool" title="Hand: drag the view, click a person (H)" data-i18n-title><input id="tool-hand" type="radio" name="tool" checked aria-label="Hand tool"><span class="btn raised">✋<kbd>H</kbd></span></label>
       <label class="tool" title="Zombie: click to place one, or to turn a person (Z)" data-i18n-title><input id="tool-zombie" type="radio" name="tool" aria-label="Zombie tool"><span class="btn raised">🧟<kbd>Z</kbd></span></label>
       <label class="tool" title="Fire: click to light a building (F)" data-i18n-title><input id="tool-fire" type="radio" name="tool" aria-label="Fire tool"><span class="btn raised">🔥<kbd>F</kbd></span></label>
       <label class="tool" title="Hammer: click to break a wall, a door or furniture (X)" data-i18n-title><input id="tool-hammer" type="radio" name="tool" aria-label="Hammer tool"><span class="btn raised">🔨<kbd>X</kbd></span></label>
     </div>
-    <div class="group raised">
+    <div id="shortcuts" class="group raised">
       <button id="dna-open" class="btn raised" type="button" title="Strains (G)" data-i18n-title aria-label="Strains"><i data-lucide="dna"></i><kbd>G</kbd></button>
       <button id="social-open" class="btn raised" type="button" title="Zomstagram (I)" data-i18n-title aria-label="Zomstagram"><i data-lucide="smartphone"></i><kbd>I</kbd></button>
       <button id="news-open" class="btn raised" type="button" title="News (N)" data-i18n-title aria-label="News"><i data-lucide="newspaper"></i><kbd>N</kbd></button>
@@ -457,6 +482,12 @@
     <button id="menu-new" type="button" role="menuitem"><span data-i18n>New game</span><kbd>N</kbd></button>
     <button id="menu-options" type="button" role="menuitem"><span data-i18n>Options</span><kbd>O</kbd></button>
     <button id="menu-about" type="button" role="menuitem"><span data-i18n>About</span><kbd>A</kbd></button>
+    <button class="on-mobile" type="button" role="menuitem" data-for="dna-open"><span data-i18n>Strains</span></button>
+    <button class="on-mobile" type="button" role="menuitem" data-for="social-open"><span>Zomstagram</span></button>
+    <button class="on-mobile" type="button" role="menuitem" data-for="news-open"><span data-i18n>News</span></button>
+    <button class="on-mobile" type="button" role="menuitem" data-for="deaths-open"><span data-i18n>Death report</span></button>
+    <button class="on-mobile" type="button" role="menuitem" data-for="army-open"><span data-i18n>Send the army</span></button>
+    <button class="on-mobile" type="button" role="menuitem" data-for="legend-open"><span data-i18n>Legend</span></button>
   </div>
   <div id="labels" aria-hidden="true"></div>
   <div id="toast" class="raised" role="status" aria-live="polite"></div>
@@ -595,13 +626,6 @@
     <div id="end-text"></div>
     <button id="report-open" type="button" data-i18n>See the report</button>
   </div>
-  <dialog id="small">
-    <form method="dialog">
-      <h2 data-i18n>Made for a PC</h2>
-      <p data-i18n>Outbreak needs a keyboard, a mouse and a large screen. On a phone its windows and controls will not fit.</p>
-      <div class="row" style="margin-top: 16px"><button style="flex: 1" data-i18n>Try anyway</button></div>
-    </form>
-  </dialog>
   <dialog id="setup">
     <form method="dialog">
       <button id="setup-resume" type="button" hidden></button>

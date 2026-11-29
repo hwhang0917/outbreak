@@ -18,7 +18,7 @@ import { place, seedOutbreak } from './sim/zombie.ts'
 import { SIZE } from './sim/size.ts'
 import { DEFAULT_SIZE, MAP_SIZES, type MapSize } from './sim/sizes.ts'
 import { pendingStart, requestStart, type Start } from './store.ts'
-import { allowSmall, dropGame, keepGame, keptGame, keptNote, loadOptions, saveOptions, smallAllowed } from './store.ts'
+import { dropGame, keepGame, keptGame, keptNote, loadOptions, saveOptions } from './store.ts'
 import { restore, snapshot, type Save } from './sim/save.ts'
 import { getLanguage, setLanguage, t, translatePage, type Language, detailText, headlineText, postText } from './i18n.ts'
 import license from '../LICENSE?raw'
@@ -194,7 +194,16 @@ narrow.addEventListener('change', mark)
 mark()
 new ResizeObserver(() => document.documentElement.style.setProperty('--top-height', `${$('top').offsetHeight}px`)).observe($('top'))
 
-const options = loadOptions()
+// A phone or a small tablet has an interface of its own (the page is marked for its styles): the tools along the
+// bottom, everything else in the menu, windows as drawers up from the bottom, two fingers to zoom, no turning the
+// view. It starts on the lowest quality and the smallest map, which is what such a machine draws well.
+const mobile = matchMedia(SMALL_SCREEN).matches
+document.documentElement.toggleAttribute('data-mobile', mobile)
+const MOBILE_QUALITY = 'low', MOBILE_SIZE: MapSize = 'small'
+// The windows that stay live as drawers: the rest stop the clock while they are up.
+const LIVE_DRAWERS = new Set(['person', 'stock', 'social'])
+
+const options = loadOptions(mobile ? { quality: MOBILE_QUALITY } : {})
 setLanguage(options.language)
 translatePage()
 
@@ -276,10 +285,12 @@ sizeBox.onchange = () => { sized(); slide(popBox, peopleFor(sizeBox.value as Map
 $('reroll').onclick = () => { seedBox.value = String(reroll()) }
 function newGame(): void {
   seedBox.value = String(reroll())
-  sizeBox.value = SIZE
+  // The size of the game running; on a phone with none yet, the size that suits one.
+  const size = mobile && !running ? MOBILE_SIZE : SIZE
+  sizeBox.value = size
   redraw(sizeBox)
   sized()
-  slide(popBox, peopleFor(SIZE), peopleFor(SIZE))
+  slide(popBox, peopleFor(size), peopleFor(size))
   slide(policeBox, POLICE, MAX_POLICE)
   // With no game behind it there is nothing to go back to.
   $('setup-cancel').hidden = !running
@@ -308,13 +319,6 @@ menuButton.onclick = () => showMenu(menu.hasAttribute('hidden'))
 addEventListener('pointerdown', e => { if (!menu.hasAttribute('hidden') && !menu.contains(e.target as Node) && !menuButton.contains(e.target as Node)) showMenu(false) })
 $('menu-new').onclick = () => { showMenu(false); newGame() }
 
-// The game is made for a keyboard, a mouse and a wide screen: a phone is told so once, and may go on anyway.
-if (matchMedia(SMALL_SCREEN).matches && !smallAllowed()) {
-  const note = $<HTMLDialogElement>('small')
-  note.showModal()
-  await new Promise(done => note.addEventListener('close', done, { once: true }))
-  allowSmall()
-}
 const asked = pendingStart(true)
 if (asked) start(asked)
 else { newGame(); preload() }
@@ -404,10 +408,12 @@ async function start(asked: Start): Promise<void> {
     const raise = (): void => { win.style.zIndex = String(++top) }
     win.addEventListener('pointerdown', raise)
     win.querySelector('[data-close]')!.addEventListener('click', () => win.close())
+    // A drawer over everything is put away by a tap on the map behind it.
+    win.addEventListener('click', e => { if (mobile && e.target === win && win.matches(':modal')) win.close() })
     // Dragged by its title, and the phone by its status strip as well.
     for (const title of win.querySelectorAll<HTMLElement>('.title, .statusbar')) title.onpointerdown = e => {
       // A press on a button in the title is the button's, wherever on it: on its icon too, which is not the button itself.
-      if ((e.target as Element).closest('button') || win.matches(':modal')) return
+      if ((e.target as Element).closest('button') || win.matches(':modal') || mobile) return
       title.setPointerCapture(e.pointerId)
       const box = win.getBoundingClientRect()
       const dx = e.clientX - box.left, dy = e.clientY - box.top
@@ -424,6 +430,13 @@ async function start(asked: Start): Promise<void> {
   // A window opens where it covers no other: down the right edge first, then the columns
   // leftwards. With no room anywhere it opens at the right, on top.
   const open = (win: HTMLDialogElement): void => {
+    if (mobile) {
+      // A drawer up from the bottom, one at a time; all but the live ones are shown over everything, which stops the clock.
+      for (const other of wins.values()) if (other !== win && other.open) other.close()
+      if (LIVE_DRAWERS.has(win.id)) win.show()
+      else win.showModal()
+      return
+    }
     win.show()
     win.style.zIndex = String(++top)
     if (win.dataset.moved) return
@@ -455,9 +468,11 @@ async function start(asked: Start): Promise<void> {
   $('legend-open').onclick = () => toggle('legendwin')
   $('status').onclick = () => toggle('population')
   // Options come up in the middle over everything, like the New Game window, and the clock stops behind them.
-  $('menu-options').onclick = () => { showMenu(false); wins.get('options')!.showModal() }
+  $('menu-options').onclick = () => { showMenu(false); if (mobile) open(wins.get('options')!); else wins.get('options')!.showModal() }
   // About: the licence as it is in the repository, and the open source the game stands on, a tab each.
-  $('menu-about').onclick = () => { showMenu(false); wins.get('about')!.showModal() }
+  $('menu-about').onclick = () => { showMenu(false); if (mobile) open(wins.get('about')!); else wins.get('about')!.showModal() }
+  // On a phone the top bar's buttons are entries in the menu: each presses the button it stands for.
+  for (const item of menu.querySelectorAll<HTMLElement>('[data-for]')) item.onclick = () => { showMenu(false); $(item.dataset.for!).click() }
   $('about-license').textContent = license
   const tabs = document.querySelectorAll<HTMLElement>('#about [data-tab]')
   for (const tab of tabs) tab.onclick = () => {
@@ -1236,7 +1251,14 @@ async function start(asked: Start): Promise<void> {
   // The tools: the hand drags and picks a person; the zombie and the fire put one down at a click.
   const hand = $<HTMLInputElement>('tool-hand'), zombieTool = $<HTMLInputElement>('tool-zombie'), fireTool = $<HTMLInputElement>('tool-fire'), hammerTool = $<HTMLInputElement>('tool-hammer')
   let moved = 0
-  canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); moved = 0 }
+  // Where each finger (or the mouse, while its button is down) is on the view: one drags it, two pinch it.
+  const fingers = new Map<number, [number, number]>()
+  canvas.onpointerdown = e => {
+    canvas.setPointerCapture(e.pointerId)
+    fingers.set(e.pointerId, [e.offsetX, e.offsetY])
+    // A second finger down, and nothing that follows is a tap.
+    moved = fingers.size === 1 ? 0 : Infinity
+  }
   // With a tool in hand the cell under the pointer is washed in its colour: where a click would land.
   const aim = (e: PointerEvent | null): void => {
     const colour = zombieTool.checked ? PALETTE.zombie : fireTool.checked ? PALETTE.fire : hammerTool.checked ? PALETTE.rack : ''
@@ -1251,15 +1273,29 @@ async function start(asked: Start): Promise<void> {
   }
   canvas.onpointerleave = () => aim(null)
   canvas.onpointermove = e => {
-    aim(e)
-    if (!canvas.hasPointerCapture(e.pointerId)) return
-    moved += Math.abs(e.movementX) + Math.abs(e.movementY)
+    const was = fingers.get(e.pointerId)
+    aim(fingers.size > 1 ? null : e)
+    if (!was) return
+    const dx = e.offsetX - was[0], dy = e.offsetY - was[1]
+    if (fingers.size === 2) {
+      // Two fingers: the view goes with the point between them, and grows or shrinks about it as they part or close.
+      const other = [...fingers].find(([id]) => id !== e.pointerId)![1]
+      const before = Math.hypot(was[0] - other[0], was[1] - other[1]), after = Math.hypot(e.offsetX - other[0], e.offsetY - other[1])
+      pan(view, dx / 2, dy / 2)
+      if (before > 0) zoomAt(view, view.zoom * after / before, (e.offsetX + other[0]) / 2, (e.offsetY + other[1]) / 2, canvas.clientWidth, canvas.clientHeight)
+    } else pan(view, dx, dy)
+    was[0] = e.offsetX
+    was[1] = e.offsetY
+    moved += Math.abs(dx) + Math.abs(dy)
     // Dragging the view lets go of whoever it followed.
     if (moved > CLICK_SLOP && following) { following = false; card() }
-    pan(view, e.movementX, e.movementY)
     paint()
   }
+  canvas.onpointercancel = e => { fingers.delete(e.pointerId); aim(null) }
   canvas.onpointerup = e => {
+    fingers.delete(e.pointerId)
+    // A finger lifted leaves nothing hovering over the map.
+    if (e.pointerType !== 'mouse') aim(null)
     if (moved > CLICK_SLOP || e.button !== 0) return
     const [gx, gy] = groundAt(view, e.offsetX, e.offsetY, canvas.clientWidth, canvas.clientHeight)
     const x = Math.floor(gx), y = Math.floor(gy)

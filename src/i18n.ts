@@ -22,7 +22,6 @@ const KO: Record<string, string> = {
   'Small': '소형', 'Medium': '중형', 'Large': '대형', 'Extra large': '초대형', 'Huge': '거대',
   'Name the buildings on the map': '지도에 건물 이름 표시', 'Language': '언어',
   'Building the city…': '도시를 짓는 중…', 'Loading the models…': '모델을 불러오는 중…', 'Opening the saved game…': '저장된 게임을 여는 중…',
-  'Made for a PC': 'PC용 게임입니다', 'Outbreak needs a keyboard, a mouse and a large screen. On a phone its windows and controls will not fit.': 'Outbreak은 키보드와 마우스, 큰 화면이 필요합니다. 휴대폰에서는 창과 조작 버튼이 화면에 맞지 않습니다.', 'Try anyway': '그래도 해보기',
   'Press': '', 'to resume': '키를 눌러 계속',
   'Game over': '게임 오버',
   // More of what people post and what the paper prints on a quiet day.

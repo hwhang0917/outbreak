@@ -6,7 +6,6 @@ import { DEFAULT_SIZE, MAP_SIZES, type MapSize } from './sim/sizes.ts'
 
 const START_KEY = 'outbreak.start'
 const OPTIONS_KEY = 'outbreak.options'
-const SMALL_KEY = 'outbreak.small'
 // The game put away: a note of what it is, small enough to read before anything loads, and the game itself in a
 // database of its own, since a big city's arrays are more than local storage will hold.
 const KEPT_KEY = 'outbreak.kept'
@@ -37,7 +36,8 @@ export function requestStart(start: Start): void {
   location.reload()
 }
 
-export const loadOptions = (): Options => ({ ...DEFAULT_OPTIONS, ...read<Partial<Options>>(() => localStorage, OPTIONS_KEY) })
+// What the player has chosen, over what suits the device (`fitting`), over the defaults.
+export const loadOptions = (fitting: Partial<Options> = {}): Options => ({ ...DEFAULT_OPTIONS, ...fitting, ...read<Partial<Options>>(() => localStorage, OPTIONS_KEY) })
 export const saveOptions = (options: Options): void => write(() => localStorage, OPTIONS_KEY, options)
 
 function games(): Promise<IDBDatabase> {
@@ -72,7 +72,4 @@ export function dropGame(): void {
   try { localStorage.removeItem(KEPT_KEY) } catch { /* nothing to remove */ }
   slot('readwrite', store => store.delete(KEPT_SLOT)).catch(() => { /* nothing to remove */ })
 }
-// Whether the player has been told the game is made for a PC and chose to go on: asked once, not at every load.
-export const smallAllowed = (): boolean => read<boolean>(() => localStorage, SMALL_KEY) === true
-export const allowSmall = (): void => write(() => localStorage, SMALL_KEY, true)
 export { DEFAULT_SIZE }
