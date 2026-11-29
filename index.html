@@ -97,7 +97,8 @@
     /* The menu drops from its button; the names of buildings float over the map, out of the pointer's way. */
     #menu { position: fixed; left: 3px; top: 46px; z-index: 30; display: grid; padding: 4px; min-width: 150px; }
     #menu[hidden] { display: none; }
-    #menu button { all: unset; cursor: pointer; padding: 7px 12px; border-radius: var(--round-small); }
+    #menu button { all: unset; cursor: pointer; padding: 7px 8px 7px 12px; border-radius: var(--round-small); display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+    #menu kbd { font: inherit; font-size: 11px; line-height: 1; min-width: 10px; text-align: center; padding: 3px 5px; border-radius: 3px; background: rgb(0 0 0 / 0.55); color: var(--hot); }
     #menu button:hover, #menu button:focus-visible { background: #3f5053; color: var(--hot); }
     #labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; user-select: none; -webkit-user-select: none; }
     #labels span { position: absolute; left: 0; top: 0; padding: 1px 6px; border-radius: var(--round-small); background: rgb(12 12 16 / 0.72); font-size: 12px; white-space: nowrap; will-change: transform; }
@@ -396,9 +397,9 @@
   </header>
   <div id="wanted" role="status"><span id="stars"></span><span id="danger"></span></div>
   <div id="menu" class="raised" role="menu" hidden>
-    <button id="menu-new" type="button" role="menuitem" data-i18n>New game (N)</button>
-    <button id="menu-options" type="button" role="menuitem" data-i18n>Options (O)</button>
-    <button id="menu-about" type="button" role="menuitem" data-i18n>About (A)</button>
+    <button id="menu-new" type="button" role="menuitem"><span data-i18n>New game</span><kbd>N</kbd></button>
+    <button id="menu-options" type="button" role="menuitem"><span data-i18n>Options</span><kbd>O</kbd></button>
+    <button id="menu-about" type="button" role="menuitem"><span data-i18n>About</span><kbd>A</kbd></button>
   </div>
   <div id="labels" aria-hidden="true"></div>
   <div id="toast" class="raised" role="status" aria-live="polite"></div>
