@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { K, NONE, T, W, generate } from './city.ts'
 import { city1, empty, put, run, stretch } from './kit.ts'
 import { nearest, ray, rebuild } from './sense.ts'
-import { A, AWARE_TICKS, CAUSE, DAY_TICKS, DOOR_HP, FLEE_NEAR, S, SCAN, SIGHT, ZOMBIE_FOOD, createSim, step } from './sim.ts'
+import { A, AWARE_TICKS, CAUSE, DAY_TICKS, DOOR_HP, FLEE_NEAR, S, SCAN, SCARE_MAX, SIGHT, ZOMBIE_FOOD, createSim, step } from './sim.ts'
 import { DANGER_Z, RANGE, SHOT_COOL } from './police.ts'
 import { BITE_COOL, INFECT, SHAMBLE_EVERY, STARVE_FAST, WINDOW_HP, bite, place, seedOutbreak } from './zombie.ts'
 
@@ -89,6 +89,25 @@ test('a zombie cannot pass a shut door: it pounds it broken, two twice as fast',
   const one = pound(1), two = pound(2)
   assert.ok(Math.abs(one - DOOR_HP * SHAMBLE_EVERY) <= SHAMBLE_EVERY, `${one} ticks for one`)
   assert.ok(Math.abs(two - one / 2) <= SHAMBLE_EVERY, `${two} ticks for two`)
+})
+
+test('a zombie pounding at a door is heard inside: those in the room hide, afraid, and the police are called', () => {
+  const sim = empty()
+  const { city } = sim
+  const home = city.buildings.find(b => b.kind === K.Home && b.zone === 0)!
+  const door = home.doors[0], gate = home.gates[0]
+  const way = Math.sign(gate - door) * (Math.abs(gate - door) >= W ? W : 1)
+  const z = put(sim, A.Zombie, door + way, S.Chase)
+  sim.target[z] = door - way
+  sim.seen[z] = sim.tick + DAY_TICKS
+  // Someone in the room behind the door, a step in from it, who sees nothing through it.
+  const v = put(sim, A.Civ, door - way, S.Idle)
+  sim.home[v] = city.id[door - way]
+  run(sim, 2 * SHAMBLE_EVERY)
+  assert.equal(city.tile[door], T.DoorClosed, 'the door still holds')
+  assert.equal(sim.state[v], S.Hide)
+  assert.equal(sim.fright[v], SCARE_MAX)
+  assert.ok(sim.calls.length > 0, 'the police are called')
 })
 
 test('a window gives way to one zombie far sooner than a door', () => {

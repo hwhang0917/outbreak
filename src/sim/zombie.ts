@@ -5,10 +5,11 @@ import { H, NONE, T, W } from './city.ts'
 import { int } from './rng.ts'
 import { anyoneAt, horde, nearest, rebuild } from './sense.ts'
 import { catchFire } from './fire.ts'
+import { call } from './police.ts'
 import { die, emit, flee, moveTo, setTile, turn, wreck } from './sim.ts'
 import {
-  A, ACT, AWARE_TICKS, BLOCKED_RANDOM, BLOCKED_REPLAN, CAUSE, DOOR_HP, EV, FORCE_AGE, LOSE, RANK_LOCKDOWN, S, SCAN, SCARE_MAX, SIGHT,
-  WALL_HP, ZOMBIE_FOOD, inMap, type Sim,
+  A, ACT, AWARE_TICKS, BH, BLOCKED_RANDOM, BLOCKED_REPLAN, BW, CAUSE, DOOR_HP, EV, FORCE_AGE, LOSE, RANK_LOCKDOWN, S, SCAN, SCARE_MAX, SIGHT,
+  WALL_HP, ZOMBIE_FOOD, bucketOf, inMap, type Sim,
 } from './state.ts'
 
 export const INFECT = [150, 450] as const
@@ -106,6 +107,31 @@ function hunt(sim: Sim, i: number): void {
 function smash(sim: Sim, i: number, at: number): void {
   sim.act[i] = ACT.Smash
   sim.mark[i] = at
+  if (at !== sim.pos[i] && sim.hp[at] % POUND_HEARD === 0) heard(sim, at)
+}
+
+// Not in the spec: the blows on a door, a window or a wall are heard by those in the rooms behind it. They have not
+// seen what is out there, but they know: they are afraid, they hide, and one of them calls the police.
+export const POUND_HEARD = 6
+function heard(sim: Sim, at: number): void {
+  const { tile, id } = sim.city
+  const rooms = SIDES.map(way => tile[at + way] === T.Floor ? id[at + way] : NONE).filter(r => r !== NONE)
+  if (!rooms.length) return
+  const b = bucketOf(at), bx = b % BW, by = Math.floor(b / BW)
+  let called = sim.ruin
+  // The living of the buckets round the door: a room is seldom more than one across.
+  for (let y = Math.max(0, by - 1); y <= Math.min(BH - 1, by + 1); y++) for (let x = Math.max(0, bx - 1); x <= Math.min(BW - 1, bx + 1); x++) {
+    for (let k = sim.bStart[y * BW + x]; k < sim.bSplit[y * BW + x]; k++) {
+      const j = sim.bList[k], c = sim.pos[j]
+      if (sim.kind[j] !== A.Civ || tile[c] !== T.Floor || !rooms.includes(id[c])) continue
+      if (sim.state[j] !== S.Idle && sim.state[j] !== S.Going && sim.state[j] !== S.Hide) continue
+      const fresh = sim.aware[j] === 0
+      sim.aware[j] = AWARE_TICKS
+      sim.fright[j] = SCARE_MAX
+      if (fresh) { emit(sim, EV.Scared, j); flee(sim, j) }
+      if (!called) { call(sim, at, j); called = true }
+    }
+  }
 }
 
 // One step straight at the target. A shut door in the way is pounded; under lockdown a
