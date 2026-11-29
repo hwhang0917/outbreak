@@ -145,7 +145,7 @@ const STRAIN = { runner: rgb(PALETTE.runner), instant: rgb(PALETTE.instant), swa
 type Part = { mesh: InstancedMesh; m: Float32Array; c: Float32Array }
 
 // `where` is where a slot's figure was last drawn (x, z on the ground): the ring and the camera go by it.
-export async function people(sim: Sim): Promise<{ group: Group; update(alpha: number, zoom: number): void; where(slot: number): [number, number]; works: number[] }> {
+export async function people(sim: Sim): Promise<{ group: Group; update(alpha: number, zoom: number): void; where(slot: number): [number, number]; works: number[]; meshes: InstancedMesh[] }> {
   const slots = sim.kind.length
   const { tile, obj } = sim.city
   // A box hanging from its pivot (a limb) and one standing on it (a torso, a head).
@@ -225,6 +225,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
     group,
     where: slot => [drawnX[slot], drawnZ[slot]],
     works,
+    meshes: [...coarse, ...fine].map(p => p.mesh),
     update(alpha, zoom) {
       const n = sim.n, detail = zoom >= DETAIL_ZOOM
       if (sim.tick !== seen) {

@@ -1,7 +1,7 @@
 // The Three.js scene: the ground as one textured quad, the buildings and their
 // furniture standing on it, under an isometric camera.
 
-import { AdditiveBlending, BoxGeometry, CanvasTexture, CircleGeometry, ConeGeometry, IcosahedronGeometry, PlaneGeometry, BufferAttribute, BufferGeometry, DataTexture, DirectionalLight, HemisphereLight, InstancedMesh, Color, LineBasicMaterial, LineSegments, Mesh, MeshLambertMaterial, Object3D, Points, PointsMaterial, RingGeometry, Vector3, MeshBasicMaterial, LinearFilter, NearestFilter, OrthographicCamera, RGBAFormat, SRGBColorSpace, Scene, WebGLRenderer, EdgesGeometry } from 'three'
+import { AdditiveBlending, BoxGeometry, CanvasTexture, CircleGeometry, ConeGeometry, IcosahedronGeometry, PlaneGeometry, BufferAttribute, BufferGeometry, DataTexture, DirectionalLight, HemisphereLight, InstancedMesh, Color, LineBasicMaterial, LineSegments, Mesh, MeshLambertMaterial, Object3D, Points, PointsMaterial, RingGeometry, Vector3, MeshBasicMaterial, LinearFilter, NearestFilter, OrthographicCamera, RGBAFormat, SRGBColorSpace, Scene, WebGLRenderer, EdgesGeometry, Matrix4 } from 'three'
 import { H, O, PALETTE, T, W, isDoor, isOpenLot, type City } from '../sim/city.ts'
 import { CONVOY_N, VEHICLE } from '../sim/army.ts'
 import { CAUSE, hourOf, lightLevel, type Sim } from '../sim/sim.ts'
@@ -101,13 +101,9 @@ const SHOT_TICKS = 2
 const MUZZLE_OUT = 0.5
 const MUZZLE_PX = 5
 const MUZZLE_PX_MAX = 70
-// The glow round whoever or whatever is chosen: its texture's size, how many cells across it is, how high its middle sits, how bright, and its slow swell.
-const GLOW_TEXELS = 128
-const GLOW_CELLS = 2.3
-const GLOW_Y = 0.5
-const GLOW_OPACITY = 0.8
-const GLOW_SWELL = 0.15
-const GLOW_BEAT = 420
+// The white line round whoever or whatever is chosen: how many pixels wide, and round how many ways the model is nudged to draw it.
+const OUTLINE_PX = 2.5
+const OUTLINE_WAYS = 12
 // The live picture in a card: its size in the drawing buffer, and how close in it looks.
 const THUMB_PX = 160
 const THUMB_ZOOM = 15
@@ -143,7 +139,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
   const sky = new HemisphereLight('#ffffff', '#404048', SKY_LIGHT)
   const land = ground(city)
   const { walls, windows, doors, roofs, rubble, wrecks, setCell, swing, smoke: smokeWall } = await buildings(city)
-  const { furniture, lamps, wreck, mend, scorch } = await props(city)
+  const { furniture, lamps, wreck, mend, scorch, stand } = await props(city)
   const folk = await people(sim)
   const outdoors = await openLand(sim)
   // Shots and extinguisher jets: lines from one cell to another, a few ticks each.
@@ -265,23 +261,53 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
     barricade.setMatrixAt(k, at.matrix)
   })
   at.rotation.set(0, 0, 0)
-  // The chosen person or thing glows: a soft white light round the model, drawn over everything so it shows through a wall.
-  const halo = document.createElement('canvas')
-  halo.width = halo.height = GLOW_TEXELS
-  const haloPen = halo.getContext('2d')!, haloFade = haloPen.createRadialGradient(GLOW_TEXELS / 2, GLOW_TEXELS / 2, 0, GLOW_TEXELS / 2, GLOW_TEXELS / 2, GLOW_TEXELS / 2)
-  haloFade.addColorStop(0, 'rgb(255 255 255 / 0.55)')
-  haloFade.addColorStop(0.45, 'rgb(255 255 255 / 0.4)')
-  haloFade.addColorStop(0.75, 'rgb(255 255 255 / 0.12)')
-  haloFade.addColorStop(1, 'rgb(255 255 255 / 0)')
-  haloPen.fillStyle = haloFade
-  haloPen.fillRect(0, 0, GLOW_TEXELS, GLOW_TEXELS)
-  const glowLook = new PointsMaterial({ map: new CanvasTexture(halo), transparent: true, blending: AdditiveBlending, depthTest: false, depthWrite: false, sizeAttenuation: false })
-  const ring = new Points(new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(3), 3)), glowLook)
-  ring.frustumCulled = false
-  ring.renderOrder = 9
-  scene.add(land, sky, sun, outdoors.group, walls, windows, doors, rubble, wrecks, roofs, furniture, lamps, folk.group, shots.mesh, rooms, pools, heads, fireGlow, flames, embers, smoke, mist, trucks, tanks, choppers, rotors, muzzles, barricade, ring)
+  scene.add(land, sky, sun, outdoors.group, walls, windows, doors, rubble, wrecks, roofs, furniture, lamps, folk.group, shots.mesh, rooms, pools, heads, fireGlow, flames, embers, smoke, mist, trucks, tanks, choppers, rotors, muzzles, barricade)
 
   let roofed = true
+  // The chosen person or thing is outlined in white: its own model drawn again over the finished picture, first in flat
+  // white a few pixels out every way round, then as itself on top. It is drawn last and over everything, so the line
+  // shows through a wall.
+  const overlay = new Scene(), overSky = sky.clone(), overSun = sun.clone()
+  overlay.add(overSky, overSun)
+  const edge = new MeshBasicMaterial({ color: '#ffffff', depthTest: false, depthWrite: false })
+  type Rimmed = { from: InstancedMesh; index: number; rim: InstancedMesh; top: InstancedMesh }
+  let rimmed: Rimmed[] = [], litFor = ''
+  const rimOf = (from: InstancedMesh, index: number): Rimmed => {
+    const rim = new InstancedMesh(from.geometry, edge, OUTLINE_WAYS), top = new InstancedMesh(from.geometry, from.material, 1)
+    rim.frustumCulled = top.frustumCulled = false
+    top.renderOrder = 1
+    overlay.add(rim, top)
+    return { from, index, rim, top }
+  }
+  const whole = new Matrix4(), nudged = new Matrix4(), tint = new Color()
+  // Sets the outline to the chosen person's parts or the marked cell's furniture, where they are this frame. False with nothing to outline.
+  const outline = (chosen: number, mark: number, zoom: number): boolean => {
+    const key = chosen >= 0 ? `p${chosen}` : mark >= 0 ? `c${mark}` : ''
+    if (key !== litFor) {
+      for (const l of rimmed) { overlay.remove(l.rim, l.top); l.rim.dispose(); l.top.dispose() }
+      litFor = key
+      const thing = chosen < 0 && mark >= 0 ? stand(mark) : undefined
+      rimmed = chosen >= 0 ? folk.meshes.map(mesh => rimOf(mesh, chosen)) : thing ? [rimOf(thing[0], thing[1])] : []
+    }
+    if (!rimmed.length) return false
+    // So far across the screen and up it, in the world: the camera's own right and up.
+    const e = camera.matrixWorld.elements, reach = OUTLINE_PX / (TILE * zoom)
+    for (const l of rimmed) {
+      l.from.getMatrixAt(l.index, whole)
+      l.top.setMatrixAt(0, whole)
+      if (l.from.instanceColor) { l.from.getColorAt(l.index, tint); l.top.setColorAt(0, tint); l.top.instanceColor!.needsUpdate = true }
+      for (let k = 0; k < OUTLINE_WAYS; k++) {
+        const a = k / OUTLINE_WAYS * Math.PI * 2, across = Math.cos(a) * reach, upward = Math.sin(a) * reach
+        nudged.copy(whole)
+        nudged.elements[12] += e[0] * across + e[4] * upward
+        nudged.elements[13] += e[1] * across + e[5] * upward
+        nudged.elements[14] += e[2] * across + e[6] * upward
+        l.rim.setMatrixAt(k, nudged)
+      }
+      l.rim.instanceMatrix.needsUpdate = l.top.instanceMatrix.needsUpdate = true
+    }
+    return true
+  }
   // Soot: where a floor has burnt, a ragged black smear over it and a little beyond, the walls beside it smoked and the
   // furniture on it blackened; all gone again when a builder mends the floor.
   const smears = scatter(splash(), new MeshBasicMaterial({ color: '#0b0a0a', transparent: true, opacity: SOOT_OPACITY, depthWrite: false }), SOOT_MAX)
@@ -495,12 +521,6 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       choppers.count = rotors.count = nChoppers
       for (const mesh of [trucks, tanks, choppers, rotors]) mesh.instanceMatrix.needsUpdate = true
       barricade.visible = sim.army >= 2
-      ring.visible = chosen >= 0 || mark >= 0
-      if (chosen < 0 && mark >= 0) ring.position.set(mark % W + 0.5, GLOW_Y, Math.floor(mark / W) + 0.5)
-      // The glow goes where the figure is drawn, gliding with it, not where its cell is; it breathes a little.
-      if (chosen >= 0) { const [x, z] = folk.where(chosen); ring.position.set(x, GLOW_Y, z) }
-      glowLook.size = GLOW_CELLS * TILE * view.zoom * renderer.getPixelRatio()
-      glowLook.opacity = GLOW_OPACITY + Math.sin(performance.now() / GLOW_BEAT) * GLOW_SWELL
       const level = lightLevel(hourOf(sim.tick))
       pools.visible = heads.visible = level > 0
       lampLight.opacity = LAMP_GLOW[level]
@@ -516,30 +536,50 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
         // The close-up first, into a corner of the canvas, copied out before the main view is drawn over it: the same
         // scene from the same side, square, close in on whoever or whatever is chosen, with no roofs and no glow.
         const [x, z] = chosen >= 0 ? folk.where(chosen) : [mark % W + 0.5, Math.floor(mark / W) + 0.5]
-        const was = [camera.left, camera.right, camera.top, camera.bottom] as const, shown = [roofs.visible, furniture.visible, ring.visible, aim.visible] as const
+        const was = [camera.left, camera.right, camera.top, camera.bottom] as const, shown = [roofs.visible, furniture.visible, aim.visible] as const
         const ratio = renderer.getPixelRatio(), side = THUMB_PX / ratio, half = side / 2 / TILE
         camera.left = -half; camera.right = half; camera.top = half; camera.bottom = -half
         camera.zoom = THUMB_ZOOM
         camera.position.set(x + sx * CAMERA_OUT, CAMERA_OUT, z + sz * CAMERA_OUT)
         camera.lookAt(x, THUMB_LOOK_Y, z)
         camera.updateProjectionMatrix()
-        roofs.visible = ring.visible = aim.visible = false
+        roofs.visible = aim.visible = false
         furniture.visible = true
         renderer.setViewport(0, 0, side, side)
         renderer.setScissor(0, 0, side, side)
         renderer.setScissorTest(true)
         renderer.render(scene, camera)
+        // And whoever it is about over it, outlined: in their own picture they are never behind a wall.
+        camera.updateMatrixWorld()
+        if (outline(chosen, mark, THUMB_ZOOM)) {
+          overSky.intensity = sky.intensity
+          overSun.intensity = sun.intensity
+          renderer.autoClear = false
+          renderer.clearDepth()
+          renderer.render(overlay, camera)
+          renderer.autoClear = true
+        }
         thumb.getContext('2d')!.drawImage(canvas, 0, canvas.height - THUMB_PX, THUMB_PX, THUMB_PX, 0, 0, thumb.width, thumb.height)
         renderer.setScissorTest(false)
         renderer.setViewport(0, 0, canvas.width / ratio, canvas.height / ratio)
         ;[camera.left, camera.right, camera.top, camera.bottom] = was
-        ;[roofs.visible, furniture.visible, ring.visible, aim.visible] = shown
+        ;[roofs.visible, furniture.visible, aim.visible] = shown
         camera.zoom = view.zoom
       }
       camera.position.set(view.tx + sx * CAMERA_OUT, CAMERA_OUT, view.tz + sz * CAMERA_OUT)
       camera.lookAt(view.tx, 0, view.tz)
       camera.updateProjectionMatrix()
       renderer.render(scene, camera)
+      camera.updateMatrixWorld()
+      if (outline(chosen, mark, view.zoom)) {
+        overSky.intensity = sky.intensity
+        overSun.intensity = sun.intensity
+        // Over the picture just drawn, with depth begun afresh: the white rim, then the model itself on it.
+        renderer.autoClear = false
+        renderer.clearDepth()
+        renderer.render(overlay, camera)
+        renderer.autoClear = true
+      }
     },
   }
 }

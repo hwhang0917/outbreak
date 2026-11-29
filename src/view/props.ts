@@ -42,7 +42,7 @@ export async function model(loader: GLTFLoader, name: string): Promise<BufferGeo
 }
 
 // The furniture as one group (hidden under the roofs from far off) and the lamps apart.
-export async function props(city: City): Promise<{ furniture: Group; lamps: InstancedMesh; wreck(cell: number): void; mend(cell: number): void; scorch(cell: number, burnt: boolean): void }> {
+export async function props(city: City): Promise<{ furniture: Group; lamps: InstancedMesh; wreck(cell: number): void; mend(cell: number): void; scorch(cell: number, burnt: boolean): void; stand(cell: number): [InstancedMesh, number] | undefined }> {
   const loader = new GLTFLoader()
   const material = new MeshLambertMaterial({ vertexColors: true })
   const at = new Object3D()
@@ -131,5 +131,5 @@ export async function props(city: City): Promise<{ furniture: Group; lamps: Inst
     stand[0].setColorAt(stand[1], burnt ? SCORCHED : UNBURNT)
     stand[0].instanceColor!.needsUpdate = true
   }
-  return { furniture, lamps, wreck, mend, scorch }
+  return { furniture, lamps, wreck, mend, scorch, stand: c => stands.get(c) }
 }
