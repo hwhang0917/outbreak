@@ -110,9 +110,10 @@ const PISTOL_TINT = [0.35, 0.38, 0.45] as const
 const SHOTGUN_TINT = [1, 0.72, 0.5] as const
 // Crouched at a crop, one foot forward: how far the hips come down, how far the front leg goes out and the back one trails, and how far the body tips forward.
 const KNEEL = { sink: 0.13, fore: 1.0, aft: 0.55, lean: 0.45 } as const
-// Someone hiding squats: how far the hips come down, how far the knees are brought up in front, and the bend of the back.
-// The sink is what a leg of that length loses in height at that angle, so the feet stay on the floor.
-const CROUCH = { sink: 0.165, knees: 1.1, lean: 0.25, arms: 2.5 } as const
+// Someone hiding is down on the floor: how far the hips come down, how far each leg is folded (one out in front, one
+// tucked behind), and the bend of the back. The sink is what a leg of that length loses in height at that angle, so the
+// hips rest almost on the floor: squatting with daylight under them, seen from behind they hung in the air.
+const CROUCH = { sink: 0.22, fold: 1.3, lean: 0.3, arms: 2.5 } as const
 const LIE = { ground: 0.06, bed: 0.34, bunk: 0.86, carried: 0.74 } as const
 
 // Each part: its size, and the pivot it turns about, from the feet (x right, y up, z forward).
@@ -449,12 +450,12 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         } else if (shooting) { right = -HALF_PI; left = -1.2 }
         else if (panic) { left = Math.PI + Math.sin(t * 2 + i) * 0.3; right = Math.PI - Math.sin(t * 2 + i) * 0.3 }
         else if (state === S.Hide) {
-          // Cowering: squatting on the heels with the knees up in front, the back only a little bent, arms over
-          // the bowed head, trembling. (Leaning the whole figure over instead read as someone toppling.)
+          // Cowering: down on the floor with one leg out in front and one tucked behind, the back a little bent,
+          // arms over the bowed head, trembling. (Leaning the whole figure over instead read as someone toppling.)
           lean = CROUCH.lean
           sink = CROUCH.sink
-          legs = -CROUCH.knees - lean
-          other = -CROUCH.knees * 0.88 - lean
+          legs = -CROUCH.fold - lean
+          other = CROUCH.fold - lean
           // The arms go up over the bowed head, a little forward of it: straight up they read as a surrender, held
           // out in front as a dive.
           left = right = -CROUCH.arms - lean
