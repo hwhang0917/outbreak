@@ -147,8 +147,18 @@
     /* The New Game window fits the screen, its rows of choices wrapping. */
     :root[data-mobile] #setup { width: min(430px, 94vw); padding: 16px; }
     :root[data-mobile] #setup .seg { flex-wrap: wrap; }
-    /* With only the menu button in the top bar, the stars sit beside it, in the bar's own row. */
-    :root[data-mobile] #wanted { top: 8px; }
+    /* With only the menu button in the top bar, the stars sit beside it, in the bar's own row: the button on the
+       right, under the thumb, its menu dropping from there; the stars on the left. */
+    :root[data-mobile] #top { justify-content: flex-end; }
+    :root[data-mobile] #menu { left: auto; right: 3px; }
+    /* The menu button is its three lines alone, drawn over the map like the stars: no box round it. */
+    :root[data-mobile] #top > .group:first-child, :root[data-mobile] #menu-open { background: none; border: 0; box-shadow: none; }
+    :root[data-mobile] #menu-open { width: 44px; height: 44px; color: #fff; filter: drop-shadow(0 2px 0 rgb(0 0 0 / 0.85)) drop-shadow(0 0 3px rgb(0 0 0 / 0.7)); }
+    :root[data-mobile] #menu-open svg { width: 26px; height: 26px; }
+    :root[data-mobile] #wanted { top: 8px; left: 10px; right: auto; justify-items: start; }
+    /* A post's words, where they are not part of the button that goes to its author. */
+    #feed .said { padding: 0 12px 6px; }
+    :root[data-mobile] #feed button:not(.heart) { padding-bottom: 6px; }
     /* There is no key to press to resume: the hint under PAUSED is for a keyboard. */
     :root[data-mobile] #paused small { display: none; }
     /* The tools along the bottom, a thumb's width each. */

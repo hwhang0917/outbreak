@@ -617,7 +617,8 @@ async function start(asked: Start): Promise<void> {
     // The hearts are for show: a number of the post's own, the same each time it is drawn.
     const words = make('div')
     tell(words, () => postText(post))
-    button.append(by, words)
+    // On a phone only the author's line goes to them: with the whole post a button, there was nowhere to put a thumb to scroll the feed.
+    if (mobile) { button.append(by); words.className = 'said' } else button.append(by, words)
     // The hearts are for show: a number of the post's own, the same each time it is drawn, and one more for the player's.
     const likes = (post.slot * 7 + post.tick) % 90 + 1
     const heart = make('button', '', 'heart'), count = make('span', String(likes))
@@ -643,7 +644,8 @@ async function start(asked: Start): Promise<void> {
       goTo(post.slot)
       choose(post.slot, false)
     }
-    li.append(button, heart)
+    if (mobile) li.append(button, words, heart)
+    else li.append(button, heart)
     // The newest at the top, or at the bottom when the feed is read oldest first; the oldest make way.
     if (newestFirst) feed.prepend(li)
     else feed.append(li)
