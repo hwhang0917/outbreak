@@ -169,7 +169,9 @@
     :root[data-narrow] #status { flex: 1; width: auto; min-width: 0; }
 
     /* Windows: they float over the city, are dragged by the title, and close with the cross. */
-    dialog.win, .bar { user-select: none; -webkit-user-select: none; }
+    /* Nothing in a game is text to select (Ctrl+A swept up every label and window), but what is typed in, and the licence, which may be copied. */
+    body { user-select: none; -webkit-user-select: none; }
+    input, #about-license { user-select: text; -webkit-user-select: text; }
     dialog.win { position: fixed; inset: auto; margin: 0; padding: 0; color: var(--ink); z-index: 10; min-width: 240px; max-width: 92vw; box-shadow: 0 8px 24px rgb(0 0 0 / 0.5); }
     .win .title { display: flex; align-items: center; gap: 8px; padding: 5px 5px 5px 10px; background: linear-gradient(#4a5d61, #37474a); border-bottom: 2px solid var(--shade); cursor: move; user-select: none; font-weight: 600; letter-spacing: 0.3px; }
     .win .title span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
