@@ -432,6 +432,8 @@
     dialog form { margin: 0; }
     #setup label, #setup button, #setup input, #setup output { line-height: 20px; }
     #setup h2 { line-height: 28px; }
+    #reroll { display: grid; place-items: center; padding: 0 10px; }
+    #reroll svg { width: 16px; height: 16px; }
     #setup-resume { width: 100%; margin-bottom: 14px; padding: 8px; text-align: center; color: var(--hot); }
     #setup-resume[hidden] { display: none; }
     #setup .seg button { height: 30px; padding-top: 0; padding-bottom: 0; }
@@ -653,7 +655,7 @@
       <label for="seed" data-i18n>Seed</label>
       <div class="row">
         <input id="seed" type="number" min="0" step="1" required>
-        <button id="reroll" type="button" data-i18n>Reroll</button>
+        <button id="reroll" type="button" title="Reroll" data-i18n-title aria-label="Reroll"><i data-lucide="refresh-cw"></i></button>
       </div>
       <label for="size"><span data-i18n>Map size</span> · <span id="size-cells"></span></label>
       <div class="row"><select id="size"></select></div>

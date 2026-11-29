@@ -22,7 +22,7 @@ import { dropGame, keepGame, keptGame, keptNote, loadOptions, saveOptions } from
 import { restore, snapshot, type Save } from './sim/save.ts'
 import { getLanguage, setLanguage, t, translatePage, type Language, detailText, headlineText, postText } from './i18n.ts'
 import license from '../LICENSE?raw'
-import { ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWide, Heart, BatteryMedium, ChevronLeft, ChevronRight, Circle, Signal, Wifi, CircleQuestionMark, Dna, FastForward, Ghost, Newspaper, Pause, Play, Skull, Smartphone, Star, Swords, Users, createElement, createIcons } from 'lucide'
+import { ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWide, Heart, BatteryMedium, ChevronLeft, ChevronRight, Circle, Signal, Wifi, CircleQuestionMark, Dna, FastForward, Ghost, Newspaper, Pause, Play, RefreshCw, Skull, Smartphone, Star, Swords, Users, createElement, createIcons } from 'lucide'
 import boring from 'boring-avatars-vanilla'
 import { createScene } from './view/scene.ts'
 import { preload } from './view/props.ts'
@@ -157,7 +157,7 @@ const $ = <E extends HTMLElement>(id: string): E => {
 }
 // Text set only when it changes, so a selection on the page is not thrown away.
 // The page's icons: each <i data-lucide> becomes its drawing. The stars are made here, one for each rank there is.
-createIcons({ icons: { ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWide, BatteryMedium, ChevronLeft, ChevronRight, Circle, Signal, Wifi, CircleQuestionMark, Dna, FastForward, Ghost, Newspaper, Pause, Play, Skull, Smartphone, Swords, Users } })
+createIcons({ icons: { ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWide, BatteryMedium, ChevronLeft, ChevronRight, Circle, Signal, Wifi, CircleQuestionMark, Dna, FastForward, Ghost, Newspaper, Pause, Play, RefreshCw, Skull, Smartphone, Swords, Users } })
 for (let k = 0; k < STARS; k++) $('stars').append(createElement(Star))
 const say = (el: Element, text: string): void => { if (el.textContent !== text) el.textContent = text }
 // Text that depends on the language: said now, and again by `retell` when the language changes.
@@ -525,6 +525,10 @@ async function start(asked: Start): Promise<void> {
   $('menu-about').onclick = () => { showMenu(false); if (mobile) open(wins.get('about')!); else wins.get('about')!.showModal() }
   // And the clock and the people's counts head it, off the map: a touch on the counts opens the people, and shuts the menu.
   if (mobile) {
+    // With no pointer to hover and read what a tool is, picking one says so: its label, without the key it has on a keyboard.
+    for (const tool of document.querySelectorAll<HTMLInputElement>('#tools input')) {
+      tool.addEventListener('change', () => toast(tool.closest('label')!.title.replace(/\s*\(\w\)$/, '')))
+    }
     const hud = make('div')
     hud.id = 'menu-hud'
     hud.append($('when'), $('status'))
