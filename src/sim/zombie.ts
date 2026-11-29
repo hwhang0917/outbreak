@@ -103,6 +103,19 @@ function hunt(sim: Sim, i: number): void {
   }
 }
 
+// Not in the spec: a block of holding cells is a cage. Its gate opens to the living; a zombie must break it down.
+export const GATE_HP = DOOR_HP
+// What a step from c to n meets of a cage: nothing, its bars, or its gate still standing (the cell inside which the
+// gate's blows are counted on comes back, plus one).
+const BARS = -1
+const caged = (sim: Sim, c: number, n: number): number => {
+  const a = sim.route.cage[c], b = sim.route.cage[n]
+  if (a === b) return 0
+  const gate = sim.route.gates[(a || b) - 1]
+  if (!((c === gate.inside && n === gate.outside) || (c === gate.outside && n === gate.inside))) return BARS
+  return sim.hp[gate.inside] < GATE_HP ? gate.inside + 1 : 0
+}
+
 // For the view: what a zombie is pounding at (a door, a window, a wall, the furniture it stands in), till its next step.
 function smash(sim: Sim, i: number, at: number): void {
   sim.act[i] = ACT.Smash
@@ -172,6 +185,14 @@ function shamble(sim: Sim, i: number): void {
       if (wall === NONE) wall = n
       continue
     }
+    // The bars of a cage hold it out, and in. Its gate it pounds like a door, and once that is down, walks through.
+    const met = caged(sim, c, n)
+    if (met === BARS) continue
+    if (met) {
+      smash(sim, i, n)
+      if (++sim.hp[met - 1] >= GATE_HP) sim.changed.push(met - 1)
+      return
+    }
     if (sim.crowd[n]) continue
     sim.stuck[i] = sim.side[i] = 0
     moveTo(sim, i, n)
@@ -188,7 +209,7 @@ function shamble(sim: Sim, i: number): void {
     sim.target[i] = c
   } else if (sim.stuck[i] % BLOCKED_RANDOM === 0) {
     const way = SIDES[Math.floor(sim.rng() * SIDES.length)], n = c + way
-    if (tile[n] !== undefined && tile[n] !== T.Wall && tile[n] !== T.DoorClosed && !sim.crowd[n]) {
+    if (tile[n] !== undefined && tile[n] !== T.Wall && tile[n] !== T.DoorClosed && !sim.crowd[n] && !caged(sim, c, n)) {
       sim.side[i] = way
       moveTo(sim, i, n)
     }

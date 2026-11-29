@@ -315,6 +315,11 @@ def variants():
         # A cell's length of a holding cell's bars, along the north edge of its cell: two rails and the bars between.
         'cell-bars': [(-0.5, 0.45, 0.0, 0.5, 0.5, 0.05, DARK, 0.0), (-0.5, 0.45, 0.90, 0.5, 0.5, 0.96, DARK, 0.0)]
         + [(x - 0.015, 0.46, 0.05, x + 0.015, 0.49, 0.90, STEEL, 0.0) for x in (-0.45, -0.27, -0.09, 0.09, 0.27, 0.45)],
+        # The gate in those bars, along the same edge: a heavier frame, bars closer set, and a brass lock plate by the latch.
+        'cell-gate': [(-0.5, 0.44, 0.0, 0.5, 0.5, 0.07, STEEL, 0.0), (-0.5, 0.44, 0.88, 0.5, 0.5, 0.96, STEEL, 0.0),
+                      (-0.5, 0.44, 0.0, -0.44, 0.5, 0.96, STEEL, 0.0), (0.44, 0.44, 0.0, 0.5, 0.5, 0.96, STEEL, 0.0),
+                      (0.30, 0.42, 0.40, 0.44, 0.52, 0.58, RACK, 0.0)]
+        + [(x - 0.015, 0.46, 0.07, x + 0.015, 0.49, 0.88, DARK, 0.0) for x in (-0.33, -0.22, -0.11, 0.0, 0.11, 0.22)],
         # The armory's racks. Pistols: a blue board with two rows of handguns on pegs and boxes of rounds on the shelf below.
         'prop-rack-a': [(-0.46, 0.10, 0.00, 0.46, 0.20, 1.00, '#3f5c8c'), (-0.46, -0.20, 0.00, 0.46, 0.20, 0.12, '#2f4568'), (-0.46, -0.10, 0.44, 0.46, 0.10, 0.48, '#2f4568')]
                        + [box for x in (-0.34, -0.12, 0.10, 0.32) for z in (0.58, 0.80) for box in ((x - 0.07, 0.06, z, x + 0.07, 0.10, z + 0.05, DARK, 0.0), (x + 0.02, 0.06, z - 0.08, x + 0.06, 0.10, z, DARK, 0.0))]

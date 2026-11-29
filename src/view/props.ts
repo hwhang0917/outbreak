@@ -5,7 +5,7 @@
 import { Color, Group, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Object3D, type BufferGeometry } from 'three'
 import { scatter } from './buildings.ts'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { H, K, O, W, type City } from '../sim/city.ts'
+import { H, K, O, W, cellGates, type City } from '../sim/city.ts'
 
 const urls = import.meta.glob<string>('../../assets/*.glb', { query: '?url', import: 'default', eager: true })
 
@@ -31,6 +31,12 @@ const DEBRIS_MAX = 20000
 const NOTHING = new Matrix4().makeScale(0, 0, 0)
 const SCORCHED = new Color(0.5, 0.47, 0.45), UNBURNT = new Color(1, 1, 1)
 const CELL_BARS = 'cell-bars'
+const CELL_GATE = 'cell-gate'
+// A cage's gate swings open this far (radians) on the hinge at one end of its edge, this much of the way a paint.
+const GATE_OPEN = 1.9
+const GATE_SWING = 0.2
+// The hinge, in the bars' own space: the end of the north edge of the cell.
+const GATE_HINGE = [-0.5, 0, -0.47] as const
 // The model's bars run along the north edge of its cell; so many quarter turns bring them to each other edge.
 const BAR_SIDES = [[-W, 0], [-1, 1], [W, 2], [1, 3]] as const
 // A cell's number, stirred, picks which variant of a piece of furniture stands on it.
@@ -48,7 +54,7 @@ export async function model(loader: GLTFLoader, name: string): Promise<BufferGeo
 }
 
 // The furniture as one group (hidden under the roofs from far off) and the lamps apart.
-export async function props(city: City): Promise<{ furniture: Group; lamps: InstancedMesh; wreck(cell: number): void; mend(cell: number): void; scorch(cell: number, burnt: boolean): void; stand(cell: number): [InstancedMesh, number] | undefined }> {
+export async function props(city: City): Promise<{ furniture: Group; lamps: InstancedMesh; wreck(cell: number): void; mend(cell: number): void; scorch(cell: number, burnt: boolean): void; gate(k: number, open: boolean, broken: boolean): void; stand(cell: number): [InstancedMesh, number] | undefined }> {
   const loader = new GLTFLoader()
   const material = new MeshLambertMaterial({ vertexColors: true })
   const at = new Object3D()
@@ -85,12 +91,35 @@ export async function props(city: City): Promise<{ furniture: Group; lamps: Inst
   }
   const furniture = new Group()
   for (const [name, cells] of byModel) furniture.add(place(await model(loader, name), cells))
-  // The bars of the holding cells: a length of them on every edge of a cell that is the block's edge.
+  // The bars of the holding cells: a length of them on every edge of a cell that is the block's edge, but where its gate is.
+  const gateways = cellGates(city)
   const edges: [number, number][] = []
   for (let c = 0; c < W * H; c++) {
     if (city.obj[c] !== O.Cell) continue
-    BAR_SIDES.forEach(([side, turn]) => { if (city.obj[c + side] !== O.Cell) edges.push([c, turn]) })
+    BAR_SIDES.forEach(([side, turn]) => { if (city.obj[c + side] !== O.Cell && !gateways.some(g => g.inside === c && g.outside === c + side)) edges.push([c, turn]) })
   }
+  // The gates: bars of their own, hung at one end, swung by `gate` as someone goes through and gone once broken down.
+  const gates = new InstancedMesh(await model(loader, CELL_GATE), material, gateways.length)
+  const swung = new Float32Array(gateways.length).fill(-1), hung = new Matrix4(), turned = new Matrix4()
+  const gate = (k: number, open: boolean, broken: boolean): void => {
+    const want = broken ? -1 : open ? 1 : 0
+    if (swung[k] === want) return
+    // Broken or just mended it is set at once; else it swings.
+    swung[k] = want < 0 || swung[k] < 0 ? want : swung[k] + Math.sign(want - swung[k]) * Math.min(GATE_SWING, Math.abs(want - swung[k]))
+    const { inside, outside } = gateways[k]
+    const turn = BAR_SIDES.find(([side]) => side === outside - inside)![1]
+    at.position.set(inside % W + 0.5, 0, Math.floor(inside / W) + 0.5)
+    at.rotation.set(0, turn * Math.PI / 2, 0)
+    at.scale.setScalar(swung[k] < 0 ? 0 : 1)
+    at.updateMatrix()
+    at.scale.setScalar(1)
+    at.rotation.set(0, 0, 0)
+    // About the hinge: out to it, turned, and back.
+    hung.makeTranslation(...GATE_HINGE).multiply(turned.makeRotationY(Math.max(0, swung[k]) * GATE_OPEN)).multiply(turned.makeTranslation(-GATE_HINGE[0], -GATE_HINGE[1], -GATE_HINGE[2]))
+    gates.setMatrixAt(k, hung.premultiply(at.matrix))
+    gates.instanceMatrix.needsUpdate = true
+  }
+  gateways.forEach((_, k) => gate(k, false, false))
   const bars = new InstancedMesh(await model(loader, CELL_BARS), material, edges.length)
   edges.forEach(([c, turn], k) => {
     at.position.set(c % W + 0.5, 0, Math.floor(c / W) + 0.5)
@@ -99,7 +128,7 @@ export async function props(city: City): Promise<{ furniture: Group; lamps: Inst
     bars.setMatrixAt(k, at.matrix)
   })
   at.rotation.set(0, 0, 0)
-  furniture.add(bars)
+  furniture.add(bars, gates)
   // Broken furniture: the thing itself is shrunk to nothing, and a heap of debris, turned by its cell, stands in its place.
   const heaps = scatter(await model(loader, DEBRIS_MODEL), material, DEBRIS_MAX)
   furniture.add(heaps.mesh)
@@ -137,5 +166,5 @@ export async function props(city: City): Promise<{ furniture: Group; lamps: Inst
     stand[0].setColorAt(stand[1], burnt ? SCORCHED : UNBURNT)
     stand[0].instanceColor!.needsUpdate = true
   }
-  return { furniture, lamps, wreck, mend, scorch, stand: c => stands.get(c) }
+  return { furniture, lamps, wreck, mend, scorch, stand: c => stands.get(c), gate }
 }

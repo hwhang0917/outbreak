@@ -30,3 +30,26 @@ test('a walker gets from anywhere to anywhere, a cell at a time and through no w
     }
   }
 })
+
+test('into a block of holding cells and out again is only by its gate, never through the bars', () => {
+  const city = generate(1)
+  const route = createRoute(city)
+  const crowd = new Uint16Array(W * H)
+  assert.ok(route.gates.length > 0, 'the city has cells, and they have gates')
+  for (const gate of route.gates) {
+    const k = route.cage[gate.inside]
+    const room = city.rooms[city.id[gate.inside]]
+    const cells = [...city.tile.keys()].filter(c => route.cage[c] === k)
+    const far = cells.reduce((a, b) => Math.abs(a - gate.inside) >= Math.abs(b - gate.inside) ? a : b)
+    const street = city.buildings[room.building].anchor
+    for (const [from, to] of [[street, far], [far, street]]) {
+      let c = from, steps = 0
+      while (c !== to) {
+        const n = hop(route, crowd, c, to)
+        if (route.cage[n] !== route.cage[c]) assert.deepEqual([c, n].sort(), [gate.inside, gate.outside].sort(), `through the bars at ${c}`)
+        c = n
+        assert.ok(++steps < STEPS_MAX)
+      }
+    }
+  }
+})

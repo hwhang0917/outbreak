@@ -210,6 +210,32 @@ export type City = {
 }
 
 export const cell = (x: number, y: number): number => y * W + x
+
+// Not in the spec: a block of holding cells is a cage with one gate. The gate of each room's block: the cell of the
+// block just inside it and the floor cell just outside, on the edge of the block nearest one of the room's doors.
+export type Gate = { inside: number; outside: number }
+export function cellGates(city: City): Gate[] {
+  const { tile, id, obj, rooms } = city
+  const gates: Gate[] = []
+  rooms.forEach((room, r) => {
+    let best: Gate | null = null, least = Infinity
+    for (let y = room.y; y < room.y + room.h; y++) for (let x = room.x; x < room.x + room.w; x++) {
+      const c = y * W + x
+      if (obj[c] !== O.Cell) continue
+      for (const side of [-W, -1, W, 1]) {
+        const out = c + side
+        if (tile[out] !== T.Floor || id[out] !== r || obj[out] === O.Cell) continue
+        const ox = out % W, oy = Math.floor(out / W)
+        // To the nearest door of the room; with none known, to its middle.
+        let far = room.doors.length ? Infinity : Math.abs(ox - room.x - (room.w >> 1)) + Math.abs(oy - room.y - (room.h >> 1))
+        for (const d of room.doors) far = Math.min(far, Math.abs(ox - d % W) + Math.abs(oy - Math.floor(d / W)))
+        if (far < least) { least = far; best = { inside: c, outside: out } }
+      }
+    }
+    if (best) gates.push(best)
+  })
+  return gates
+}
 export const isDoor = (t: number): boolean => t === T.DoorClosed || t === T.DoorOpen || t === T.DoorBroken
 
 export function zoneAt(city: { cx: number; cy: number }, x: number, y: number): number {

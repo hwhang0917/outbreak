@@ -5,7 +5,7 @@ import { AdditiveBlending, BoxGeometry, CanvasTexture, CircleGeometry, ConeGeome
 import { H, O, PALETTE, T, W, isDoor, isOpenLot, type City } from '../sim/city.ts'
 import { CONVOY_N, VEHICLE } from '../sim/army.ts'
 import { A, ACT, CAUSE, WALL_HP, hourOf, lightLevel, type Sim } from '../sim/sim.ts'
-import { WINDOW_HP } from '../sim/zombie.ts'
+import { GATE_HP, WINDOW_HP } from '../sim/zombie.ts'
 import { TILE, cameraSide, type View } from './iso.ts'
 import { buildings, scatter } from './buildings.ts'
 import { props } from './props.ts'
@@ -176,7 +176,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
   // How far a wall or a window is to giving way under the zombies' blows, from 0 to 1.
   const worn = (c: number): number => city.tile[c] === T.Wall ? sim.hp[c] / (city.window[c] ? WINDOW_HP : WALL_HP) : 0
   const pounded = new Set<number>()
-  const { furniture, lamps, wreck, mend, scorch, stand } = await props(city)
+  const { furniture, lamps, wreck, mend, scorch, stand, gate: swingGate } = await props(city)
   const folk = await people(sim)
   const outdoors = await openLand(sim)
   // Shots and extinguisher jets: lines from one cell to another, a few ticks each.
@@ -442,6 +442,8 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       furniture.visible = !roofs.visible
       for (const c of sim.changed) { setCell(c); relight(c); if (city.obj[c] === O.Debris) wreck(c); else mend(c); soot(c); strain(c, worn(c)); outdoors.scorch(c) }
       swing()
+      // The gates of the cells: open while anyone stands in one, gone once the zombies have it down.
+      sim.route.gates.forEach(({ inside, outside }, k) => swingGate(k, sim.crowd[inside] + sim.crowd[outside] > 0, sim.hp[inside] >= GATE_HP))
       // What the zombies are pounding at: a door shakes under it, a wall or a window cracks further.
       pounded.clear()
       for (let i = 0; i < sim.n; i++) if (sim.kind[i] === A.Zombie && sim.act[i] === ACT.Smash && sim.mark[i] !== sim.pos[i]) pounded.add(sim.mark[i])

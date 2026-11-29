@@ -2,7 +2,7 @@
 // cell one is going to, the next cell. Within a room straight to a door, between the
 // rooms of a building along its door tree, out of doors along the street segments.
 
-import { H, NONE, T, W, isDoor, isOpenLot, type City } from './city.ts'
+import { H, NONE, O, T, W, cellGates, isDoor, isOpenLot, type City, type Gate } from './city.ts'
 
 // An occupied door costs this many cells extra when a room's doors are compared.
 export const DOOR_BUSY = 6
@@ -18,6 +18,11 @@ export type Route = {
   depth: Uint8Array
   // Per ground or field cell: the neighbour one step nearer a street.
   toStreet: Int32Array
+  // The holding cells' gates; and per cell, the gate (its place in the list, plus one) of the cage the cell is in, or 0.
+  gates: Gate[]
+  cage: Int32Array
+  // Per room: whether it holds a cage.
+  caged: Uint8Array
 }
 
 export function createRoute(city: City): Route {
@@ -79,7 +84,14 @@ export function createRoute(city: City): Route {
     if (through < dist[a * n + b]) { dist[a * n + b] = through; next[a * n + b] = next[a * n + k] }
   }
 
-  return { city, next, up, depth, toStreet }
+  const gates = cellGates(city)
+  const cage = new Int32Array(W * H), caged = new Uint8Array(rooms.length)
+  gates.forEach(({ inside }, k) => {
+    const room = rooms[id[inside]]
+    caged[id[inside]] = 1
+    for (let y = room.y; y < room.y + room.h; y++) for (let x = room.x; x < room.x + room.w; x++) if (city.obj[y * W + x] === O.Cell) cage[y * W + x] = k + 1
+  })
+  return { city, next, up, depth, toStreet, gates, cage, caged }
 }
 
 // The cell on the far side of door d from room r, or NONE when d is no door of r.
@@ -127,6 +139,33 @@ function exit(route: Route, crowd: Uint16Array, r: number, to: number, from: num
   return best
 }
 
+// In a room with a cage nobody walks through the bars: the step from c is the next on the shortest way to where the
+// walker is bound in the room (`goal`: a cell of it, or the door out of it), round the cage or through its gate. Found
+// by flooding the room out from the goal till it reaches the walker; such a room is small, and few cross one. (Every
+// step there is found so: going straight where the way was clear and round only at the bars, a walker could be sent
+// back and forth along the cage for ever.) `n` is the step straight at the goal, taken where there is no cage.
+function barred(route: Route, c: number, n: number, goal: number): number {
+  const { cage, gates } = route
+  const { tile, id } = route.city
+  if (!route.caged[id[c]] || c === goal) return n
+  const room = id[c], seen = new Set([goal]), reach = [goal]
+  for (let q = 0; q < reach.length; q++) {
+    const at = reach[q]
+    for (const next of [at - 1, at + 1, at - W, at + W]) {
+      if (seen.has(next) || tile[next] !== T.Floor || id[next] !== room) continue
+      if (cage[next] !== cage[at]) {
+        const gate = gates[(cage[next] || cage[at]) - 1]
+        if (!((at === gate.inside && next === gate.outside) || (at === gate.outside && next === gate.inside))) continue
+      }
+      if (next === c) return at
+      seen.add(next)
+      reach.push(next)
+    }
+  }
+  // No way round (a cage with no gate): through the bars after all, as before there were any.
+  return n
+}
+
 // The next cell from c on the way to t, or c itself when there is no step to take.
 export function hop(route: Route, crowd: Uint16Array, c: number, t: number): number {
   const { tile, id, rooms, buildings, segs } = route.city
@@ -142,7 +181,10 @@ export function hop(route: Route, crowd: Uint16Array, c: number, t: number): num
     const r = deepA ? ra : rb
     return to === r || exit(route, crowd, r, to, c) !== c ? (deepA ? a : b) : (deepA ? b : a)
   }
-  if (tile[c] === T.Floor) return toward(tile, c, id[c] === to ? t : exit(route, crowd, id[c], to, c), T.Floor)
+  if (tile[c] === T.Floor) {
+    const goal = id[c] === to ? t : exit(route, crowd, id[c], to, c)
+    return barred(route, c, toward(tile, c, goal, T.Floor), goal)
+  }
   if (tile[c] === T.Field && id[c] === to) return toward(tile, c, t, T.Field)
 
   // Out of doors. The street cell to make for (the gate), and from it the way in: the
