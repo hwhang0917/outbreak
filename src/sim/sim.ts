@@ -239,13 +239,14 @@ function populate(sim: Sim, ask: number): void {
     }
     return desks.get(r)!
   }
-  const hire = (i: number, kind: number): void => {
+  const hire = (i: number, kind: number, all = false): void => {
     const list = byKind.get(kind)
     if (!list) return
     const h = rooms[sim.home[i]]
     let best = NONE, least = Infinity
-    for (let k = 0; k < WORK_CANDIDATES; k++) {
-      const r = list[Math.floor(rng() * list.length)], room = rooms[r]
+    // A few places drawn at random, as the spec has it; `all` looks at every one, for someone those turned away.
+    for (let k = 0; k < (all ? list.length : WORK_CANDIDATES); k++) {
+      const r = all ? list[k] : list[Math.floor(rng() * list.length)], room = rooms[r]
       // A shop, a café or a restaurant takes far fewer hands for its floor than an office or a field: they were standing in each other's way.
       // An office or a college has a place for every desk and no more: the rest stood about in a knot.
       const places = kind === K.Senior ? NURSES_PER_ROOM : DESKED.has(kind) ? Math.max(1, desksIn(r)) : VENUES.has(kind) ? Math.max(VENUE_STAFF_MIN, Math.floor(room.cells / VENUE_CELLS)) : Math.floor(room.cells / CAPACITY_CELLS)
@@ -276,7 +277,12 @@ function populate(sim: Sim, ask: number): void {
   for (const i of workers) {
     if (sim.work[i] !== NONE) continue
     const kind = pick(rng, WORK_ODDS[buildings[rooms[sim.home[i]].building].zone])
-    if (kind !== NONE) hire(i, kind)
+    if (kind === NONE) continue
+    hire(i, kind)
+    // Not in the spec: with desks and counters now rationed, the three places drawn are often full. Rather than no job
+    // at all, anywhere of that kind with room, and failing that the fields, which always want hands and feed the city.
+    if (sim.work[i] === NONE) hire(i, kind, true)
+    if (sim.work[i] === NONE && kind !== K.Farm) hire(i, K.Farm, true)
   }
   for (const i of students) hire(i, K.College)
 
