@@ -95,6 +95,26 @@ function armoryOf(city: City, b: Building): number {
   const inner = b.rooms.filter(q => !city.rooms[q].doors.some(d => b.doors.includes(d)))
   return (inner.length ? inner : b.rooms).reduce((p, q) => city.rooms[q].cells < city.rooms[p].cells ? q : p)
 }
+// The armory is a secure room: no door of it opens on the street. Where every room of the station does, the smallest
+// that can also be reached from inside has its street doors walled up, as long as the station keeps another way in.
+// (A station that is one room has no armory to secure.) Its walls get no windows either: see glaze.
+function secure(city: City): void {
+  const b = city.buildings.find(q => q.kind === K.Station)
+  if (!b || b.rooms.length < 2) return
+  const outer = (q: number): number[] => city.rooms[q].doors.filter(d => b.doors.includes(d))
+  if (b.rooms.some(q => !outer(q).length)) return
+  const within = b.rooms.filter(q => city.rooms[q].doors.length > outer(q).length && outer(q).length < b.doors.length)
+  if (!within.length) return
+  const room = within.reduce((p, q) => city.rooms[q].cells < city.rooms[p].cells ? q : p)
+  for (const d of outer(room)) {
+    const k = b.doors.indexOf(d)
+    b.doors.splice(k, 1)
+    b.gates.splice(k, 1)
+    city.rooms[room].doors.splice(city.rooms[room].doors.indexOf(d), 1)
+    city.tile[d] = T.Wall
+  }
+  b.anchor = b.gates[0]
+}
 // What a room of each kind holds (spec §1.4): one of each `one`, corner-first, then
 // the `many` on their pattern. The spec fixes the kinds and the staggered wards; the
 // other patterns are this port's.
@@ -232,6 +252,7 @@ export function generate(seed: number, people: number = PEOPLE): City {
   civic(plans)
   for (const p of plans) build(city, rng, p)
   city.wealth = new Uint8Array(city.rooms.length)
+  secure(city)
   furnish(city)
   glaze(city)
 
@@ -524,8 +545,12 @@ const WINDOW_MIX = 0x9e3779b1
 function glaze(city: City): void {
   const { tile } = city
   const outdoors = (c: number): boolean => tile[c] === T.Street || tile[c] === T.Ground || tile[c] === T.Field
+  // The armory has no windows: a window is a way in.
+  const station = city.buildings.find(b => b.kind === K.Station)
+  const vault = station && station.rooms.length > 1 ? armoryOf(city, station) : NONE
+  const guarded = (c: number): boolean => [c - 1, c + 1, c - W, c + W].some(n => tile[n] === T.Floor && city.id[n] === vault)
   for (let c = W; c < W * H - W; c++) {
-    if (tile[c] !== T.Wall || (Math.imul(c, WINDOW_MIX) >>> 16) % WINDOW_EVERY) continue
+    if (tile[c] !== T.Wall || (Math.imul(c, WINDOW_MIX) >>> 16) % WINDOW_EVERY || guarded(c)) continue
     if ((tile[c - W] === T.Floor && outdoors(c + W)) || (tile[c + W] === T.Floor && outdoors(c - W))) city.window[c] = 1
     else if ((tile[c - 1] === T.Floor && outdoors(c + 1)) || (tile[c + 1] === T.Floor && outdoors(c - 1))) city.window[c] = 2
   }

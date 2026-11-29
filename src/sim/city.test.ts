@@ -93,6 +93,13 @@ test('every room has the furniture of its kind, on floor cells, and the station 
     const city = generate(seed)
     const armory = city.id[city.obj.indexOf(O.Rack)]
     // Every rack is in the one room, the armory.
+    // And where the armory is a room of its own, no door or window of it gives on the street.
+    const station = city.buildings.find(b => b.kind === K.Station)!
+    if (station.rooms.length > 1) {
+      assert.ok(!city.rooms[armory].doors.some(d => station.doors.includes(d)), `the armory opens on the street on seed ${seed}`)
+      city.window.forEach((w, c) => { if (w) assert.ok(![c - 1, c + 1, c - W, c + W].some(n => city.tile[n] === T.Floor && city.id[n] === armory), `a window on the armory on seed ${seed}`) })
+      assert.ok(station.doors.length > 0)
+    }
     city.obj.forEach((o, c) => { if (o === O.Rack) assert.equal(city.id[c], armory, `seed ${seed}`) })
     // The services each have a front desk; the hospital has its wards and the fire station somewhere to sit at a desk.
     const somewhere = (kind: number, o: number): boolean => city.obj.some((x, c) => x === o && city.tile[c] === T.Floor && city.rooms[city.id[c]].kind === kind)
