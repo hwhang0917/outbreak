@@ -337,6 +337,8 @@
     dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     /* The New Game window keeps its size whichever language it is read in: a set width, and lines of a set height
        however tall the face. */
+    #small { width: 320px; box-sizing: border-box; }
+    #small p { margin-top: 10px; line-height: 1.5; }
     #setup { width: 430px; box-sizing: border-box; overflow-x: hidden; }
     dialog form { margin: 0; }
     #setup label, #setup button, #setup input, #setup output { line-height: 20px; }
@@ -541,6 +543,13 @@
     <div id="end-text"></div>
     <button id="report-open" type="button" data-i18n>See the report</button>
   </div>
+  <dialog id="small">
+    <form method="dialog">
+      <h1 data-i18n>Made for a PC</h1>
+      <p data-i18n>Outbreak needs a keyboard, a mouse and a large screen. On a phone its windows and controls will not fit.</p>
+      <div class="row" style="margin-top: 16px"><button style="flex: 1" data-i18n>Try anyway</button></div>
+    </form>
+  </dialog>
   <dialog id="setup">
     <form method="dialog">
       <button id="setup-resume" type="button" hidden></button>

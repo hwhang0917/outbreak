@@ -18,7 +18,7 @@ import { place, seedOutbreak } from './sim/zombie.ts'
 import { SIZE } from './sim/size.ts'
 import { DEFAULT_SIZE, MAP_SIZES, type MapSize } from './sim/sizes.ts'
 import { pendingStart, requestStart, type Start } from './store.ts'
-import { dropGame, keepGame, keptGame, keptNote, loadOptions, saveOptions } from './store.ts'
+import { allowSmall, dropGame, keepGame, keptGame, keptNote, loadOptions, saveOptions, smallAllowed } from './store.ts'
 import { restore, snapshot, type Save } from './sim/save.ts'
 import { getLanguage, setLanguage, t, translatePage, type Language, detailText, headlineText, postText } from './i18n.ts'
 import license from '../LICENSE?raw'
@@ -66,6 +66,9 @@ const SHOTGUN_COLOUR = '#d77a2f'
 const HOUSEHOLD_BAR = 10
 // How long a warning stays on the screen.
 const TOAST_MS = 3000
+// A phone or a small tablet: touch only, with nothing to hover with, and a narrow screen. A touchscreen laptop and
+// a small window on a desktop are neither.
+const SMALL_SCREEN = '(hover: none) and (pointer: coarse) and (max-width: 900px)'
 // How often the game is put away while it runs; it is also put away as the page is hidden or left.
 const AUTOSAVE_MS = 30_000
 // The zoom a new game opens at, and the step of the population slider.
@@ -290,6 +293,13 @@ menuButton.onclick = () => showMenu(menu.hasAttribute('hidden'))
 addEventListener('pointerdown', e => { if (!menu.hasAttribute('hidden') && !menu.contains(e.target as Node) && !menuButton.contains(e.target as Node)) showMenu(false) })
 $('menu-new').onclick = () => { showMenu(false); newGame() }
 
+// The game is made for a keyboard, a mouse and a wide screen: a phone is told so once, and may go on anyway.
+if (matchMedia(SMALL_SCREEN).matches && !smallAllowed()) {
+  const note = $<HTMLDialogElement>('small')
+  note.showModal()
+  await new Promise(done => note.addEventListener('close', done, { once: true }))
+  allowSmall()
+}
 const asked = pendingStart(true)
 if (asked) start(asked)
 else { newGame(); preload() }

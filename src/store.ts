@@ -6,6 +6,7 @@ import { DEFAULT_SIZE, MAP_SIZES, type MapSize } from './sim/sizes.ts'
 
 const START_KEY = 'outbreak.start'
 const OPTIONS_KEY = 'outbreak.options'
+const SMALL_KEY = 'outbreak.small'
 // The game put away: a note of what it is, small enough to read before anything loads, and the game itself in a
 // database of its own, since a big city's arrays are more than local storage will hold.
 const KEPT_KEY = 'outbreak.kept'
@@ -71,4 +72,7 @@ export function dropGame(): void {
   try { localStorage.removeItem(KEPT_KEY) } catch { /* nothing to remove */ }
   slot('readwrite', store => store.delete(KEPT_SLOT)).catch(() => { /* nothing to remove */ })
 }
+// Whether the player has been told the game is made for a PC and chose to go on: asked once, not at every load.
+export const smallAllowed = (): boolean => read<boolean>(() => localStorage, SMALL_KEY) === true
+export const allowSmall = (): void => write(() => localStorage, SMALL_KEY, true)
 export { DEFAULT_SIZE }
