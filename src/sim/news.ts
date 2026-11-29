@@ -2,6 +2,7 @@
 // issue one headline, the first that applies in the order below. It also keeps the hourly
 // counts the report draws.
 
+import { K, T } from './city.ts'
 import { DANGER_NAME } from './police.ts'
 import { hash } from './rng.ts'
 import { CAUSE, EV, TICKS_PER_HOUR, type Sim } from './state.ts'
@@ -41,6 +42,8 @@ const STORIES: [string[], string][] = [
   [['Rifle stolen from the police armory overnight'], 'A thief slipped past the desk while the station slept. The weapon has not been recovered.'],
   [['Heart attack toll reaches {0}'], 'Medics say they are reaching collapses too late. Call as soon as someone falls.'],
   [['Fire claims a life: toll now {0}'], 'The brigade could not reach everyone in time. Leave a burning building at once.'],
+  [['Park on fire: trees go up in flames', 'Fire sweeps the park; brigade called to the green'], 'The grass and the trees caught within minutes. Residents are asked to keep off the green until the brigade has it out.'],
+  [['Fields ablaze: fire sweeps through a farm', 'Crop fire: smoke rises over the farmland'], 'The fire ran from row to row through the standing crop. Farm hands got out to the road; the field will have to be dug over and sown again.'],
   [['Fire breaks out; brigade called', 'Blaze reported: engines on their way', 'Smoke over the rooftops as fire takes hold'], 'Firefighters are on their way. Neighbours have gathered outside to watch.'],
   [['Police make {0} arrests in an hour'], 'The holding cells are filling up. Those caught face days in the prison.'],
   [['Looting spreads across the city', 'Shops stripped as looters roam', 'Break-ins reported in every district'], 'Unstaffed shops and empty homes are being emptied. Police say they cannot be everywhere.'],
@@ -187,7 +190,14 @@ export function look(desk: Desk, sim: Sim): string | null {
   else if (d(EV.Heist)) text = 'Rifle stolen from the police armory overnight'
   else if (died(CAUSE.Heart)) text = set('Heart attack toll reaches {0}', sim.toll[CAUSE.Heart])
   else if (died(CAUSE.Burned)) text = set('Fire claims a life: toll now {0}', sim.toll[CAUSE.Burned])
-  else if (d(EV.Blaze)) text = pick('Fire breaks out; brigade called', 'Blaze reported: engines on their way', 'Smoke over the rooftops as fire takes hold')
+  else if (d(EV.Blaze)) {
+    // By where it still burns: a farm's crop and a park are stories of their own.
+    const { tile, id, rooms } = sim.city
+    const open = sim.blaze.find(c => tile[c] === T.Field)
+    text = open === undefined ? pick('Fire breaks out; brigade called', 'Blaze reported: engines on their way', 'Smoke over the rooftops as fire takes hold')
+      : rooms[id[open]].kind === K.Park ? pick('Park on fire: trees go up in flames', 'Fire sweeps the park; brigade called to the green')
+        : pick('Fields ablaze: fire sweeps through a farm', 'Crop fire: smoke rises over the farmland')
+  }
   else if (d(EV.Arrested) >= WORTH.arrests) text = set('Police make {0} arrests in an hour', d(EV.Arrested))
   else if (d(EV.Loot) + d(EV.Looted) >= WORTH.loots) text = pick('Looting spreads across the city', 'Shops stripped as looters roam', 'Break-ins reported in every district')
   else if (d(EV.Shot) >= WORTH.shots) text = set('Police fire {0} shots in an hour', d(EV.Shot))

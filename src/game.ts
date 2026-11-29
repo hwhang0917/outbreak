@@ -765,6 +765,8 @@ async function start(asked: Start): Promise<void> {
     if (words[state]) return t(words[state])
     if (state === S.Idle && sim.act[i] === ACT.Dine) return t('Eating out.')
     if (state === S.Idle && sim.act[i] === ACT.Cook) return t('Cooking.')
+    if (state === S.Idle && sim.act[i] === ACT.Dirt) return t('Spreading new earth on burnt ground.')
+    if (state === S.Idle && sim.act[i] === ACT.Plow) return t('Ploughing.')
     if (sim.act[i] === ACT.Serve) return t('Waiting at table.')
     if (sim.cup[i] > 0 && state === S.Idle) return t('Drinking a coffee.')
     if (asleep(sim, i)) return t(sim.city.obj[sim.pos[i]] === O.Bed ? 'Asleep in bed.' : 'Asleep on the floor.')

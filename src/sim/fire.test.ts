@@ -2,9 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { K, O, T, W, generate } from './city.ts'
 import { empty, put, run, stretch, until } from './kit.ts'
-import { A, CAUSE, EV, S, createSim, setTile, spot } from './sim.ts'
+import { A, ACT, CAUSE, EV, S, SOIL, createSim, setTile, spot } from './sim.ts'
 import { BURN_TICKS, FIRE_EVERY, FUEL_CROP, FUEL_FLOOR, FUEL_WALL, buildingOf, catchFire, douse, ignite } from './fire.ts'
-import { isCropCell } from './life.ts'
+import { chores, isCropCell } from './life.ts'
 import { DOWN_TICKS } from './medic.ts'
 
 // A die that never comes up, and one that lights whatever is of the same building (walls
@@ -161,4 +161,25 @@ test('a farm hand in a field that burns runs out of it to the street', () => {
   run(sim, 8)
   assert.equal(sim.state[hand], S.Flee)
   assert.equal(city.tile[sim.target[hand]], T.Street)
+})
+
+test('a farm hand brings a burnt cell back a stage a visit: new earth, the plough, then sown where a row runs', () => {
+  const sim = empty()
+  const { city } = sim
+  const farm = city.rooms.findIndex(r => r.kind === K.Farm)
+  const field = [...city.tile.keys()].filter(c => city.tile[c] === T.Field && city.id[c] === farm)
+  const row = field.find(c => isCropCell(c))!
+  sim.soil[row] = SOIL.Burnt
+  const hand = put(sim, A.Civ, row, S.Idle)
+  sim.work[hand] = farm
+  const acts: number[] = []
+  for (const want of [SOIL.Dirt, SOIL.Plowed, SOIL.Good]) {
+    sim.act[hand] = ACT.None
+    assert.equal(chores(sim, hand), false)
+    assert.equal(sim.soil[row], want)
+    acts.push(sim.act[hand])
+  }
+  assert.deepEqual(acts, [ACT.Dirt, ACT.Plow, ACT.Seed])
+  assert.equal(sim.crop[row], 1, 'sown')
+  assert.equal(city.base[row], sim.ground[row], 'and the colour of soil again')
 })

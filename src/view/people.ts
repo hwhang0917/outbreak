@@ -147,6 +147,9 @@ const SIP_Y = 0.3
 // What a working hand holds, by what it is doing: its size, where it hangs from, and its colour.
 const TOOL: Partial<Record<number, [readonly number[], readonly number[], [number, number, number]]>> = {
   [ACT.Water]: [[0.14, 0.14, 0.1], [0.2, 0.42, 0.16], rgb('#5f8fb5')],
+  // A shovel's and a hoe's handle, held out in front and worked into the ground.
+  [ACT.Dirt]: [[0.035, 0.6, 0.035], [0.1, 0.5, 0.2], rgb('#8a6a44')],
+  [ACT.Plow]: [[0.035, 0.6, 0.035], [0.1, 0.5, 0.2], rgb('#6b5236')],
   [ACT.Watch]: [[0.07, 0.11, 0.02], [0.15, 0.7, 0.2], rgb('#15151a')],
   [ACT.Serve]: [[0.26, 0.025, 0.2], [-0.17, 0.5, 0.26], rgb('#c9ccd2')],
   [CUP]: [[0.055, 0.085, 0.055], [0.17, 0.4, 0.24], rgb('#f4f1e6')],
@@ -497,6 +500,17 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
             nod = 0.45
             if (act === ACT.Seed) { right = -0.9 + beat * 0.4; left = -0.3 }
             else { left = -0.8 + beat * 0.5; right = -0.8 - beat * 0.5 }
+          }
+          // Spreading new earth and ploughing it: standing bent to it, both hands on a long handle, driven down into the
+          // ground and drawn back; the plough's stroke is the longer.
+          else if (act === ACT.Dirt || act === ACT.Plow) {
+            const reach = act === ACT.Plow ? 0.55 : 0.3
+            lean = 0.4 + beat * 0.12
+            right = left = -0.95 + beat * reach
+            wield = -0.5 + beat * reach
+            legs = -0.2
+            other = 0.25
+            nod = 0.35
           }
           // The can tipped over the plant.
           else if (act === ACT.Water) { right = -1.1; wield = -0.9 + beat * 0.15; lean = 0.15 }

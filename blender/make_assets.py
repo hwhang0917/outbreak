@@ -120,6 +120,8 @@ WALL_FOOT = '#3d3d46'
 WALL_TOP = '#74747f'
 DOOR_DEAD = '#3a2412'
 SOIL = '#5c4326'
+EARTH = '#9a7850'
+EARTH_DARK = '#3f2c1a'
 LEAF = '#5fae3f'
 LEAF_DARK = '#3d7d2c'
 GOLD = '#e0b83a'
@@ -357,6 +359,11 @@ def variants():
                  (-0.34, -0.34, 1.10, 0.34, 0.34, 1.60, LEAF, 0.14), (-0.20, -0.20, 1.52, 0.20, 0.20, 1.86, LEAF, 0.1)],
         'bench': [(-0.42, -0.14, 0.20, 0.42, 0.14, 0.25, WOOD_LIGHT), (-0.42, 0.10, 0.25, 0.42, 0.14, 0.50, WOOD_LIGHT),
                   (-0.38, -0.12, 0.0, -0.32, 0.12, 0.20, DARK), (0.32, -0.12, 0.0, 0.38, 0.12, 0.20, DARK)],
+        # A burnt field being brought back: heaps of new earth tipped on it, and then that earth ploughed into ridges.
+        'soil-dirt': [(-0.34, -0.30, 0.0, 0.02, 0.06, 0.10, EARTH, 0.04), (-0.04, -0.10, 0.0, 0.36, 0.30, 0.14, EARTH, 0.05),
+                      (-0.22, 0.08, 0.0, 0.10, 0.38, 0.08, EARTH_DARK, 0.03), (0.10, -0.38, 0.0, 0.34, -0.14, 0.07, EARTH_DARK, 0.03)],
+        'soil-plowed': [(-0.42, -0.48, 0.0, -0.22, 0.48, 0.07, EARTH_DARK, 0.03), (-0.10, -0.48, 0.0, 0.10, 0.48, 0.07, EARTH_DARK, 0.03),
+                        (0.22, -0.48, 0.0, 0.42, 0.48, 0.07, EARTH_DARK, 0.03)],
         # A field's scarecrow: a post and a crossbar in an old red shirt, straw at the cuffs and the waist, a sack for a
         # head and a hat on it.
         'scarecrow': [(-0.03, -0.03, 0.0, 0.03, 0.03, 1.0, WOOD), (-0.42, -0.025, 0.74, 0.42, 0.025, 0.79, WOOD),

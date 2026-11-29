@@ -110,7 +110,7 @@ export function createSim(city: City, { hour = START_HOUR, police = POLICE, medi
     cure: new Float32Array(cap), burn: new Uint8Array(cap), hurt: new Uint8Array(cap), builder: new Uint8Array(cap),
     squad: new Uint8Array(cap), dread: new Uint8Array(cap), soldiers: 0, army: 0, trust: true, convoy: [],
     grace: new Int32Array(MAX_SQUADS), swept: new Int32Array(rooms),
-    fire: new Uint8Array(W * H), charred: new Uint8Array(W * H), broken: new Uint8Array(W * H), hose: new Uint8Array(W * H),
+    fire: new Uint8Array(W * H), charred: new Uint8Array(W * H), soil: new Uint8Array(W * H), broken: new Uint8Array(W * H), hose: new Uint8Array(W * H),
     roomFire: new Uint16Array(rooms), bFire: new Uint16Array(buckets), fireCalled: new Int32Array(buckets).fill(-CALL_EVERY),
     blaze: [], alarms: [], damage: [], sprays: [], firefighters: 0,
     body: new Int32Array(W * H), ground: city.base.slice(),

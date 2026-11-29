@@ -101,7 +101,9 @@ export const INMATES_MIN = 3
 export const MENACE_SHARE = [0.5, 0.85] as const
 export const MENACE_DAYS = [0, 5, 15, 40] as const
 export const MENACE_BREAK = [0, 0.002, 0.008, 0.02] as const
-export const ACT = { None: 0, Seed: 1, Water: 2, Harvest: 3, Restock: 4, Clean: 5, Watch: 6, Cook: 7, Serve: 8, Dine: 9, Copy: 10, Vend: 11, Smash: 12 } as const
+export const ACT = { None: 0, Seed: 1, Water: 2, Harvest: 3, Restock: 4, Clean: 5, Watch: 6, Cook: 7, Serve: 8, Dine: 9, Copy: 10, Vend: 11, Smash: 12, Dirt: 13, Plow: 14 } as const
+// What a burnt cell of a farm's field is on its way back to being soil: black, then spread with new earth, then ploughed.
+export const SOIL = { Good: 0, Burnt: 1, Dirt: 2, Plowed: 3 } as const
 // A crop's stages: bare soil, seeded, sprouting, grown, ripe.
 export const CROP_RIPE = 4
 export const TRIP = { None: 0, Browse: 1, Stroll: 2, Food: 3, Deliver: 4, Gawk: 5, Coffee: 6, Dine: 7 } as const
@@ -214,6 +216,8 @@ export type Sim = {
   // Fire: the fuel a burning cell has left (0 is cold), floors burnt out, and firefighters standing on the cell.
   fire: Uint8Array
   charred: Uint8Array
+  // Per cell of a farm's field: how far a burnt one has been brought back (SOIL).
+  soil: Uint8Array
   // What the debris on a cell was before it was broken (an O), for a builder to put back.
   broken: Uint8Array
   hose: Uint8Array

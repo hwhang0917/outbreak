@@ -7,7 +7,7 @@ import { hash, int } from './rng.ts'
 import { find, nearest } from './sense.ts'
 import { CALL_EVERY, advance, die, drop, emit, moveTo, roomAt, setTile, spot, turn } from './sim.ts'
 import {
-  A, AWARE_TICKS, BH, BLOCKED_REPLAN, BUCKET, BW, CAUSE, EV, TRIP, FORCE_AGE, HUNGRY, RANK_LINES, S, SCAN, SCARE_HOME, SIGHT, apart, bucketOf,
+  A, AWARE_TICKS, BH, BLOCKED_REPLAN, BUCKET, BW, CAUSE, EV, TRIP, FORCE_AGE, HUNGRY, RANK_LINES, S, SCAN, SCARE_HOME, SIGHT, SOIL, apart, bucketOf,
   inMap, type Sim,
 } from './state.ts'
 import { DOWN_TICKS, MEDIC_CLEAR, MEDIC_WAIT, ward } from './medic.ts'
@@ -72,7 +72,7 @@ const fuel = (sim: Sim, c: number): number => {
   const t = city.tile[c]
   if (t === T.Floor) return sim.charred[c] ? 0 : FUEL_FLOOR
   // A farm's field burns all over, the crop longest, till it is black (and can again once it is sown); burnt grass does not burn again.
-  if (t === T.Field && city.rooms[city.id[c]].kind === K.Farm) return city.base[c] === CHAR ? 0 : sim.crop[c] ? FUEL_CROP : FUEL_STUBBLE
+  if (t === T.Field && city.rooms[city.id[c]].kind === K.Farm) return sim.soil[c] ? 0 : sim.crop[c] ? FUEL_CROP : FUEL_STUBBLE
   if (t === T.Field) return sim.charred[c] ? 0 : FUEL_GRASS
   if (t === T.Ground) return sim.charred[c] || zoneAt(city, c % W, Math.floor(c / W)) === Z.Downtown ? 0 : FUEL_GRASS
   return t === T.Wall ? FUEL_WALL : t === T.DoorClosed || t === T.DoorOpen ? FUEL_DOOR : 0
@@ -115,6 +115,8 @@ export function burnTick(sim: Sim): void {
       // Open ground: from crop to crop and grass to grass, and from a burning wall or door to the grass beside it.
       if (isOpen(tile[n]) || isOpen(tile[c])) {
         if (!isOpen(tile[n]) || sim.fire[n] || sim.hose[n] || !fuel(sim, n)) continue
+        // One farm's fire stops at its boundary: the fields lie side by side, and without this one fire took most of a city's farmland.
+        if (tile[n] === T.Field && tile[c] === T.Field && city.id[n] !== city.id[c]) continue
         const lawn = tile[n] === T.Ground
         if (isOpen(tile[c]) ? rng() < (lawn ? SPREAD_LAWN_P : SPREAD_OPEN_P) : (tile[c] === T.Wall || isDoor(tile[c])) && rng() < (lawn ? WALL_TO_LAWN_P : SPREAD_P)) ignite(sim, n)
         continue
@@ -135,7 +137,7 @@ export function burnTick(sim: Sim): void {
     cold(sim, c)
     if (isOpen(tile[c])) {
       // The crop is gone and the ground black; grass stays burnt, a field is sown again. Nothing here for a builder.
-      if (tile[c] === T.Field && rooms[city.id[c]].kind === K.Farm) sim.crop[c] = 0
+      if (tile[c] === T.Field && rooms[city.id[c]].kind === K.Farm) { sim.crop[c] = 0; sim.soil[c] = SOIL.Burnt }
       else sim.charred[c] = 1
       base[c] = CHAR
       sim.repaint = true

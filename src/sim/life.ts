@@ -1,12 +1,12 @@
 // Daily bread (docs/spec.md §7.3–7.6, §7.10): the belly and the fridge, the shops and
 // the money, the crime that hunger and a few born to it bring, and the fright of seeing it.
 
-import { K, NONE, O, T, W } from './city.ts'
+import { K, NONE, O, T, W, pack } from './city.ts'
 import { hash, int } from './rng.ts'
 import { find, nearest, ray } from './sense.ts'
 import { die, emit, go, spot } from './sim.ts'
 import {
-  A, ACT, CROP_RIPE, TICKS_PER_HOUR, DAY_TICKS, BH, BUCKET, BW, CAUSE, EV, FOOD_FULL, HUNGRY, NEVER, S, SCAN, SCARE_HOME, SCARE_MAX, STARVING, TRIP, WITNESS_R, apart, dayOf,
+  A, ACT, CROP_RIPE, TICKS_PER_HOUR, DAY_TICKS, BH, BUCKET, BW, CAUSE, EV, FOOD_FULL, HUNGRY, NEVER, S, SCAN, SCARE_HOME, SCARE_MAX, SOIL, STARVING, TRIP, WITNESS_R, apart, dayOf,
   hourOf, isOld, type Sim,
 } from './state.ts'
 import { call, reach, spread, wait } from './police.ts'
@@ -343,6 +343,8 @@ export function lunch(sim: Sim, i: number): boolean {
 export const isCropCell = (c: number): boolean => c % W % 2 === 0
 // A farm hand looks this far for the next plant to tend; a shop hand moves on to another chore this often a poll.
 export const TEND_R = 4
+// The colours of a burnt field on its way back: new earth spread on it, and that earth ploughed.
+const NEW_EARTH = pack('#8a6a44'), PLOUGHED = pack('#4d3823')
 export const CHORE_P = 0.15
 // Not in the spec: the odds a poll that a clerk gets up for the copier or a drink, and that one there goes back; and how long the cup lasts.
 export const BREAK_P = 0.03
@@ -468,22 +470,40 @@ export function chores(sim: Sim, i: number): boolean {
     return false
   }
   if (room.kind !== K.Farm || tile[c] !== T.Field || id[c] !== work) return false
+  if (sim.soil[c] && sim.act[i] === ACT.None) {
+    // A burnt cell is brought back a stage a visit: new earth spread over the ash, the earth ploughed, and then
+    // it is soil again, sown at once where a row runs (the watering is the crop's own, as ever).
+    // The work reaches the cells round the one stood on that are at the same stage: a patch a visit, not a cell.
+    const stage = sim.soil[c]
+    sim.act[i] = stage === SOIL.Burnt ? ACT.Dirt : stage === SOIL.Dirt || !isCropCell(c) ? ACT.Plow : ACT.Seed
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const n = c + dy * W + dx
+      if (sim.soil[n] !== stage || tile[n] !== T.Field || id[n] !== work) continue
+      if (stage === SOIL.Burnt) { sim.soil[n] = SOIL.Dirt; sim.city.base[n] = NEW_EARTH }
+      else if (stage === SOIL.Dirt) { sim.soil[n] = SOIL.Plowed; sim.city.base[n] = PLOUGHED }
+      else {
+        sim.soil[n] = SOIL.Good
+        sim.city.base[n] = sim.ground[n]
+        if (isCropCell(n)) sim.crop[n] = 1
+      }
+      sim.changed.push(n)
+    }
+    sim.repaint = true
+    return false
+  }
   if (isCropCell(c) && sim.act[i] === ACT.None) {
     const stage = sim.crop[c]
-    if (stage === 0) {
-      sim.crop[c] = 1
-      sim.act[i] = ACT.Seed
-      // Sown again, a burnt field is soil once more: the plant's own cell and the ground either side of its row.
-      for (const n of [c, c - 1, c + 1]) {
-        if (sim.city.base[n] === sim.ground[n] || tile[n] !== T.Field || id[n] !== work) continue
-        sim.city.base[n] = sim.ground[n]
-        sim.repaint = true
-        sim.changed.push(n)
-      }
-    }
+    if (stage === 0) { sim.crop[c] = 1; sim.act[i] = ACT.Seed }
     else if (stage === CROP_RIPE) { sim.crop[c] = 0; sim.act[i] = ACT.Harvest }
     else { sim.crop[c]++; sim.act[i] = ACT.Water }
     return false
+  }
+  // Burnt ground near by comes first, between the rows as well as on them.
+  for (let k = 0; k < TEND_TRIES; k++) {
+    const x = c % W + int(sim.rng, [-TEND_R, TEND_R]), y = Math.floor(c / W) + int(sim.rng, [-TEND_R, TEND_R]), n = y * W + x
+    if (n === c || x < room.x || x >= room.x + room.w || y < room.y || y >= room.y + room.h || !sim.soil[n]) continue
+    go(sim, i, n)
+    return true
   }
   for (let k = 0; k < TEND_TRIES; k++) {
     const x = (c % W + int(sim.rng, [-TEND_R, TEND_R])) & ~1, y = Math.floor(c / W) + int(sim.rng, [-TEND_R, TEND_R]), n = y * W + x

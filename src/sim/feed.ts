@@ -87,7 +87,7 @@ const EV_FEEL: Partial<Record<number, keyof typeof EMOJI>> = {
 const MOOD_FEEL = { calm: 'plain', worried: 'afraid', doom: 'sad', rifles: 'armed' } as const
 const SEEN_FEEL = {
   zombieShot: 'watch', zombieStarved: 'watch', shot: 'afraid', gunned: 'angry', murdered: 'afraid', starved: 'sad', heart: 'sad', eaten: 'afraid',
-  burned: 'fire', body: 'sad', fire: 'fire', zombie: 'afraid',
+  burned: 'fire', body: 'sad', fire: 'fire', fieldFire: 'fire', parkFire: 'fire', zombie: 'afraid',
 } as const
 
 // What someone idle says of what they can see from where they stand: a body (by how it died), a fire, a zombie.
@@ -103,6 +103,9 @@ export const SEEN = {
   burned: ['a burnt body {where}. I can still smell it', 'someone did not get out of the fire {where}', 'all black. you cannot tell who it was {where}', 'the fire took someone {where}. the brigade was too late'],
   body: ['there is a body {where}. just lying there', 'nobody is collecting the dead {where}', 'saw my first body today {where}', 'someone put a blanket over the body {where}. it is too short'],
   fire: ['standing {where} watching a building burn', 'the heat {where} is unreal. stay back', 'windows popping {where}. the roof will go next', 'filmed the fire {where}. my hands smell of smoke', 'whose place is that burning {where}?', 'ash falling like snow {where}', 'the fire {where} is eating the whole block', 'you can feel it on your face from across the road {where}'],
+  // A fire in the open: a farm's crop, and a park.
+  fieldFire: ['the crop is on fire {where}. the whole field', 'a year of work going up in smoke {where}', 'the field is burning {where} and the wind is not helping', 'even the scarecrow is on fire {where}', 'fire running through the rows {where} faster than I can'],
+  parkFire: ['the park is on fire {where}. the trees are going up like matches', 'someone tell me why the park is burning {where}', 'our bench. the fire got our bench {where}', 'smoke over the green {where}. the grass is just gone'],
   zombie: ['one of them is right there {where}. it has not seen me', 'it walks wrong. you can tell from far off {where}', 'hiding {where}. I can hear it breathing. do they breathe?', 'watched one bump into a door for a minute {where}', 'they are slower than I thought and worse than I thought {where}', 'that was my bus driver {where}. it is not him any more', 'it is just standing {where}. swaying. waiting', 'it used to be the postman. I know that walk {where}'],
 } as const
 // How far off a body or a fire is noticed, how far a zombie, and how often what is seen is what gets posted.
@@ -124,13 +127,14 @@ function whereOf(sim: Sim, i: number): string {
 
 // The nearest thing in sight worth a post, as a key of SEEN, or null.
 function witness(sim: Sim, slot: number): keyof typeof SEEN | null {
+  const { tile, id, rooms } = sim.city
   const c = sim.pos[slot], cx = c % W, cy = Math.floor(c / W)
   let seen: keyof typeof SEEN | null = null, least = Infinity
   for (let y = Math.max(0, cy - SEE_R); y <= Math.min(H - 1, cy + SEE_R); y++) for (let x = Math.max(0, cx - SEE_R); x <= Math.min(W - 1, cx + SEE_R); x++) {
     const n = y * W + x, far = (x - cx) ** 2 + (y - cy) ** 2
     if (far >= least || (!sim.body[n] && !sim.fire[n]) || !ray(sim, c, n, false)) continue
     least = far
-    if (!sim.body[n]) { seen = 'fire'; continue }
+    if (!sim.body[n]) { seen = tile[n] !== T.Field ? 'fire' : rooms[id[n]].kind === K.Park ? 'parkFire' : 'fieldFire'; continue }
     const b = sim.body[n] - 1, cause = sim.cause[b], shot = cause === CAUSE.Shot || cause === CAUSE.Executed
     if (cause === CAUSE.Burned) seen = 'burned'
     else if (sim.was[b] === A.Zombie) seen = cause === CAUSE.ZombieStarved ? 'zombieStarved' : 'zombieShot'
