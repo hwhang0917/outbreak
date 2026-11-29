@@ -34,7 +34,7 @@ const POOLS_MAX = 8000
 const SPLASH = { rim: 44, reach: 0.34, lobes: 0.3, drops: 7, far: [0.42, 0.66], drop: [0.03, 0.075], dropSides: 7, seed: 0x2545f491 } as const
 const POOL_MIX = 0x9e3779b1
 const POOL_SIZE = [0.8, 1.25] as const
-function splash(): BufferGeometry {
+export function splash(): BufferGeometry {
   let state: number = SPLASH.seed
   // ponytail: a tiny generator of its own, so the shape is the same on every load without touching the game's dice.
   const roll = (): number => ((state = Math.imul(state ^ (state >>> 15), 0x2c1b3c6d) + 0x9e3779b9 | 0) >>> 0) / 2 ** 32

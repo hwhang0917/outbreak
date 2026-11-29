@@ -2,7 +2,7 @@
 // (blender/make_assets.py) and coloured by their vertices. Furniture comes in variants
 // (prop-bed-a, -b, ...); each cell takes one, the same every time for that cell.
 
-import { Group, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Object3D, type BufferGeometry } from 'three'
+import { Color, Group, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Object3D, type BufferGeometry } from 'three'
 import { scatter } from './buildings.ts'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { H, K, O, W, type City } from '../sim/city.ts'
@@ -23,6 +23,7 @@ const DEBRIS_MODEL = 'prop-debris-a'
 // The most furniture that can lie broken at once.
 const DEBRIS_MAX = 20000
 const NOTHING = new Matrix4().makeScale(0, 0, 0)
+const SCORCHED = new Color(0.22, 0.2, 0.19), UNBURNT = new Color(1, 1, 1)
 const CELL_BARS = 'cell-bars'
 // The model's bars run along the north edge of its cell; so many quarter turns bring them to each other edge.
 const BAR_SIDES = [[-W, 0], [-1, 1], [W, 2], [1, 3]] as const
@@ -41,7 +42,7 @@ export async function model(loader: GLTFLoader, name: string): Promise<BufferGeo
 }
 
 // The furniture as one group (hidden under the roofs from far off) and the lamps apart.
-export async function props(city: City): Promise<{ furniture: Group; lamps: InstancedMesh; wreck(cell: number): void; mend(cell: number): void }> {
+export async function props(city: City): Promise<{ furniture: Group; lamps: InstancedMesh; wreck(cell: number): void; mend(cell: number): void; scorch(cell: number, burnt: boolean): void }> {
   const loader = new GLTFLoader()
   const material = new MeshLambertMaterial({ vertexColors: true })
   const at = new Object3D()
@@ -123,5 +124,12 @@ export async function props(city: City): Promise<{ furniture: Group; lamps: Inst
     stands.set(c, [was[0], was[1]])
     heaps.drop(c)
   }
-  return { furniture, lamps, wreck, mend }
+  // Furniture that stood in a fire is left blackened; cleaned when the floor under it is mended.
+  const scorch = (c: number, burnt: boolean): void => {
+    const stand = stands.get(c)
+    if (!stand) return
+    stand[0].setColorAt(stand[1], burnt ? SCORCHED : UNBURNT)
+    stand[0].instanceColor!.needsUpdate = true
+  }
+  return { furniture, lamps, wreck, mend, scorch }
 }

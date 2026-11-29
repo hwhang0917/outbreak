@@ -2,12 +2,14 @@
 // broken are Blender models (blender/make_assets.py), instanced. Walls stand low, so the
 // rooms can be seen into from the game's angle; from far off each building wears a roof.
 
-import { BoxGeometry, Color, InstancedMesh, MeshLambertMaterial, Object3D, SRGBColorSpace, type BufferGeometry, type Matrix4 } from 'three'
+import { BoxGeometry, Color, InstancedMesh, MeshLambertMaterial, Object3D, SRGBColorSpace, type BufferGeometry, type Material, type Matrix4 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { H, T, W, cell, isOpenLot, type City } from '../sim/city.ts'
 import { model } from './props.ts'
 
 export const WALL_H = 1
+// A wall beside a fire is left this much darker; a clean one is as it was modelled.
+const SOOT = new Color(0.38, 0.36, 0.35), CLEAN = new Color(1, 1, 1)
 const DOOR_H = 0.8
 // A door swings a quarter turn open, this much of it a paint.
 const DOOR_SWING = 0.2
@@ -26,12 +28,14 @@ export type Buildings = {
   wrecks: InstancedMesh
   // Redraws the door or the wall on a cell after the sim changed its tile.
   setCell(cell: number): void
+  // Smokes or cleans the wall (or window) on a cell: darkened by a fire beside it.
+  smoke(cell: number, sooty: boolean): void
   // Swings the doors that are opening or shutting a little further. True while any is still moving.
   swing(): boolean
 }
 
 // Instances that come and go by cell: the last takes the place of one removed.
-export function scatter(geometry: BufferGeometry, material: MeshLambertMaterial, most: number): { mesh: InstancedMesh; put(key: number, matrix: Matrix4): void; drop(key: number): void } {
+export function scatter(geometry: BufferGeometry, material: Material, most: number): { mesh: InstancedMesh; put(key: number, matrix: Matrix4): void; drop(key: number): void } {
   const mesh = new InstancedMesh(geometry, material, most)
   mesh.count = 0
   mesh.frustumCulled = false
@@ -168,5 +172,11 @@ export async function buildings(city: City): Promise<Buildings> {
     if (any) doors.instanceMatrix.needsUpdate = true
     return moving.size > 0
   }
-  return { walls, windows, doors, roofs, rubble: rubble.mesh, wrecks: wrecks.mesh, setCell, swing }
+  const smoke = (c: number, sooty: boolean): void => {
+    const mesh = windowAt.has(c) ? windows : wallAt.has(c) ? walls : null
+    if (!mesh) return
+    mesh.setColorAt((windowAt.get(c) ?? wallAt.get(c))!, sooty ? SOOT : CLEAN)
+    mesh.instanceColor!.needsUpdate = true
+  }
+  return { walls, windows, doors, roofs, rubble: rubble.mesh, wrecks: wrecks.mesh, setCell, swing, smoke }
 }

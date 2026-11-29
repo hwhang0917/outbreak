@@ -8,7 +8,7 @@ import { CAUSE, hourOf, lightLevel, type Sim } from '../sim/sim.ts'
 import { TILE, cameraSide, type View } from './iso.ts'
 import { buildings, scatter } from './buildings.ts'
 import { props } from './props.ts'
-import { CHOPPER_Y, DROP_TICKS, people } from './people.ts'
+import { CHOPPER_Y, DROP_TICKS, people, splash } from './people.ts'
 import { model } from './props.ts'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { CHOPPER_TICKS, entries } from '../sim/army.ts'
@@ -20,6 +20,13 @@ const MAX_PIXEL_RATIO = 2
 const BACKGROUND = '#0c0c10'
 // Below this zoom a building is a roof; from it on, low walls and the furniture inside.
 export const ROOF_ZOOM = 1.5
+// Soot on a burnt floor: how dark the floor itself goes, and the smear over it: how solid, how high, how big by its cell, and how many at most.
+const SCORCH = 0.5
+const SOOT_OPACITY = 0.62
+const SOOT_Y = 0.012
+const SOOT_SIZE = [1.25, 1.9] as const
+const SOOT_MAX = 30000
+const SOOT_MIX = 0x9e3779b1
 // The most repairs drawn at once, the stages a wall goes up in, and how wide its new courses are beside the old wall.
 const WORKS_MAX = 256
 const STAGES = 3
@@ -124,8 +131,8 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
   sun.position.set(...SUN_FROM)
   const sky = new HemisphereLight('#ffffff', '#404048', SKY_LIGHT)
   const land = ground(city)
-  const { walls, windows, doors, roofs, rubble, wrecks, setCell, swing } = await buildings(city)
-  const { furniture, lamps, wreck, mend } = await props(city)
+  const { walls, windows, doors, roofs, rubble, wrecks, setCell, swing, smoke: smokeWall } = await buildings(city)
+  const { furniture, lamps, wreck, mend, scorch } = await props(city)
   const folk = await people(sim)
   const outdoors = await openLand(sim)
   // Shots and extinguisher jets: lines from one cell to another, a few ticks each.
@@ -251,6 +258,32 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
   scene.add(land, sky, sun, outdoors.group, walls, windows, doors, rubble, wrecks, roofs, furniture, lamps, folk.group, shots.mesh, rooms, pools, heads, fireGlow, flames, embers, smoke, mist, trucks, tanks, choppers, rotors, muzzles, barricade, ring)
 
   let roofed = true
+  // Soot: where a floor has burnt, a ragged black smear over it and a little beyond, the walls beside it smoked and the
+  // furniture on it blackened; all gone again when a builder mends the floor.
+  const smears = scatter(splash(), new MeshBasicMaterial({ color: '#0b0a0a', transparent: true, opacity: SOOT_OPACITY, depthWrite: false }), SOOT_MAX)
+  smears.mesh.renderOrder = 1
+  scene.add(smears.mesh)
+  const sooted = new Uint8Array(W * H)
+  const soot = (c: number): void => {
+    const burnt = sim.charred[c] === 1
+    if (burnt === (sooted[c] === 1)) return
+    sooted[c] = +burnt
+    scorch(c, burnt)
+    if (burnt) {
+      const mix = Math.imul(c + 1, SOOT_MIX) >>> 0
+      spare.position.set(c % W + 0.5, SOOT_Y + (mix >>> 24 & 7) * 0.001, Math.floor(c / W) + 0.5)
+      spare.rotation.set(0, (mix & 0xff) / 256 * Math.PI * 2, 0)
+      spare.scale.set(SOOT_SIZE[0] + (mix >>> 8 & 0xff) / 255 * (SOOT_SIZE[1] - SOOT_SIZE[0]), 1, SOOT_SIZE[0] + (mix >>> 16 & 0xff) / 255 * (SOOT_SIZE[1] - SOOT_SIZE[0]))
+      spare.updateMatrix()
+      smears.put(c, spare.matrix)
+      spare.rotation.set(0, 0, 0)
+    } else smears.drop(c)
+    // A wall is smoked while any floor beside it is burnt.
+    for (const side of [1, -1, W, -W]) {
+      const wall = c + side
+      smokeWall(wall, [wall + 1, wall - 1, wall + W, wall - W].some(n => sim.charred[n] === 1))
+    }
+  }
   const trestles = scatter(await model(fleet, 'works-frame'), shaded, WORKS_MAX), courses = scatter(await model(fleet, 'works-wall'), shaded, WORKS_MAX)
   const mending: number[] = [], spare = new Object3D()
   scene.add(trestles.mesh, courses.mesh)
@@ -291,7 +324,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       camera.zoom = view.zoom
       roofs.visible = roofed && view.zoom < ROOF_ZOOM
       furniture.visible = !roofs.visible
-      for (const c of sim.changed) { setCell(c); relight(c); if (city.obj[c] === O.Debris) wreck(c); else mend(c) }
+      for (const c of sim.changed) { setCell(c); relight(c); if (city.obj[c] === O.Debris) wreck(c); else mend(c); soot(c) }
       swing()
       sim.changed.length = 0
       // A stain, a broken door or a hole is a new colour on the ground.
@@ -498,8 +531,10 @@ function grain(city: City, pixels: Uint8Array, sim?: Sim): Uint8Array {
   for (let c = 0; c < W * H; c++) {
     const by = 1 + ((Math.imul(c, GRAIN_MIX) >>> 24) / 255 - 0.5) * GRAIN
     // Under a body the cell keeps its own colour: the blood is the splash drawn over it, not a red square. A burnt body's cell stays charred.
-    const from = under && sim.body[c] && sim.cause[sim.body[c] - 1] !== CAUSE.Burned ? under : base
-    for (let k = 0; k < 3; k++) pixels[c * 4 + k] = Math.min(255, from[c * 4 + k] * by)
+    const burnt = sim !== undefined && sim.charred[c] === 1
+    const from = under && (burnt || (sim.body[c] && sim.cause[sim.body[c] - 1] !== CAUSE.Burned)) ? under : base
+    // A burnt floor is its own colour scorched darker, not a flat black square: the soot's ragged smear lies over it.
+    for (let k = 0; k < 3; k++) pixels[c * 4 + k] = Math.min(255, from[c * 4 + k] * by * (burnt ? SCORCH : 1))
     pixels[c * 4 + 3] = 255
   }
   return pixels
