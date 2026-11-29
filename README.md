@@ -4,6 +4,8 @@ An isometric zombie-city simulation that runs in the browser. A seeded city of h
 services goes about its day: people sleep, commute, work, eat, pay rent and post on their phones. Then you drop
 a zombie in and watch what the police, the medics, the fire brigade and, in the end, the army make of it.
 
+**Play it:** https://outbreak.runfridge.dev
+
 You do not play a character. You hold a few tools (a zombie, a fire, a hammer) and a clock.
 
 ## Run it
