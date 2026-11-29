@@ -90,6 +90,8 @@ const BED_FOOT = 0.4
 const PISTOL = [1.1, 0.4, 1.1] as const
 const PISTOL_TINT = [0.35, 0.38, 0.45] as const
 const SHOTGUN_TINT = [1, 0.72, 0.5] as const
+// Crouched at a crop, one foot forward: how far the hips come down, how far the front leg goes out and the back one trails, and how far the body tips forward.
+const KNEEL = { sink: 0.13, fore: 1.0, aft: 0.55, lean: 0.45 } as const
 const LIE = { ground: 0.06, bed: 0.34, bunk: 0.86, carried: 0.74 } as const
 
 // Each part: its size, and the pivot it turns about, from the feet (x right, y up, z forward).
@@ -405,8 +407,17 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         else if (!moving && state === S.Idle && sim.act[i] && !lying) {
           const act = sim.act[i], beat = Math.sin(t * 0.5 + i)
           tool = act
-          if (act === ACT.Seed) { lean = 0.9; right = -0.5 + beat * 0.35; nod = 0.4 }
-          else if (act === ACT.Harvest) { lean = 0.8; left = -0.5 + beat * 0.5; right = -0.5 - beat * 0.5; nod = 0.3 }
+          // Sowing and picking are done down at the plant: on one knee, the body only a little forward, the hands at the soil.
+          // (Bent stiff from the feet, a figure with no knees or waist just looked tipped over.)
+          if (act === ACT.Seed || act === ACT.Harvest) {
+            lean = KNEEL.lean
+            sink = KNEEL.sink
+            legs = -KNEEL.fore - lean
+            other = KNEEL.aft - lean
+            nod = 0.45
+            if (act === ACT.Seed) { right = -0.9 + beat * 0.4; left = -0.3 }
+            else { left = -0.8 + beat * 0.5; right = -0.8 - beat * 0.5 }
+          }
           // The can tipped over the plant.
           else if (act === ACT.Water) { right = -1.1; wield = -0.9 + beat * 0.15; lean = 0.15 }
           // Reaching up to the shelf with one hand, then the other.
