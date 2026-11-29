@@ -1,11 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { generate } from './city.ts'
+import { NONE, generate } from './city.ts'
 import { postFor } from './feed.ts'
 import { fullName, handle, jobTitle } from './identity.ts'
 import { NEWS_EVERY, createDesk, look } from './news.ts'
 import { A, CAUSE, DAY_TICKS, EV, POLICE, createSim, step, turn } from './sim.ts'
 import { seedOutbreak } from './zombie.ts'
+import { FORCE_AGE, isOld } from './state.ts'
 
 test('identity is a function of the seed and the slot, and survives the turn', () => {
   const a = createSim(generate(1, 300)), b = createSim(generate(1, 300)), c = createSim(generate(2, 300))
@@ -19,6 +20,15 @@ test('identity is a function of the seed and the slot, and survives the turn', (
   assert.equal(fullName(a, cop), name)
   assert.equal(jobTitle(a, cop), 'zombie, was a police officer')
   assert.ok(POLICE > 0)
+})
+
+test('a handle ends in the year of birth, and only the old are retired', () => {
+  const sim = createSim(generate(1, 300))
+  for (let i = 0; i < sim.n; i++) {
+    assert.ok(handle(sim, i).endsWith(String(2026 - sim.age[i]).slice(-2)), handle(sim, i))
+    if (sim.kind[i] === A.Police) assert.ok(sim.age[i] >= FORCE_AGE[0] && sim.age[i] <= FORCE_AGE[1])
+    if (sim.work[i] === NONE && sim.kind[i] === A.Civ && !sim.builder[i]) assert.equal(jobTitle(sim, i) === 'retired', isOld(sim.age[i]))
+  }
 })
 
 test('zombies and the dead never post, and the placeholders are all filled', () => {
