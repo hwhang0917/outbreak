@@ -1,5 +1,5 @@
 // What stands on open ground, all of it made in Blender: the crops in the fields, at the
-// stage the sim has each, grass on the lawns, trees and benches in the parks, and the
+// stage the sim has each and a scarecrow here and there, grass on the lawns, trees and benches in the parks, and the
 // barricade on a door the police hold.
 
 import { Group, InstancedMesh, MeshLambertMaterial, Object3D } from 'three'
@@ -13,6 +13,8 @@ import { model } from './props.ts'
 const GRASS_EVERY = 3
 const TREE_EVERY = 9
 const BENCH_EVERY = 31
+// And one farm field cell in so many a scarecrow: a few to a field, none in most rows.
+const SCARECROW_EVERY = 157
 const MIX = 0x9e3779b1
 const BARRICADES_MAX = 256
 // The stages' models, from seeded to ripe (bare soil has none).
@@ -25,6 +27,8 @@ export async function land(sim: Sim): Promise<{ group: Group; update(near: boole
   const group = new Group(), small = new Group()
   const at = new Object3D()
   const stir = (c: number): number => Math.imul(c, MIX) >>> 8
+  // Stirred harder, for what is rare: by `stir` alone the cells picked came in pairs, side by side.
+  const lone = (c: number): number => { const h = Math.imul(c, 0x85ebca6b); return Math.imul(h ^ h >>> 15, 0xc2b2ae35) >>> 16 }
   const stand = (c: number, turned: boolean): Object3D => {
     at.position.set(c % W + 0.5, 0, Math.floor(c / W) + 0.5)
     // Turned a quarter this way or that by the cell, so a lawn is not a grid of the same tuft.
@@ -39,15 +43,16 @@ export async function land(sim: Sim): Promise<{ group: Group; update(near: boole
     return mesh
   }
 
-  const lawn: number[] = [], trees: number[] = [], benches: number[] = []
+  const lawn: number[] = [], trees: number[] = [], benches: number[] = [], scarecrows: number[] = []
   for (let c = 0; c < W * H; c++) {
     const park = city.tile[c] === T.Field && city.rooms[city.id[c]].kind === K.Park
+    if (city.tile[c] === T.Field && !park && lone(c) % SCARECROW_EVERY === 0) scarecrows.push(c)
     if (park && stir(c) % TREE_EVERY === 0) trees.push(c)
     else if (park && stir(c) % BENCH_EVERY === 0) benches.push(c)
     else if ((park || (city.tile[c] === T.Ground && zoneAt(city, c % W, Math.floor(c / W)) !== Z.Downtown)) && stir(c) % GRASS_EVERY === 0) lawn.push(c)
   }
   small.add(await fixed('grass', lawn))
-  group.add(await fixed('tree', trees), await fixed('bench', benches), small)
+  group.add(await fixed('tree', trees), await fixed('bench', benches), await fixed('scarecrow', scarecrows), small)
 
   // The crops: each field cell's plant sits in the mesh of its stage, and moves when it grows or is picked.
   const stages = await Promise.all(CROP_MODELS.map(async name => scatter(await model(loader, name), material, sim.fields.length)))
