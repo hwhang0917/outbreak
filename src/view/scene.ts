@@ -22,13 +22,14 @@ const BACKGROUND = '#0c0c10'
 // Below this zoom a building is a roof; from it on, low walls and the furniture inside.
 export const ROOF_ZOOM = 1.5
 // The quality settings, from a slow machine's to a fast one's: the most device pixels drawn to a CSS pixel, how people
-// are drawn, and whether there is smoke and mist, night lighting, soot, plants, and grain in the ground.
+// are drawn, whether a fire is tongues of flame or a square of colour, and whether there is smoke and mist, night
+// lighting, soot, plants, and grain in the ground.
 export type Quality = 'low' | 'mid' | 'high' | 'ultra'
-const QUALITY: Record<Quality, { ratio: number; figures: Figures; haze: boolean; lights: boolean; soot: boolean; plants: boolean; grain: boolean }> = {
-  low: { ratio: 1, figures: 'dots', haze: false, lights: false, soot: false, plants: false, grain: false },
-  mid: { ratio: 1.25, figures: 'plain', haze: false, lights: true, soot: true, plants: true, grain: true },
-  high: { ratio: 2, figures: 'full', haze: true, lights: true, soot: true, plants: true, grain: true },
-  ultra: { ratio: 4, figures: 'full', haze: true, lights: true, soot: true, plants: true, grain: true },
+const QUALITY: Record<Quality, { ratio: number; figures: Figures; flames: boolean; haze: boolean; lights: boolean; soot: boolean; plants: boolean; grain: boolean }> = {
+  low: { ratio: 1, figures: 'dots', flames: false, haze: false, lights: false, soot: false, plants: false, grain: false },
+  mid: { ratio: 1.25, figures: 'plain', flames: true, haze: false, lights: true, soot: true, plants: true, grain: true },
+  high: { ratio: 2, figures: 'full', flames: true, haze: true, lights: true, soot: true, plants: true, grain: true },
+  ultra: { ratio: 4, figures: 'full', flames: true, haze: true, lights: true, soot: true, plants: true, grain: true },
 }
 // Soot on a burnt floor: how dark the floor itself goes, and the smear over it: how solid, how high, how big by its cell, and how many at most.
 const SCORCH = 0.72
@@ -68,6 +69,13 @@ const FLAME_TALL = [0.75, 1.05, 1.3, 0.85] as const
 const TONGUES = FLAME_COLOURS.length
 const FLAME = [0.46, 1.15] as const
 const FLICKER = 1.1
+// On the lowest setting a fire is one square of colour a cell, as people are dots: its colours, turned through this
+// often (a tick), how high over the ground it sits, and its size in pixels a unit of zoom, within these bounds.
+const PIXEL_FIRE = ['#ff5a12', '#ffb01f', '#c2260a'].map(hex => new Color(hex))
+const PIXEL_FLICKER = 0.35
+const PIXEL_FIRE_Y = 0.4
+const PIXEL_FIRE_PX = 1.6
+const PIXEL_FIRE_SPAN = [5, 64] as const
 // The light a fire throws on the ground round it, and the sparks that fly up from it.
 const FIRE_GLOW_R = 2.6
 const FIRE_GLOW = '#ff7a22'
@@ -207,6 +215,10 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
   const tongue = FLAME_COLOURS.map(c => new Color(c))
   for (let k = 0; k < FLAMES_MAX * TONGUES; k++) flames.setColorAt(k, tongue[k % TONGUES])
   const smoke = new InstancedMesh(new IcosahedronGeometry(0.5, 1), new MeshBasicMaterial({ color: '#2f2f33', transparent: true, opacity: 0.38, depthWrite: false }), SMOKE_MAX * PUFFS)
+  const sparkAt = new BufferAttribute(new Float32Array(FLAMES_MAX * 3), 3), sparkColour = new BufferAttribute(new Float32Array(FLAMES_MAX * 3), 3)
+  const sparkLook = new PointsMaterial({ vertexColors: true, sizeAttenuation: false })
+  const sparks = new Points(new BufferGeometry().setAttribute('position', sparkAt).setAttribute('color', sparkColour), sparkLook)
+  sparks.frustumCulled = false
   const embers = new InstancedMesh(box, new MeshBasicMaterial({ color: '#ffd76a', transparent: true, blending: AdditiveBlending, depthWrite: false }), FLAMES_MAX * EMBERS)
   const burners = new InstancedMesh(box, new MeshBasicMaterial({ color: FLAME_COLOUR }), STOVES_MAX)
   const steam = new InstancedMesh(new IcosahedronGeometry(0.5, 1), new MeshBasicMaterial({ color: '#f2f2f2', transparent: true, opacity: 0.3, depthWrite: false }), STOVES_MAX * STEAM_PUFFS)
@@ -312,7 +324,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
     barricade.setMatrixAt(k, at.matrix)
   })
   at.rotation.set(0, 0, 0)
-  scene.add(land, sky, sun, outdoors.group, walls, windows, doors, ...cracks, rubble, wrecks, roofs, beams, spots, burners, steam, furniture, lamps, folk.group, shots.mesh, rooms, pools, heads, fireGlow, flames, embers, smoke, mist, trucks, tanks, choppers, rotors, muzzles, barricade)
+  scene.add(land, sky, sun, outdoors.group, walls, windows, doors, ...cracks, rubble, wrecks, roofs, beams, spots, burners, steam, furniture, lamps, folk.group, shots.mesh, rooms, pools, heads, sparks, fireGlow, flames, embers, smoke, mist, trucks, tanks, choppers, rotors, muzzles, barricade)
 
   let roofed = true
   let quality = QUALITY.high
@@ -494,6 +506,13 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       let fires = 0
       const flame = (x: number, y: number, z: number, seed: number): void => {
         if (fires === FLAMES_MAX) return
+        if (!quality.flames) {
+          // A square of colour, flickering from one of its colours to the next, each fire to its own beat.
+          sparkAt.setXYZ(fires, x, y + PIXEL_FIRE_Y, z)
+          const colour = PIXEL_FIRE[Math.floor(t * PIXEL_FLICKER + seed * 0.37) % PIXEL_FIRE.length]
+          sparkColour.setXYZ(fires++, colour.r, colour.g, colour.b)
+          return
+        }
         for (let k = 0; k < TONGUES; k++) {
           // Each tongue sways and stretches to its own beat, so no two fires move alike.
           const lick = Math.sin(t * FLICKER * (1 + k * 0.23) + seed * 1.7 + k * 2.1), gust = Math.sin(t * FLICKER * 0.37 + seed * 0.9)
@@ -519,9 +538,12 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       }
       for (const c of sim.blaze) flame(c % W + 0.5, city.tile[c] === T.Wall ? 1 : 0, Math.floor(c / W) + 0.5, c)
       for (let i = 0; i < sim.n; i++) if (sim.burn[i]) flame(sim.pos[i] % W + 0.5, 0.3, Math.floor(sim.pos[i] / W) + 0.5, i)
-      flames.count = fires * TONGUES
-      fireGlow.count = fires
-      embers.count = fires * EMBERS
+      flames.count = quality.flames ? fires * TONGUES : 0
+      fireGlow.count = quality.flames ? fires : 0
+      embers.count = quality.flames ? fires * EMBERS : 0
+      sparks.geometry.setDrawRange(0, quality.flames ? 0 : fires)
+      sparkAt.needsUpdate = sparkColour.needsUpdate = true
+      sparkLook.size = Math.min(PIXEL_FIRE_SPAN[1], Math.max(PIXEL_FIRE_SPAN[0], view.zoom * PIXEL_FIRE_PX))
       flames.instanceMatrix.needsUpdate = fireGlow.instanceMatrix.needsUpdate = embers.instanceMatrix.needsUpdate = true
       // The extinguishers: puffs of white mist blown from each firefighter at the fire, billowing where they land.
       let clouds = 0
