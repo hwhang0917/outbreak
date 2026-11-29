@@ -1,7 +1,7 @@
 // The Three.js scene: the ground as one textured quad, the buildings and their
 // furniture standing on it, under an isometric camera.
 
-import { AdditiveBlending, BoxGeometry, CanvasTexture, CircleGeometry, ConeGeometry, IcosahedronGeometry, PlaneGeometry, BufferAttribute, BufferGeometry, DataTexture, DirectionalLight, HemisphereLight, InstancedMesh, Color, LineBasicMaterial, LineSegments, Mesh, MeshLambertMaterial, Object3D, Points, PointsMaterial, RingGeometry, Vector3, MeshBasicMaterial, LinearFilter, NearestFilter, OrthographicCamera, RGBAFormat, SRGBColorSpace, Scene, WebGLRenderer, EdgesGeometry, Matrix4 } from 'three'
+import { AdditiveBlending, BoxGeometry, CanvasTexture, Group, CircleGeometry, ConeGeometry, IcosahedronGeometry, PlaneGeometry, BufferAttribute, BufferGeometry, DataTexture, DirectionalLight, HemisphereLight, InstancedMesh, Color, LineBasicMaterial, LineSegments, Mesh, MeshLambertMaterial, Object3D, Points, PointsMaterial, RingGeometry, Vector3, MeshBasicMaterial, LinearFilter, NearestFilter, OrthographicCamera, RGBAFormat, SRGBColorSpace, Scene, WebGLRenderer, EdgesGeometry, Matrix4 } from 'three'
 import { H, O, PALETTE, T, W, isDoor, isOpenLot, type City } from '../sim/city.ts'
 import { CONVOY_N, VEHICLE } from '../sim/army.ts'
 import { A, ACT, CAUSE, WALL_HP, hourOf, lightLevel, type Sim } from '../sim/sim.ts'
@@ -50,6 +50,19 @@ const HOVER_WIDTH = 1.06
 const HOVER_OVER = 0.04
 const HOVER_THING = 1.05
 const HOVER_FLAT = 0.03
+// Where the zombie tool would put one down: a ring and four ticks on the ground, turning slowly. Its radii, the ticks'
+// reach, how high off the ground it lies and how fast it turns (radians a millisecond).
+const SIGHT_RING = [0.3, 0.38] as const
+const SIGHT_TICK = [0.2, 0.52, 0.07] as const
+const SIGHT_Y = 0.06
+const SIGHT_TURN = 0.0012
+// Where the fire tool would light: a flame you can see through, licking (radians a millisecond).
+const GHOST_OPACITY = 0.5
+const GHOST_FLICKER = 0.012
+const GHOST_COLOURS = ['#ff5a12', '#ffb01f'] as const
+const GHOST_SIZE = [[0.5, 0.95], [0.3, 0.6]] as const
+// The colour of the edge round someone a tool is aimed at; whoever is chosen has a white one.
+const AIMED = '#ff2a2a', CHOSEN = '#ffffff'
 const SKY_LIGHT = 1.6
 const SUN_LIGHT = 1.8
 // The sun stands still over the city, so the shading turns with the view.
@@ -167,7 +180,10 @@ export type CityView = {
   // How much is drawn, for slower machines: sharpness, how people are drawn, smoke and mist, the lights of the night, soot, plants and the ground's grain.
   setQuality(level: Quality): void
   // The cell a tool would act on, boxed in the tool's colour round whatever stands there; a negative cell clears it.
-  hover(cell: number, colour?: string): void
+  // `shape` is how it is shown: the box, a sight on the ground, or a flame.
+  hover(cell: number, colour?: string, shape?: 'box' | 'sight' | 'flame'): void
+  // Whoever a tool is aimed at, edged in its colour till it is aimed elsewhere; a negative slot clears it.
+  target(slot: number): void
   // Where a slot's figure was last drawn, on the ground.
   where(slot: number): [number, number]
   // Where a point on the roofs (x, z on the ground) falls on the page, in CSS pixels, as of the last paint.
@@ -418,7 +434,28 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
   aim.add(aimEdges)
   aim.visible = false
   aim.renderOrder = 10
-  scene.add(aim)
+  // The sight: flat on the ground, drawn over everything.
+  const flat = new MeshBasicMaterial({ color: AIMED, depthTest: false, depthWrite: false, transparent: true, opacity: 0.9 })
+  const sight = new Group()
+  sight.add(new Mesh(new RingGeometry(SIGHT_RING[0], SIGHT_RING[1], 24).rotateX(-Math.PI / 2), flat))
+  for (let k = 0; k < 4; k++) {
+    const tick = new Mesh(new BoxGeometry(SIGHT_TICK[1] - SIGHT_TICK[0], 0.001, SIGHT_TICK[2]).translate((SIGHT_TICK[0] + SIGHT_TICK[1]) / 2, 0, 0), flat)
+    tick.rotation.y = k * Math.PI / 2
+    sight.add(tick)
+  }
+  sight.traverse(part => { part.renderOrder = 10 })
+  // The flame: two tongues, one inside the other.
+  const ghost = new Group()
+  for (let k = 0; k < GHOST_COLOURS.length; k++) {
+    ghost.add(new Mesh(new ConeGeometry(0.5, 1, 6).translate(0, 0.5, 0), new MeshBasicMaterial({ color: GHOST_COLOURS[k], transparent: true, opacity: GHOST_OPACITY, depthWrite: false })))
+  }
+  ghost.traverse(part => { part.renderOrder = 10 })
+  sight.visible = ghost.visible = false
+  // What points at the map, together: hidden as one from a card's close-up.
+  const pointer = new Group()
+  pointer.add(aim, sight, ghost)
+  scene.add(pointer)
+  let aimed = -1
   return {
     resize(width, height) {
       renderer.setSize(width, height, false)
@@ -449,12 +486,19 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       grain(city, (land.material.map!.image as { data: Uint8Array }).data, sim, !quality.grain)
       land.material.map!.needsUpdate = true
     },
-    hover(cell, colour) {
-      aim.visible = cell >= 0
+    target(slot) { aimed = slot },
+    hover(cell, colour, shape = 'box') {
+      aim.visible = cell >= 0 && shape === 'box'
+      sight.visible = cell >= 0 && shape === 'sight'
+      ghost.visible = cell >= 0 && shape === 'flame'
       if (cell < 0) return
       // As tall as the wall or the door on the cell, or the furniture; flat on bare ground.
       const t = city.tile[cell]
       const tall = t === T.Wall || isDoor(t) ? ROOF_Y : city.obj[cell] ? HOVER_THING : HOVER_FLAT
+      // On top of a wall, where the pointer is on one; else on the ground.
+      sight.position.set(cell % W + 0.5, (t === T.Wall ? ROOF_Y : 0) + SIGHT_Y, Math.floor(cell / W) + 0.5)
+      // The flame stands on what it would light: the top of a wall, else the ground.
+      ghost.position.set(cell % W + 0.5, t === T.Wall ? ROOF_Y : 0, Math.floor(cell / W) + 0.5)
       aim.scale.y = tall + HOVER_OVER
       aim.position.set(cell % W + 0.5, (tall + HOVER_OVER) / 2, Math.floor(cell / W) + 0.5)
       if (colour) { aim.material.color.set(colour); aimEdges.material.color.set(colour) }
@@ -481,7 +525,15 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
         sim.repaint = false
       }
       // With a close-up to draw the figures are posed in full, however far out the main view is.
-      folk.pick(chosen)
+      // A tool's target has the edge, in the tool's colour, before whoever is chosen.
+      folk.pick(aimed >= 0 ? aimed : chosen, aimed >= 0 ? AIMED : CHOSEN)
+      // The sight turns and the flame licks by the clock on the wall, so they move with the game paused too.
+      const beat = performance.now()
+      sight.rotation.y = beat * SIGHT_TURN
+      ghost.children.forEach((tongue, k) => {
+        const lick = Math.sin(beat * GHOST_FLICKER * (1 + k * 0.4) + k * 2)
+        tongue.scale.set(GHOST_SIZE[k][0] * (1 - 0.1 * lick), GHOST_SIZE[k][1] * (1 + 0.18 * lick), GHOST_SIZE[k][0] * (1 - 0.1 * lick))
+      })
       // Whether this is a frame the close-up is drawn on: at its own pace, and at once for a new subject.
       const subject = chosen >= 0 ? chosen : mark >= 0 ? -2 - mark : -1
       const closeUp = thumb !== undefined && subject !== -1 && (subject !== thumbOf || (++thumbWait >= THUMB_EVERY_FRAMES && performance.now() - thumbAt >= THUMB_EVERY_MS))
@@ -685,14 +737,14 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
         // The close-up first, into a corner of the canvas, copied out before the main view is drawn over it: the same
         // scene from the same side, square, close in on whoever or whatever is chosen, with no roofs and no glow.
         const [x, z] = chosen >= 0 ? folk.where(chosen) : [mark % W + 0.5, Math.floor(mark / W) + 0.5]
-        const was = [camera.left, camera.right, camera.top, camera.bottom] as const, shown = [roofs.visible, furniture.visible, aim.visible] as const
+        const was = [camera.left, camera.right, camera.top, camera.bottom] as const, shown = [roofs.visible, furniture.visible, pointer.visible] as const
         const ratio = renderer.getPixelRatio(), side = THUMB_PX / ratio, half = side / 2 / TILE
         camera.left = -half; camera.right = half; camera.top = half; camera.bottom = -half
         camera.zoom = THUMB_ZOOM
         camera.position.set(x + sx * CAMERA_OUT, CAMERA_OUT, z + sz * CAMERA_OUT)
         camera.lookAt(x, THUMB_LOOK_Y, z)
         camera.updateProjectionMatrix()
-        roofs.visible = aim.visible = false
+        roofs.visible = pointer.visible = false
         furniture.visible = true
         renderer.setViewport(0, 0, side, side)
         renderer.setScissor(0, 0, side, side)
@@ -701,6 +753,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
         renderer.render(scene, camera)
         // And whoever it is about over it, outlined: in their own picture they are never behind a wall.
         camera.updateMatrixWorld()
+        edge.color.set(CHOSEN)
         if (outline(chosen, mark, THUMB_ZOOM)) {
           overSky.intensity = sky.intensity
           overSun.intensity = sun.intensity
@@ -713,7 +766,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
         renderer.setScissorTest(false)
         renderer.setViewport(0, 0, canvas.width / ratio, canvas.height / ratio)
         ;[camera.left, camera.right, camera.top, camera.bottom] = was
-        ;[roofs.visible, furniture.visible, aim.visible] = shown
+        ;[roofs.visible, furniture.visible, pointer.visible] = shown
         camera.zoom = view.zoom
         // The figures again as the main view has them: dots from far off, not the close-up's full poses.
         folk.update(alpha, view.zoom)
@@ -724,7 +777,8 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       folk.sizeDots(view.zoom)
       renderer.render(scene, camera)
       camera.updateMatrixWorld()
-      if (outline(chosen, mark, view.zoom)) {
+      edge.color.set(aimed >= 0 ? AIMED : CHOSEN)
+      if (outline(aimed >= 0 ? aimed : chosen, aimed >= 0 ? -1 : mark, view.zoom)) {
         overSky.intensity = sky.intensity
         overSun.intensity = sun.intensity
         // Over the picture just drawn, with depth begun afresh: the white rim, then the model itself on it.

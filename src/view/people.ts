@@ -193,7 +193,7 @@ export type Figures = 'dots' | 'plain' | 'full'
 type Part = { mesh: InstancedMesh; m: Float32Array; c: Float32Array }
 
 // `where` is where a slot's figure was last drawn (x, z on the ground): the ring and the camera go by it.
-export async function people(sim: Sim): Promise<{ group: Group; update(alpha: number, zoom: number): void; where(slot: number): [number, number]; works: number[]; meshes: InstancedMesh[]; sizeDots(zoom: number): void; pick(slot: number): void; setFigures(mode: Figures): void; dotted(zoom: number): boolean }> {
+export async function people(sim: Sim): Promise<{ group: Group; update(alpha: number, zoom: number): void; where(slot: number): [number, number]; works: number[]; meshes: InstancedMesh[]; sizeDots(zoom: number): void; pick(slot: number, colour: string): void; setFigures(mode: Figures): void; dotted(zoom: number): boolean }> {
   const slots = sim.kind.length
   const { tile, obj } = sim.city
   // A box hanging from its pivot (a limb) and one standing on it (a torso, a head).
@@ -304,7 +304,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
     where: slot => [drawnX[slot], drawnZ[slot]],
     works,
     setFigures(mode) { figures = mode },
-    pick(slot) { picked = slot },
+    pick(slot, colour) { picked = slot; haloLook.color.set(colour) },
     sizeDots,
     dotted: zoom => figures === 'dots' || zoom < DOT_ZOOM,
     meshes: [...coarse, ...fine].map(p => p.mesh),

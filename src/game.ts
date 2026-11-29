@@ -1269,7 +1269,7 @@ async function start(asked: Start): Promise<void> {
       if (x !== view.tx || z !== view.tz) { view.tx = x; view.tz = z; dirty = true }
     }
     // While the clock runs every frame is painted: people glide, flames lick, doors swing.
-    if (dirty || SPEEDS[speedBox.selectedIndex]) {
+    if (dirty || aiming || SPEEDS[speedBox.selectedIndex]) {
       dirty = false
       // Between ticks the figures glide: how far the clock has got towards the next one.
       // The open card's picture is drawn with the frame: the person's while one is chosen, else the thing's.
@@ -1332,18 +1332,38 @@ async function start(asked: Start): Promise<void> {
     moved = fingers.size === 1 ? 0 : Infinity
   }
   // With a tool in hand the cell under the pointer is washed in its colour: where a click would land.
+  // Whoever the zombie tool would turn at a point on the ground: the nearest drawn within TURN_R of it, or NONE. By
+  // where they are drawn, which behind a desk or a counter is not the middle of their cell.
+  const prey = (gx: number, gy: number): number => {
+    let victim = NONE, least = TURN_R * TURN_R
+    for (let i = 0; i < sim.n; i++) {
+      if (sim.kind[i] === A.None || sim.kind[i] === A.Zombie) continue
+      const [px, pz] = scene.where(i), far = (px - gx) ** 2 + (pz - gy) ** 2
+      if (far < least) { least = far; victim = i }
+    }
+    return victim
+  }
+  // What a tool would do where the pointer is, shown before the click: the zombie tool a red edge round the person it
+  // would turn, or a sight on the ground where it would put one down; the fire tool a flame; the hammer a box.
+  let aiming = false
   const aim = (e: PointerEvent | null): void => {
     const colour = zombieTool.checked ? PALETTE.zombie : fireTool.checked ? PALETTE.fire : hammerTool.checked ? PALETTE.rack : ''
-    let cell = NONE
+    let cell = NONE, victim = NONE
     if (e && colour) {
       const [gx, gy] = groundAt(view, e.offsetX, e.offsetY, canvas.clientWidth, canvas.clientHeight)
       const x = Math.floor(gx), y = Math.floor(gy)
       if (x >= 0 && x < W && y >= 0 && y < H) cell = y * W + x
+      if (zombieTool.checked) victim = prey(gx, gy)
     }
-    scene.hover(cell, colour)
+    scene.target(victim)
+    scene.hover(victim !== NONE ? NONE : cell, colour, zombieTool.checked ? 'sight' : fireTool.checked ? 'flame' : 'box')
+    // The sight turns and the flame licks: painted every frame while one is up, with the clock stopped too.
+    aiming = cell !== NONE && victim === NONE && (zombieTool.checked || fireTool.checked)
     paint()
   }
   canvas.onpointerleave = () => aim(null)
+  // Another tool picked: what the last one showed is cleared till the pointer moves again.
+  for (const tool of [hand, zombieTool, fireTool, hammerTool]) tool.addEventListener('change', () => aim(null))
   canvas.onpointermove = e => {
     const was = fingers.get(e.pointerId)
     aim(fingers.size > 1 ? null : e)
@@ -1376,12 +1396,7 @@ async function start(asked: Start): Promise<void> {
     if (zombieTool.checked) {
       // A click on someone turns them: on where they are drawn, which behind a desk or a counter is not the middle
       // of their cell, so the cell under the pointer alone put a new zombie down beside them instead.
-      let victim = NONE, least = TURN_R * TURN_R
-      for (let i = 0; i < sim.n; i++) {
-        if (sim.kind[i] === A.None || sim.kind[i] === A.Zombie) continue
-        const [px, pz] = scene.where(i), far = (px - gx) ** 2 + (pz - gy) ** 2
-        if (far < least) { least = far; victim = i }
-      }
+      const victim = prey(gx, gy)
       // ponytail: one a click; the spec's held-down line of them is still to do.
       if (victim !== NONE) zombify(sim, victim)
       else if (!place(sim, cell)) toast(t('No room for a zombie there.'))
