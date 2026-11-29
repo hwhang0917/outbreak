@@ -223,3 +223,17 @@ test('a shotgun reaches less far than a pistol and takes the zombies beside its 
   assert.equal(zombiesAfter(GUN.Shotgun, RANGE), 2, 'out of a shotgun\'s reach')
   assert.equal(zombiesAfter(GUN.Pistol, RANGE), 1, 'within a pistol\'s')
 })
+
+test('a zombie set down in the hospital is loose in it, not strapped to a bed and put down', () => {
+  const sim = createSim(generate(1, 300))
+  const ward = sim.city.rooms[sim.hospital[0]]
+  const cell = (ward.y + 1) * W + ward.x + 1
+  const before = sim.n
+  assert.ok(place(sim, cell))
+  const z = sim.kind.findIndex((k, i) => k === A.Zombie && i >= 0 && sim.city.rooms[sim.city.id[sim.pos[i]]]?.kind === K.Hospital)
+  assert.ok(z >= 0 && before <= sim.n)
+  assert.notEqual(sim.state[z], S.Restrained)
+  assert.equal(sim.restrained.length, 0)
+  run(sim, 30)
+  assert.notEqual(sim.cause[z], CAUSE.Sedated, 'no medic put it down as a patient')
+})

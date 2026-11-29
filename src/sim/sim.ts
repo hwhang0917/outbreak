@@ -497,6 +497,9 @@ export function drop(sim: Sim, i: number): void {
 // and whatever one was about. In a hospital room one turns strapped to the bed.
 export function turn(sim: Sim, i: number): void {
   const c = sim.pos[i]
+  // Only a patient lying in a ward bed turns strapped down. Anyone else who turns in the hospital (a visitor, a medic,
+  // a zombie the player sets down there) is loose in it: the straps were on the beds, not on the building.
+  const strapped = sim.state[i] === S.Quarantine
   if (sim.line[c] && sim.state[i] === S.Hold) sim.line[c] = 0
   drop(sim, i)
   if (sim.kind[i] === A.Fire) sim.hose[c]--
@@ -509,7 +512,7 @@ export function turn(sim: Sim, i: number): void {
   sim.zed[c]++
   sim.outbreak = true
   const here = roomAt(sim.city, c)
-  if (here !== NONE && sim.city.rooms[here].kind === K.Hospital) {
+  if (strapped && here !== NONE && sim.city.rooms[here].kind === K.Hospital) {
     sim.state[i] = S.Restrained
     sim.restrained.push(i)
   } else sim.state[i] = S.Wander
