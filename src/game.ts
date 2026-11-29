@@ -3,7 +3,7 @@
 
 import { H, K, NONE, O, PALETTE, PEOPLE, T, W, generate } from './sim/city.ts'
 import {
-  A, ACT, AWARE_TICKS, CAUSE, DAY_TICKS, FOOD_FULL, HUNGRY, MAX_POLICE, POLICE, S, SCARE_MAX, STARVING,
+  A, ACT, AWARE_TICKS, CAUSE, GUN, DAY_TICKS, FOOD_FULL, HUNGRY, MAX_POLICE, POLICE, S, SCARE_MAX, STARVING,
   START_HOUR, TICKS_PER_HOUR, TICK_HZ, TIRED, TIRED_MAX, HIT, asleep, createSim, dayOf, demolish, hourOf, roomAt, step, type Sim,
 } from './sim/sim.ts'
 import { MAX_SQUADS, SQUAD, SQUADS, dispatchArmy } from './sim/army.ts'
@@ -62,6 +62,10 @@ const TICKER_MS = 14000
 const READ_MS = 3500
 // What the prison's own inmates are, by how dangerous.
 const MENACE_NAME = ['', 'A petty offender.', 'A serious offender.', 'A dangerous offender.'] as const
+// For the card's record: an inmate's rank, what a charge is for (by the sim's CRIME codes), and how a rifle was come by.
+const MENACE_RANK = ['', 'petty', 'serious', 'dangerous'] as const
+const CRIME_NAME = ['', 'looting a shop', 'burgling a home', 'raiding the armory', 'murder'] as const
+const ARMED_HOW = ['', 'a call-up rifle', 'a rifle from the armory', 'a rifle off a body'] as const
 // The armory's two weapons, in the colours of their racks.
 const PISTOL_COLOUR = '#5f86c8'
 const SHOTGUN_COLOUR = '#d77a2f'
@@ -823,11 +827,29 @@ async function start(asked: Start): Promise<void> {
     // The rest as a few short tags, only those that apply.
     const tags: string[] = []
     if (sim.infect[i] > 0) tags.push(`🩸 ${t('bitten ×')}${sim.bites[i]} · ${t('turns in')} ${Math.ceil(sim.infect[i] / TICK_HZ)} s`)
-    if (sim.armed[i] && sim.kind[i] !== A.None) tags.push(`🔫 ${t('armed')}`)
-    if (sim.crook[i] === 2) tags.push(t('a criminal'))
-    if (sim.crime[i]) tags.push(t('wanted'))
-    if (sim.record[i]) tags.push(`${sim.record[i]} ${t(sim.record[i] === 1 ? 'conviction' : 'convictions')}`)
-    if (sim.state[i] === S.Jailed) tags.push(`${Math.max(0, (sim.until[i] - sim.tick) / DAY_TICKS).toFixed(1)} ${t('days left')}`)
+    if (sim.armed[i] && sim.kind[i] !== A.None) tags.push(`🔫 ${t(civ ? ARMED_HOW[sim.armed[i]] : sim.gun[i] === GUN.Shotgun ? 'a shotgun' : 'a pistol')}`)
+    if (sim.builder[i]) tags.push(`🔨 ${t('a builder')}`)
+    // The record, for anyone who has one: what they are, what they are held or wanted for, and how long is left of it.
+    const record: [string, string][] = []
+    if (civ && (sim.crook[i] || sim.crime[i] || sim.record[i] || sim.state[i] === S.Jailed)) {
+      const jailed = sim.state[i] === S.Jailed
+      record.push(['Status', t(jailed ? 'in custody' : sim.crime[i] ? 'wanted by the police' : 'at liberty')])
+      if (sim.menace[i]) record.push(['Offender', t(MENACE_RANK[sim.menace[i]])])
+      else if (sim.crook[i]) record.push(['Kind', t(sim.crook[i] === 2 ? 'a career criminal' : 'driven to it by hunger')])
+      if (sim.crime[i]) record.push([jailed ? 'Held for' : 'Wanted for', t(CRIME_NAME[sim.crime[i]])])
+      if (jailed) {
+        const left = Math.max(0, sim.until[i] - sim.tick)
+        record.push(['Sentence left', left >= DAY_TICKS ? `${(left / DAY_TICKS).toFixed(1)} ${t('days')}` : `${Math.ceil(left / TICKS_PER_HOUR)} ${t('hours')}`])
+        record.push(['Release', clock(sim.until[i])])
+      }
+      record.push(['Convictions', String(sim.record[i])])
+    }
+    const recordBox = $('card-record'), recordKey = record.join('|')
+    recordBox.hidden = !record.length
+    if (recordBox.dataset.key !== recordKey) {
+      recordBox.dataset.key = recordKey
+      recordBox.querySelector('dl')!.replaceChildren(...record.flatMap(([name, value]) => [make('dt', t(name)), make('dd', value)]))
+    }
     const tagBox = $('card-tags')
     if (tagBox.dataset.key !== tags.join('|')) {
       tagBox.dataset.key = tags.join('|')

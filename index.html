@@ -268,6 +268,10 @@
     #card-doing { font-style: italic; }
     #card-tags { display: flex; flex-wrap: wrap; gap: 4px; }
     #card-tags:empty, #card-bars:empty { display: none; }
+    #card-record h3 { margin: 0 0 6px; font-size: 12px; }
+    #card-record dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 13px; }
+    #card-record dt { opacity: 0.65; }
+    #card-record dd { margin: 0; text-align: right; }
     #card-tags span { padding: 2px 8px; border-radius: 10px; background: rgb(0 0 0 / 0.3); font-size: 12px; }
     #card-family li button { all: unset; cursor: pointer; display: flex; gap: 6px; align-items: baseline; width: 100%; padding: 3px 4px; box-sizing: border-box; }
     #card-family li button:hover, #card-family li button:focus-visible { background: rgb(0 0 0 / 0.25); }
@@ -491,6 +495,7 @@
       <div id="card-doing" class="well"></div>
       <div id="card-bars"></div>
       <div id="card-tags"></div>
+      <div id="card-record" class="well" hidden><h3 data-i18n>Criminal record</h3><dl></dl></div>
       <div id="card-kin"><h3 id="card-home"></h3><ul id="card-family"></ul></div>
       <div class="camera">
         <button id="card-goto" type="button" title="Move the camera to this person" data-i18n-title>🎯 <span data-i18n>Go to</span></button>
