@@ -10,7 +10,7 @@ import { hive, zombie } from './zombie.ts'
 import { feedInmate, lodge, supply } from './duty.ts'
 import { TREASURY_PER_HEAD, dues, relieve, renurse, arms, buyCoffee, chores, clockIn, coffeeRun, dineOut, isCook, openVenues, sitDown, dawnPay, deliver, grow, lunch, nurse, sow, provide, provision, take, unload, unloadHaul } from './life.ts'
 import { HEART_P, collapse, guard, medic, staff, ward } from './medic.ts'
-import { FIRE_EVERY, SPRAY_TICKS, ablaze, alight, build, burnTick, dropJob, enlistBrigade, firefighter, frenzy, isBuilder, seeFire, sendBrigade, takeJob } from './fire.ts'
+import { FIRE_EVERY, SPRAY_TICKS, ablaze, alight, build, burnTick, dropJob, enlistBrigade, firefighter, frenzy, isBuilder, keepBack, seeFire, sendBrigade, takeJob } from './fire.ts'
 import { MAX_SQUADS, command, meetArmy, soldier, toTheEdge } from './army.ts'
 import { ARMS_PER_OFFICER, MUSTER_FLEE, RAID_FLEE, RAID_HOLD, armUp, atRack, raids } from './armory.ts'
 import { HUNGRY, INMATES_MIN, INMATES_PER, MENACE_DAYS, MENACE_SHARE, A, ACT, ALARM_TICKS, AWARE_TICKS, BH, BITE_SLOW_MAX, BLOCKED_RANDOM, BLOCKED_REPLAN, BW, CAUSE, DAY_TICKS, DISPATCH_EVERY, EV, FEAR_HALF, FEAR_UNIT, FEAR_W, FIREFIGHTERS, FLASH_TICKS, GUARDS, IDLE_SHUFFLE, MAX_EVENTS, MEDICS, NEVER, OLD_AGE, OLD_EVERY, POLICE, POLL, S, REST_BED, REST_FLOOR, SCAN, SCARE_FADE, SCARE_HOME, SCARE_MAX, SIGHT, SPARE, STARVING, TIRED, TIRED_MAX, START_HOUR, TICKS_PER_HOUR, TRIP, ZOMBIE_FOOD, apart, bucketOf, dayOf, inMap, isNight, isOld, hourOf, type Sim, SHOTGUN_SHARE, GUN, HEALTH, healthOf, BLEED_EVERY } from './state.ts'
@@ -39,6 +39,8 @@ const HEADSHOT: Partial<Record<number, number>> = { [A.Soldier]: 0.5, [A.Civ]: 0
 // fed get one back every so many.
 const STARVE_EVERY = STARVING / HEALTH
 const MEND_EVERY = 60
+// How many steps of the way ahead a walker sees a fire across it.
+const FIRE_AHEAD = 4
 // Not in the spec: a fire of this many cells shows over the roofs, and can be filmed from where it cannot be seen into.
 export const WATCH_FLAMES = 6
 // Not in the spec: the hour the services' canteens are filled.
@@ -121,7 +123,7 @@ export function createSim(city: City, { hour = START_HOUR, police = POLICE, medi
     tired: new Uint16Array(cap), night: isNight(hour), act: new Uint8Array(cap), crop: new Uint8Array(W * H), fields: new Int32Array(0),
     parks: ofKind(K.Park), cafes: ofKind(K.Cafe), kitchens: [], dining: [], kitchen: new Int32Array(city.buildings.length).fill(NONE),
     cup: new Uint16Array(cap), tended: new Int32Array(rooms),
-    cure: new Float32Array(cap), burn: new Uint8Array(cap), hurt: new Uint8Array(cap), harm: new Uint16Array(cap), bleed: new Uint8Array(cap), builder: new Uint8Array(cap),
+    cure: new Float32Array(cap), burn: new Uint8Array(cap), hurt: new Uint8Array(cap), harm: new Uint16Array(cap), bleed: new Uint8Array(cap), trapped: new Int32Array(cap), builder: new Uint8Array(cap),
     squad: new Uint8Array(cap), dread: new Uint8Array(cap), soldiers: 0, army: 0, trust: true, convoy: [],
     grace: new Int32Array(MAX_SQUADS), swept: new Int32Array(rooms),
     fire: new Uint8Array(W * H), charred: new Uint8Array(W * H), soil: new Uint8Array(W * H), broken: new Uint8Array(W * H), hose: new Uint8Array(W * H),
@@ -826,6 +828,16 @@ function walk(sim: Sim, i: number): void {
     sim.target[i] = spot(sim, id[t], O.Table)
     advance(sim, i)
     return
+  }
+  // The next step is into fire (a door alight, a room between): nobody stands at the edge of it waiting. Back, and well back.
+  // (Seen a few steps ahead, so that they turn before they are beside it.)
+  if (sim.blaze.length) {
+    for (let k = 0, n = c; k < FIRE_AHEAD && n !== t; k++) {
+      const on = hop(sim.route, sim.crowd, n, t)
+      if (on === n) break
+      if (sim.fire[on]) { keepBack(sim, i, on); return }
+      n = on
+    }
   }
   // Arrival (spec §5): on the cell, or in its room off a doorstep when the cell is taken. A bunk is not taken by one sleeper.
   // Blocked for too long, one gives up where one stands and thinks again at the next poll.

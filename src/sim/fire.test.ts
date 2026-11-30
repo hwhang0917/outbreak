@@ -236,3 +236,22 @@ test('a medic waits outside a building that burns, and goes in for the collapsed
   assert.equal(sim.state[medic], S.Collect, 'and still there for them')
   assert.ok(until(sim, 400, () => sim.state[down] !== S.Down), 'reached once it is out')
 })
+
+test('with the door alight, those inside keep to the far side of the house and not in a heap at the fire', () => {
+  const sim = empty()
+  sim.rng = NEVER
+  const { city } = sim
+  const home = city.buildings.find(b => b.kind === K.Home && b.doors.length === 1 && b.rooms.length > 1)!
+  const door = home.doors[0]
+  const folk = [0, 1, 2, 3].map(() => put(sim, A.Civ, spot(sim, home.rooms[0], O.None), S.Idle))
+  for (const i of folk) sim.home[i] = home.rooms[0]
+  assert.ok(ignite(sim, door))
+  let near = 0
+  let burnt = 0
+  for (let k = 0; k < 400 && sim.fire[door]; k++, burnt++) {
+    run(sim, 1)
+    if (k > 60) for (const i of folk) if (sim.kind[i] === A.Civ && Math.max(Math.abs(sim.pos[i] % W - door % W), Math.abs(Math.floor(sim.pos[i] / W) - Math.floor(door / W))) <= 1) near++
+  }
+  assert.ok(burnt > 100, 'the door burns a while')
+  assert.equal(near, 0, 'nobody stands at the burning door')
+})

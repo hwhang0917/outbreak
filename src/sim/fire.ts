@@ -42,6 +42,8 @@ export const FIRE_P = 0.0003
 export const EMPTY_MULT = 3
 export const BURN_TICKS = 120
 const BURN_HARM = 1
+// How long someone whose way is through fire keeps back from it before trying the way again.
+const KEEP_BACK = 150
 export const CATCH_CELL = 0.02
 export const CATCH_P = 0.003
 export const FRENZY_EVERY = 15
@@ -254,6 +256,34 @@ export function runFrom(sim: Sim, i: number): boolean {
   return true
 }
 
+// The way is through fire. Indoors, one goes to the clear floor of the building farthest from it, in a room that is
+// not alight, to wait there out of the way; out of doors, or with nowhere such, a step straight back from it. And for
+// KEEP_BACK ticks the way is not tried again: without that they were back at the burning door in a heap, as near
+// the fire as they could stand, each time they thought of the street.
+export function keepBack(sim: Sim, i: number, fire: number): void {
+  const { city } = sim
+  const c = sim.pos[i], again = sim.tick < sim.trapped[i]
+  sim.trapped[i] = sim.tick + KEEP_BACK
+  sim.zpos[i] = fire
+  sim.stuck[i] = sim.trip[i] = sim.act[i] = 0
+  let best = NONE, most = again ? Infinity : apart(c, fire)
+  if (!again && city.tile[c] === T.Floor) {
+    for (const r of city.buildings[city.rooms[city.id[c]].building].rooms) {
+      if (sim.roomFire[r]) continue
+      const room = city.rooms[r]
+      for (let y = room.y; y < room.y + room.h; y++) for (let x = room.x; x < room.x + room.w; x++) {
+        const n = y * W + x
+        // (A place to oneself, where there is one: a cell already stood on counts as that much nearer the fire.)
+        const far = apart(n, fire) - sim.crowd[n]
+        if (city.tile[n] === T.Floor && city.obj[n] === O.None && far > most) { most = far; best = n }
+      }
+    }
+  }
+  if (best === NONE) { runFrom(sim, i); sim.target[i] = sim.pos[i]; sim.state[i] = S.Hide; return }
+  sim.state[i] = S.Flee
+  sim.target[i] = best
+}
+
 // The nearest burning cell within sight of someone, or NONE.
 function fireSeen(sim: Sim, i: number): number {
   const c = sim.pos[i], cx = c % W, cy = Math.floor(c / W), sight = SIGHT[A.Civ]
@@ -312,7 +342,8 @@ export function seeFire(sim: Sim, i: number): void {
   // Out of a burning building, whether the fire is news or not; once running, they keep on. And out of a field or a
   // park that burns: a farm hand does not go on hoeing with the crop alight.
   const here = city.tile[c] === T.Floor || city.tile[c] === T.Field ? city.id[c] : NONE
-  if (here === NONE || sim.state[i] === S.Flee) return
+  // (Nor does one who found the way out alight try it again till they have kept back a while.)
+  if (here === NONE || sim.state[i] === S.Flee || sim.tick < sim.trapped[i]) return
   if (buildingOf(city, at) !== city.rooms[here].building && !sim.roomFire[sim.home[i]]) return
   // Out to the street, each to a place of their own a little way off, to stand and watch:
   // not all to the one cell by the door, to cower there in a heap.

@@ -202,6 +202,8 @@ export type Sim = {
   // Ticks left alight; burnt and waiting for a medic; and whether an office worker is a builder.
   burn: Uint8Array
   hurt: Uint8Array
+  // Till when each keeps back from a fire that is across their way, and does not try it again.
+  trapped: Int32Array
   // The harm done to each, and how hard each is bleeding.
   harm: Uint16Array
   bleed: Uint8Array
