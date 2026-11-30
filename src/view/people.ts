@@ -156,7 +156,7 @@ const BLOOD = rgb('#8f0f0f'), CHARCOAL = rgb(PALETTE.char), SACK = rgb(PALETTE.c
 const OFFICE_SHIRT = ['#f4f1e6', '#cfdcf0', '#e9d7dc'].map(rgb)
 const TIE = ['#8a2432', '#1f3a6b', '#2b2b2e', '#4f6b3a', '#7a4fa0'].map(rgb)
 const SHOP_COLOUR = ['#c8443a', '#2f7d6b', '#d98a2b', '#3d5fa8'].map(rgb)
-const SCRUBS = rgb('#7fc4c0'), DENIM = rgb('#3d5a8a'), CAFE_APRON = rgb('#5a3d2a'), WAITER_BLACK = rgb('#22232a'), WAITER_SHIRT = rgb('#f2f0ea')
+const HI_VIS = rgb('#f08a1c'), SCRUBS = rgb('#7fc4c0'), DENIM = rgb('#3d5a8a'), CAFE_APRON = rgb('#5a3d2a'), WAITER_BLACK = rgb('#22232a'), WAITER_SHIRT = rgb('#f2f0ea')
 // The clothes' models, in the order they are taken up below.
 const WEAR = ['wear-apron', 'wear-tie', 'wear-coat', 'wear-bib', 'hat-helmet', 'hat-cap', 'wear-vest', 'wear-bands', 'wear-cross', 'wear-collar', 'wear-tag', 'hat-straw'] as const
 // A cup of coffee is held like a tool, though having one is no work; and where it is lifted to for a sip.
@@ -688,7 +688,8 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         // The job shows in the clothes of those with no uniform, by where they work (a builder's is the hard hat).
         const work = sim.work[i], trade = uniform || work === NONE || sim.builder[i] ? NONE : sim.city.rooms[work].kind
         const cooking = trade === K.Restaurant && isCook(sim, i)
-        const worn = uniform ? uniform[0] : trade === K.Office ? OFFICE_SHIRT[i % OFFICE_SHIRT.length] : trade === K.Shop ? SHOP_COLOUR[work % SHOP_COLOUR.length]
+        const builder = !uniform && sim.builder[i] === 1
+        const worn = uniform ? uniform[0] : builder ? HI_VIS : trade === K.Office ? OFFICE_SHIRT[i % OFFICE_SHIRT.length] : trade === K.Shop ? SHOP_COLOUR[work % SHOP_COLOUR.length]
           : trade === K.Senior ? SCRUBS : trade === K.Restaurant ? WAITER_SHIRT : SHIRT[i * 7 % SHIRT.length]
         // A zombie put down is a zombie still: its body keeps the dead skin and the drab clothes it walked in.
         const undead = zombie || (body && sim.was[i] === A.Zombie)
@@ -698,7 +699,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         const dressed = detail && !undead && !body && !burnt && !inmate && !lying
         let hat: Worn | undefined, hatTint: readonly number[] = WHITE
         if (dressed) {
-          if (state === S.Build) { hat = helmet; hatTint = HARD_HAT }
+          if (builder || state === S.Build) { hat = helmet; hatTint = HARD_HAT }
           else if (uniform) { if (role !== A.Medic) { hat = role === A.Fire || role === A.Soldier ? helmet : cap; hatTint = uniform[2] } }
           else if (trade === K.Farm) hat = straw
           else if (trade === K.Shop) { hat = cap; hatTint = worn }
@@ -729,7 +730,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         put(armL, i, PIVOT.armL, SIZE.arm, left)
         put(armR, i, PIVOT.armR, SIZE.arm, right)
         // Sleeves on the force, in an office and on a waiter, bare arms on the rest; a zombie's sleeves are torn away, its green arms held out.
-        const sleeved = (uniform || trade === K.Office || trade === K.Restaurant) && !burnt && !undead
+        const sleeved = (uniform || builder || trade === K.Office || trade === K.Restaurant) && !burnt && !undead
         paint(armL, i, sleeved ? shirt : skin)
         paint(armR, i, sleeved ? shirt : skin)
         if (dressed) {
@@ -741,6 +742,8 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
             else if (role === A.Medic) { don(coat, shirt); don(cross, WHITE) }
             else don(vest, WHITE)
           }
+          // A builder's jacket is the long coat in a colour to be seen in, with the bands that catch the light.
+          else if (builder) { don(coat, shirt); don(bands, WHITE) }
           else if (trade === K.Office) { don(collar, WHITE); don(tie, TIE[(i >> 1) % TIE.length]) }
           else if (trade === K.Shop) { don(collar, WHITE); don(tag, WHITE) }
           else if (trade === K.Senior) don(tag, WHITE)
