@@ -606,7 +606,8 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
         fires++
       }
       for (const c of sim.blaze) flame(c % W + 0.5, city.tile[c] === T.Wall ? 1 : 0, Math.floor(c / W) + 0.5, c)
-      for (let i = 0; i < sim.n; i++) if (sim.burn[i]) flame(sim.pos[i] % W + 0.5, 0.3, Math.floor(sim.pos[i] / W) + 0.5, i)
+      // A burning person's fire is on them, where they are drawn (between cells as they run), not on the cell they are counted in: it trailed a step behind.
+      for (let i = 0; i < sim.n; i++) if (sim.burn[i]) { const [x, z] = folk.where(i); flame(x, 0.3, z, i) }
       flames.count = quality.flames ? fires * TONGUES : 0
       fireGlow.count = quality.flames ? fires : 0
       embers.count = quality.flames ? fires * EMBERS : 0
