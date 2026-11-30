@@ -120,10 +120,11 @@ const ROOM_LIGHT = '#cfe0ff'
 const ROOM_GLOW = [0, 0, 0.22, 0.28] as const
 const GLOW_PX = 64
 // Where someone is on duty all night the lights are on all night: wall lights, a small bright strip every few cells
-// round the inside of each room, and a faint blue-white on the floor, from dusk.
+// round the inside of each room, and a faint white on the floor, from dusk. It is their only light: with the cool
+// glow of an ordinary room under it as well, a ward's pale floor was a glare, and blue.
 const NIGHT_DUTY = new Set<number>([K.Hospital, K.Station, K.FireStation, K.Prison])
-const LED_LIGHT = '#cfe6ff'
-const LED_GLOW = [0, 0.07, 0.06, 0.06] as const
+const LED_LIGHT = '#ffffff'
+const LED_GLOW = [0, 0.08, 0.1, 0.1] as const
 // A light every so many cells along a wall: this long, tall and deep, at this height, standing this far off the wall.
 const LED_EVERY = 3
 const LED_SIZE = [0.5, 0.07, 0.05] as const
@@ -281,7 +282,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
     at.updateMatrix()
     heads.setMatrixAt(k, at.matrix)
   })
-  const lit = city.rooms.flatMap((r, k) => isOpenLot(r.kind) ? [] : [k])
+  const lit = city.rooms.flatMap((r, k) => isOpenLot(r.kind) || NIGHT_DUTY.has(r.kind) ? [] : [k])
   const roomLight = new MeshBasicMaterial({ color: ROOM_LIGHT, transparent: true, blending: AdditiveBlending, depthWrite: false })
   const rooms = new InstancedMesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), roomLight, lit.length)
   const light = (k: number, on: boolean): void => {
