@@ -118,6 +118,7 @@ export function createSim(city: City, { hour = START_HOUR, police = POLICE, medi
     crowd: new Uint16Array(W * H), zed: new Uint16Array(W * H), line: new Uint8Array(W * H), hp: new Uint16Array(W * H),
     ways: new Uint16Array(city.rooms.length),
     bStart: new Int32Array(buckets + 1), bSplit: new Int32Array(buckets), bList: new Int32Array(cap),
+    bLive: new Int32Array((BW + 1) * (BH + 1)), bDead: new Int32Array((BW + 1) * (BH + 1)),
     alarm: new Int32Array(buckets), called: new Int32Array(buckets).fill(-CALL_EVERY), cordon: new Int32Array(buckets),
     alive: 0, infected: 0, zombies: 0, police: 0, medics: 0, guards: 0, dead: 0, midX: 0, midY: 0,
     toll: new Int32Array(Object.keys(CAUSE).length), tally: new Int32Array(FEAR_W.length), fear: 0, events: [],

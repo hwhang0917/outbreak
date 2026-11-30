@@ -240,6 +240,10 @@ export type Sim = {
   bStart: Int32Array
   bSplit: Int32Array
   bList: Int32Array
+  // Running totals over the buckets, for counting any block of them at once: entry y * (BW + 1) + x holds how many
+  // of the living (of zombies) the buckets left of column x and above row y list. A search of an empty block stops there.
+  bLive: Int32Array
+  bDead: Int32Array
   // Per bucket, ticks: alarmed until, the last call, cordoned until.
   alarm: Int32Array
   called: Int32Array

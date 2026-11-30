@@ -37,6 +37,17 @@ export function rebuild(sim: Sim): void {
       else if (k === A.Fire) firefighters++
     }
   }
+  // The running totals, from the counts while they are still counts.
+  const { bLive, bDead } = sim, row = BW + 1
+  for (let y = 0; y < BH; y++) {
+    let live = 0, dead = 0
+    for (let x = 0; x < BW; x++) {
+      live += bStart[y * BW + x]
+      dead += bSplit[y * BW + x]
+      bLive[(y + 1) * row + x + 1] = bLive[y * row + x + 1] + live
+      bDead[(y + 1) * row + x + 1] = bDead[y * row + x + 1] + dead
+    }
+  }
   let at = 0
   for (let b = 0; b < buckets; b++) {
     const living = bStart[b], undead = bSplit[b]
@@ -85,32 +96,66 @@ export function ray(sim: Sim, a: number, b: number, shot: boolean): boolean {
   }
 }
 
+// How far anyone may have gone from the bucket they are listed in: the lists are made at the start of a tick, and
+// in a tick no one moves more than a cell. Two, to be safe; a search leaving out what lies farther than its reach
+// plus this leaves out only those it would have passed over anyway.
+const DRIFT = 2
+// The first and last bucket of row `by`, within x0 to x1, that may hold someone within `range` of (cx, cy).
+const span: [number, number] = [0, 0]
+function across(cx: number, cy: number, range: number, by: number, x0: number, x1: number): [number, number] {
+  const dy = Math.max(0, by * BUCKET - cy, cy - (by * BUCKET + BUCKET - 1))
+  const reach = range + DRIFT
+  if (dy > reach) { span[0] = 1; span[1] = 0; return span }
+  const dx = Math.sqrt(reach * reach - dy * dy)
+  span[0] = Math.max(x0, Math.floor((cx - dx) / BUCKET))
+  span[1] = Math.min(x1, Math.floor((cx + dx) / BUCKET))
+  return span
+}
+
+// How many of the living (or zombies) the buckets from column x0 to x1 and row y0 to y1 list.
+function listed(sim: Sim, zombies: boolean, x0: number, x1: number, y0: number, y1: number): number {
+  const sum = zombies ? sim.bDead : sim.bLive, row = BW + 1
+  return sum[(y1 + 1) * row + x1 + 1] - sum[y0 * row + x1 + 1] - sum[(y1 + 1) * row + x0] + sum[y0 * row + x0]
+}
+
 // The nearest zombie (or, for a zombie, the nearest of the living) within `range` cells
 // of cell c and in sight of it, or NONE. `outdoors` leaves out those inside buildings.
 export function nearest(sim: Sim, c: number, range: number, zombies: boolean, outdoors = false): number {
-  const { tile, id } = sim.city
+  const { tile, id, rooms } = sim.city
   const { pos, bStart, bSplit, bList, ways } = sim
   const cx = c % W, cy = Math.floor(c / W)
   const room = tile[c] === T.Floor ? id[c] : NONE
   const shut = room !== NONE && ways[room] === 0
-  const x0 = Math.max(0, Math.floor((cx - range) / BUCKET)), x1 = Math.min(BW - 1, Math.floor((cx + range) / BUCKET))
-  const y0 = Math.max(0, Math.floor((cy - range) / BUCKET)), y1 = Math.min(BH - 1, Math.floor((cy + range) / BUCKET))
+  let x0 = Math.max(0, Math.floor((cx - range) / BUCKET)), x1 = Math.min(BW - 1, Math.floor((cx + range) / BUCKET))
+  let y0 = Math.max(0, Math.floor((cy - range) / BUCKET)), y1 = Math.min(BH - 1, Math.floor((cy + range) / BUCKET))
+  // Shut in a room, one sees only the room: only the buckets over it (and a step round it) are looked in.
+  if (shut) {
+    const { x, y, w, h } = rooms[room]
+    x0 = Math.max(x0, Math.floor((x - DRIFT) / BUCKET)); x1 = Math.min(x1, Math.floor((x + w - 1 + DRIFT) / BUCKET))
+    y0 = Math.max(y0, Math.floor((y - DRIFT) / BUCKET)); y1 = Math.min(y1, Math.floor((y + h - 1 + DRIFT) / BUCKET))
+  }
   let best = NONE, least = range * range + 1
-  for (let by = y0; by <= y1; by++) for (let bx = x0; bx <= x1; bx++) {
-    const b = by * BW + bx
-    const from = zombies ? bSplit[b] : bStart[b], to = zombies ? bStart[b + 1] : bSplit[b]
-    for (let k = from; k < to; k++) {
-      // The lists are a tick old at most: one shot or turned since is no longer what it was.
-      if ((sim.kind[bList[k]] === A.Zombie) !== zombies || sim.kind[bList[k]] === A.None) continue
-      const p = pos[bList[k]]
-      const far = (p % W - cx) ** 2 + (Math.floor(p / W) - cy) ** 2
-      if (far >= least) continue
-      // A room with no open way is seen neither into nor out of: no need to walk the line.
-      const theirs = tile[p] === T.Floor ? id[p] : NONE
-      if (theirs !== room && (shut || (theirs !== NONE && ways[theirs] === 0))) continue
-      if ((outdoors && theirs !== NONE) || !ray(sim, c, p, false)) continue
-      least = far
-      best = bList[k]
+  // Most looks find nobody: the hungry dead where the living are few, the living where the dead are. Rows with
+  // nobody to find are skipped whole, and of each row only the buckets the circle of sight reaches are looked in.
+  for (let by = y0; by <= y1; by++) {
+    const [from, to] = across(cx, cy, range, by, x0, x1)
+    if (from > to || !listed(sim, zombies, from, to, by, by)) continue
+    for (let bx = from; bx <= to; bx++) {
+      const b = by * BW + bx
+      const first = zombies ? bSplit[b] : bStart[b], last = zombies ? bStart[b + 1] : bSplit[b]
+      for (let k = first; k < last; k++) {
+        // The lists are a tick old at most: one shot or turned since is no longer what it was.
+        if ((sim.kind[bList[k]] === A.Zombie) !== zombies || sim.kind[bList[k]] === A.None) continue
+        const p = pos[bList[k]]
+        const far = (p % W - cx) ** 2 + (Math.floor(p / W) - cy) ** 2
+        if (far >= least) continue
+        // A room with no open way is seen neither into nor out of: no need to walk the line.
+        const theirs = tile[p] === T.Floor ? id[p] : NONE
+        if (theirs !== room && (shut || (theirs !== NONE && ways[theirs] === 0))) continue
+        if ((outdoors && theirs !== NONE) || !ray(sim, c, p, false)) continue
+        least = far
+        best = bList[k]
+      }
     }
   }
   return best
@@ -123,8 +168,10 @@ export function find(sim: Sim, c: number, range: number, ok: (slot: number) => b
   const x0 = Math.max(0, Math.floor((cx - range) / BUCKET)), x1 = Math.min(BW - 1, Math.floor((cx + range) / BUCKET))
   const y0 = Math.max(0, Math.floor((cy - range) / BUCKET)), y1 = Math.min(BH - 1, Math.floor((cy + range) / BUCKET))
   let best = NONE, least = range * range + 1
-  for (let by = y0; by <= y1; by++) for (let bx = x0; bx <= x1; bx++) {
-    for (let k = bStart[by * BW + bx]; k < bSplit[by * BW + bx]; k++) {
+  for (let by = y0; by <= y1; by++) {
+    const [from, to] = across(cx, cy, range, by, x0, x1)
+    if (from > to || !listed(sim, false, from, to, by, by)) continue
+    for (let bx = from; bx <= to; bx++) for (let k = bStart[by * BW + bx]; k < bSplit[by * BW + bx]; k++) {
       const j = bList[k], p = pos[j]
       const far = (p % W - cx) ** 2 + (Math.floor(p / W) - cy) ** 2
       if (far >= least || sim.kind[j] === A.None || sim.kind[j] === A.Zombie || !ok(j) || !ray(sim, c, p, false)) continue
