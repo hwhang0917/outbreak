@@ -18,6 +18,12 @@ export const DISPATCH_EVERY = 10
 
 export const OLD_AGE = [66, 88] as const
 export const FORCE_AGE = [24, 55] as const
+// Not in the spec: health. The living have HEALTH of it and a zombie ZOMBIE_HEALTH, and what is kept is the harm done
+// to each, so a new slot is whole without being told so. A wound bleeds: every BLEED_EVERY ticks it costs what it is
+// bleeding at, and bleeds one less, till it has closed.
+export const HEALTH = 100
+export const ZOMBIE_HEALTH = 200
+export const BLEED_EVERY = 30
 export const POLICE = 60
 export const MAX_POLICE = 200
 export const MEDICS = 30
@@ -196,6 +202,9 @@ export type Sim = {
   // Ticks left alight; burnt and waiting for a medic; and whether an office worker is a builder.
   burn: Uint8Array
   hurt: Uint8Array
+  // The harm done to each, and how hard each is bleeding.
+  harm: Uint16Array
+  bleed: Uint8Array
   builder: Uint8Array
   // A soldier's squad, plus one; and what a resident makes of the army: 1 has run to it, 2 runs from it.
   squad: Uint8Array
@@ -347,6 +356,7 @@ export const hourOf = (tick: number): number => tick % DAY_TICKS / TICKS_PER_HOU
 export const dayOf = (tick: number): number => Math.floor(tick / DAY_TICKS) + 1
 export const isNight = (hour: number): boolean => hour >= NIGHT_HOME || hour < DAY_START
 export const isOld = (age: number): boolean => age >= OLD_AGE[0]
+export const healthOf = (sim: Sim, i: number): number => (sim.kind[i] === A.Zombie ? ZOMBIE_HEALTH : HEALTH) - sim.harm[i]
 export const bucketOf = (c: number): number => Math.floor(Math.floor(c / W) / BUCKET) * BW + Math.floor(c % W / BUCKET)
 export const apart = (a: number, b: number): number => Math.abs(a % W - b % W) + Math.abs(Math.floor(a / W) - Math.floor(b / W))
 export const inMap = (x: number, y: number): boolean => x >= 0 && x < W && y >= 0 && y < H

@@ -6,7 +6,7 @@ import { K, NONE, O, T, W } from './city.ts'
 import { hop } from './route.ts'
 import { int } from './rng.ts'
 import { find, nearest, ray, horde } from './sense.ts'
-import { advance, die, emit, moveTo, roomAt, spot, turn } from './sim.ts'
+import { advance, die, emit, moveTo, roomAt, shot, spot, turn } from './sim.ts'
 import { A, BLOCKED_REPLAN, CAUSE, EV, FORCE_AGE, S, SCAN, SIGHT, apart, type Sim } from './state.ts'
 import { RANGE, RESPOND_LINGER, RESPOND_NEAR, SHOT_COOL, call } from './police.ts'
 import { RUN_TICKS, reportFire, runFrom } from './fire.ts'
@@ -14,6 +14,8 @@ import { ablaze } from './fire.ts'
 
 export const BODY_SAMPLE = 16
 export const GIVE_UP = 60
+// A wound bleeding this hard or harder is one for the hospital.
+const BLEED_GRAVE = 5
 export const MEDIC_CLEAR = 6
 // Not in the spec: with this many zombies about them indoors, medics leave the building.
 export const MEDIC_EVACUATE = 2
@@ -74,7 +76,9 @@ function freeBed(sim: Sim): number {
 function admit(sim: Sim, i: number): void {
   sim.state[i] = S.Quarantine
   sim.target[i] = sim.pos[i]
-  // The burnt are not infected: they lie HEAL_TICKS and go home.
+  // In a bed the bleeding is stopped. The burnt and the wounded are not infected: they lie HEAL_TICKS and go home.
+  if (sim.bleed[i] && !sim.infect[i]) sim.hurt[i] = 1
+  sim.bleed[i] = 0
   if (sim.hurt[i]) sim.until[i] = sim.tick + HEAL_TICKS
   sim.cure[i] = Math.max(CURE_FLOOR, CURE_BEST * Math.min(1, sim.infect[i] / CURE_CLOCK))
 }
@@ -83,14 +87,14 @@ function admit(sim: Sim, i: number): void {
 export function ward(sim: Sim, i: number): void {
   if (sim.hurt[i]) {
     if (sim.tick < sim.until[i]) return
-    sim.hurt[i] = 0
+    sim.hurt[i] = sim.harm[i] = 0
     sim.until[i] = 0
-    sim.state[i] = S.Idle
+    sim.state[i] = sim.kind[i] === A.Civ ? S.Idle : S.Standby
     return
   }
   if (sim.infect[i] > 0 && --sim.infect[i] > 0) return
   if (sim.rng() >= sim.cure[i]) { turn(sim, i); return }
-  sim.bites[i] = sim.infect[i] = 0
+  sim.bites[i] = sim.infect[i] = sim.harm[i] = 0
   sim.state[i] = sim.kind[i] === A.Civ ? S.Idle : S.Standby
   emit(sim, EV.Cured, i)
 }
@@ -116,8 +120,9 @@ function clear(sim: Sim, q: number): void {
 }
 
 const isBody = (sim: Sim, q: number): boolean => sim.kind[q] === A.None && sim.body[sim.pos[q]] === q + 1
+// The bitten, and with them the badly wounded: anyone bleeding hard enough to die of it is carried in too.
 const isBitten = (sim: Sim, q: number): boolean =>
-  sim.infect[q] > 0 && sim.kind[q] !== A.Zombie && sim.kind[q] !== A.None && sim.state[q] !== S.Carried && sim.state[q] !== S.Quarantine
+  (sim.infect[q] > 0 || sim.bleed[q] >= BLEED_GRAVE) && sim.kind[q] !== A.Zombie && sim.kind[q] !== A.None && sim.state[q] !== S.Carried && sim.state[q] !== S.Quarantine
 
 // Back to the hospital, to stand by (after `wait` ticks of keeping clear, when backing off).
 function toBase(sim: Sim, i: number, wait = 0): void {
@@ -205,7 +210,7 @@ function decide(sim: Sim, i: number): void {
   // (A wait is a back-off's; a lingering medic at a scene is there to find the bitten.)
   if (state === S.Collect || state === S.Respond || (state !== S.Patrol && sim.tick < sim.until[i])) return
   const sight = SIGHT[A.Medic]
-  if (sim.infected > 0 && sim.hospital.length && freeBed(sim) !== NONE) {
+  if ((sim.infected > 0 || sim.dead > 0) && sim.hospital.length && freeBed(sim) !== NONE) {
     const bitten = find(sim, c, sight, j => j !== i && isBitten(sim, j))
     if (bitten !== NONE) { collect(sim, i, bitten); return }
   }
@@ -349,7 +354,7 @@ export function guard(sim: Sim, i: number): void {
     if (z !== NONE && ray(sim, c, sim.pos[z], true)) {
       sim.flashes.push(c, sim.pos[z], sim.tick)
       sim.cool[i] = SHOT_COOL
-      die(sim, z, CAUSE.Shot)
+      shot(sim, i, z, CAUSE.Shot)
       emit(sim, EV.Shot, i)
     }
   }

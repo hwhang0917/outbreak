@@ -5,7 +5,7 @@ import { rota } from './duty.ts'
 import { K, NONE, O, PALETTE, T, W, Z, isDoor, isOpenLot, pack, zoneAt, type City } from './city.ts'
 import { hash, int } from './rng.ts'
 import { find, nearest } from './sense.ts'
-import { CALL_EVERY, advance, die, drop, emit, moveTo, roomAt, setTile, spot, turn } from './sim.ts'
+import { CALL_EVERY, advance, die, drop, emit, harm, moveTo, roomAt, setTile, spot, turn } from './sim.ts'
 import {
   A, AWARE_TICKS, BH, BLOCKED_REPLAN, BUCKET, BW, CAUSE, EV, TRIP, FORCE_AGE, HUNGRY, RANK_LINES, S, SCAN, SCARE_HOME, SIGHT, SOIL, apart, bucketOf,
   inMap, type Sim,
@@ -41,6 +41,7 @@ export const EMBER_GAP = 2
 export const FIRE_P = 0.0003
 export const EMPTY_MULT = 3
 export const BURN_TICKS = 120
+const BURN_HARM = 1
 export const CATCH_CELL = 0.02
 export const CATCH_P = 0.003
 export const FRENZY_EVERY = 15
@@ -186,7 +187,8 @@ export function alight(sim: Sim, i: number): boolean {
     if (sim.fire[c] && sim.kind[i] !== A.Fire) catchFire(sim, i)
     return false
   }
-  if (--sim.burn[i] === 0) { die(sim, i, CAUSE.Burned); return true }
+  // Burning costs health every tick, till there is none: a zombie, with more of it, burns the longer.
+  if (harm(sim, i, BURN_HARM, CAUSE.Burned)) return true
   if ((sim.tick + i) % SCAN) return false
   if (!sim.hose[c] && sim.rng() < CATCH_CELL) ignite(sim, c)
   if (sim.rng() < CATCH_P) {

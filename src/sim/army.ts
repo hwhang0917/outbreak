@@ -4,7 +4,7 @@
 import { H, NONE, O, RING_W, T, W, Z, zoneAt } from './city.ts'
 import { int } from './rng.ts'
 import { find, nearest, ray } from './sense.ts'
-import { advance, die, emit, go, spot, turn } from './sim.ts'
+import { advance, die, emit, go, shot, spot, turn } from './sim.ts'
 import { A, BH, BLOCKED_REPLAN, BUCKET, BW, CAUSE, EV, FORCE_AGE, LOSE, NEVER, S, SCAN, SIGHT, apart, inMap, type Sim } from './state.ts'
 import { CIV_RANGE, SCARE_SHOOTING, scare } from './life.ts'
 import { RANGE, close } from './police.ts'
@@ -197,10 +197,10 @@ export function soldier(sim: Sim, i: number): void {
       if (sim.cool[i] === 0 && far <= RANGE && ray(sim, c, sim.pos[prey], true)) {
         sim.flashes.push(c, sim.pos[prey], tick)
         sim.cool[i] = ARMY_COOL
-        if (sim.kind[prey] === A.Zombie) die(sim, prey, CAUSE.Shot)
+        if (sim.kind[prey] === A.Zombie) shot(sim, i, prey, CAUSE.Shot)
         else {
           const at = sim.pos[prey]
-          die(sim, prey, CAUSE.Executed)
+          shot(sim, i, prey, CAUSE.Executed)
           sim.trust = false
           emit(sim, EV.Executed, prey)
           emit(sim, EV.Fired, i)

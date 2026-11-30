@@ -6,7 +6,7 @@ import { int } from './rng.ts'
 import { anyoneAt, horde, nearest, rebuild } from './sense.ts'
 import { catchFire } from './fire.ts'
 import { call } from './police.ts'
-import { die, emit, flee, moveTo, setTile, turn, wreck } from './sim.ts'
+import { BITE_BLEED, BITE_HARM, die, emit, flee, moveTo, setTile, turn, wound, wreck } from './sim.ts'
 import {
   A, ACT, AWARE_TICKS, BH, BLOCKED_RANDOM, BLOCKED_REPLAN, BW, CAUSE, DOOR_HP, EV, FORCE_AGE, LOSE, RANK_LOCKDOWN, S, SCAN, SCARE_MAX, SIGHT,
   WALL_HP, ZOMBIE_FOOD, bucketOf, inMap, type Sim,
@@ -67,9 +67,11 @@ export function bite(sim: Sim, z: number, v: number): void {
   emit(sim, EV.Bitten, v)
   // A burning zombie's bite lights the bitten.
   if (sim.burn[z]) catchFire(sim, v)
-  if (sim.instant) turn(sim, v)
+  if (sim.instant) { turn(sim, v); return }
+  // A bite tears: it harms and it bleeds, and bitten to the end of their health they turn there and then.
+  if (wound(sim, v, BITE_HARM, BITE_BLEED, CAUSE.Eaten)) return
   // The bitten run, if they are free to.
-  else if (sim.kind[v] === A.Civ && (sim.state[v] === S.Idle || sim.state[v] === S.Going || sim.state[v] === S.Hide)) flee(sim, v, true)
+  if (sim.kind[v] === A.Civ && (sim.state[v] === S.Idle || sim.state[v] === S.Going || sim.state[v] === S.Hide)) flee(sim, v, true)
 }
 
 // The scan: prey in sight is chased; with none, the swarm's prey or heading, or one's own wander.

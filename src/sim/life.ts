@@ -4,7 +4,7 @@
 import { K, NONE, O, T, W, pack } from './city.ts'
 import { hash, int } from './rng.ts'
 import { find, nearest, ray } from './sense.ts'
-import { die, emit, go, spot } from './sim.ts'
+import { die, emit, go, shot, spot } from './sim.ts'
 import {
   A, ACT, CROP_RIPE, TICKS_PER_HOUR, DAY_TICKS, BH, BUCKET, BW, CAUSE, EV, FOOD_FULL, HUNGRY, NEVER, S, SCAN, SCARE_HOME, SCARE_MAX, SOIL, STARVING, TRIP, WITNESS_R, apart, dayOf,
   hourOf, isOld, type Sim,
@@ -699,7 +699,7 @@ export function arms(sim: Sim, i: number): void {
     const at = sim.pos[z]
     sim.flashes.push(c, at, sim.tick)
     sim.cool[i] = Math.round(CIV_SHOT_COOL * wait(sim, i))
-    die(sim, z, CAUSE.Shot)
+    shot(sim, i, z, CAUSE.Shot)
     spread(sim, i, at)
     emit(sim, EV.CivShot, i)
     scare(sim, c, SCARE_SHOOTING)
@@ -711,7 +711,7 @@ export function arms(sim: Sim, i: number): void {
     if (s !== NONE) {
       sim.flashes.push(c, sim.pos[s], sim.tick)
       sim.cool[i] = CIV_SHOT_COOL
-      die(sim, s, CAUSE.Gunned)
+      shot(sim, i, s, CAUSE.Gunned)
       emit(sim, EV.CivShot, i)
       return
     }
@@ -727,7 +727,7 @@ export function arms(sim: Sim, i: number): void {
   sim.crime[i] = CRIME_MURDER
   sim.cool[i] = CIV_SHOT_COOL
   const at = sim.pos[v]
-  die(sim, v, CAUSE.Murdered)
+  shot(sim, i, v, CAUSE.Murdered)
   emit(sim, EV.Murder, i)
   scare(sim, at, SCARE_SHOOTING)
   if (!sim.ruin) call(sim, at)

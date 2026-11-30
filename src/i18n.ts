@@ -166,7 +166,7 @@ const KO: Record<string, string> = {
   'peaceful': '평온', 'minor': '경미', 'alert': '경계', 'police lines': '경찰 통제선', 'lockdown': '봉쇄', 'overrun': '함락',
   'zone sterilised': '구역 소독 완료', 'quarantine · no one is coming': '격리 · 아무도 오지 않는다', 'quarantine': '격리', 'ruin · every one for themselves': '붕괴 · 각자도생',
   // The person window.
-  'man': '남성', 'woman': '여성', 'coins': '돈', 'belly': '배', 'rest': '휴식', 'fear': '공포', 'hunger': '굶주림',
+  'man': '남성', 'woman': '여성', 'health': '체력', 'whole': '멀쩡함', 'hurt': '다침', 'badly hurt': '중상', 'bleeding': '출혈 중', 'burning': '불타는 중', 'coins': '돈', 'belly': '배', 'rest': '휴식', 'fear': '공포', 'hunger': '굶주림',
   'none of their own': '개인 재산 없음', 'worth nothing now': '이제 쓸모없음', 'broke': '빈털터리', 'starving': '아사 직전', 'hungry': '배고픔', 'fed': '배부름',
   'days': '일', 'asleep': '수면 중', 'exhausted': '탈진', 'tired': '피곤', 'rested': '충분히 쉼',
   'calm': '차분', 'uneasy': '불안', 'shaken': '동요', 'frightened': '겁먹음', 'terrified': '공포에 질림',

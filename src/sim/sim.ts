@@ -13,7 +13,7 @@ import { HEART_P, collapse, guard, medic, staff, ward } from './medic.ts'
 import { FIRE_EVERY, SPRAY_TICKS, ablaze, alight, build, burnTick, dropJob, enlistBrigade, firefighter, frenzy, isBuilder, seeFire, sendBrigade, takeJob } from './fire.ts'
 import { MAX_SQUADS, command, meetArmy, soldier, toTheEdge } from './army.ts'
 import { ARMS_PER_OFFICER, MUSTER_FLEE, RAID_FLEE, RAID_HOLD, armUp, atRack, raids } from './armory.ts'
-import { HUNGRY, INMATES_MIN, INMATES_PER, MENACE_DAYS, MENACE_SHARE, A, ACT, ALARM_TICKS, AWARE_TICKS, BH, BITE_SLOW_MAX, BLOCKED_RANDOM, BLOCKED_REPLAN, BW, CAUSE, DAY_TICKS, DISPATCH_EVERY, EV, FEAR_HALF, FEAR_UNIT, FEAR_W, FIREFIGHTERS, FLASH_TICKS, GUARDS, IDLE_SHUFFLE, MAX_EVENTS, MEDICS, NEVER, OLD_AGE, OLD_EVERY, POLICE, POLL, S, REST_BED, REST_FLOOR, SCAN, SCARE_FADE, SCARE_HOME, SCARE_MAX, SIGHT, SPARE, STARVING, TIRED, TIRED_MAX, START_HOUR, TICKS_PER_HOUR, TRIP, ZOMBIE_FOOD, apart, bucketOf, dayOf, inMap, isNight, isOld, hourOf, type Sim, SHOTGUN_SHARE } from './state.ts'
+import { HUNGRY, INMATES_MIN, INMATES_PER, MENACE_DAYS, MENACE_SHARE, A, ACT, ALARM_TICKS, AWARE_TICKS, BH, BITE_SLOW_MAX, BLOCKED_RANDOM, BLOCKED_REPLAN, BW, CAUSE, DAY_TICKS, DISPATCH_EVERY, EV, FEAR_HALF, FEAR_UNIT, FEAR_W, FIREFIGHTERS, FLASH_TICKS, GUARDS, IDLE_SHUFFLE, MAX_EVENTS, MEDICS, NEVER, OLD_AGE, OLD_EVERY, POLICE, POLL, S, REST_BED, REST_FLOOR, SCAN, SCARE_FADE, SCARE_HOME, SCARE_MAX, SIGHT, SPARE, STARVING, TIRED, TIRED_MAX, START_HOUR, TICKS_PER_HOUR, TRIP, ZOMBIE_FOOD, apart, bucketOf, dayOf, inMap, isNight, isOld, hourOf, type Sim, SHOTGUN_SHARE, GUN, HEALTH, healthOf, BLEED_EVERY } from './state.ts'
 
 export * from './state.ts'
 
@@ -25,6 +25,20 @@ export const STUDENT_P = 0.4
 export const GRANDPARENT_P = 0.15
 export const STUDENT_AGE = [18, 24] as const
 export const WORKING_AGE = [18, 64] as const
+// A bullet's harm and how hard its wound bleeds, a shotgun's as so many bullets, and a bite's. Bleeding is never more
+// than BLEED_MOST. The chance a shot is to the head: a soldier's, and anyone else's.
+export const SHOT_HARM = 70
+export const SHOT_BLEED = 8
+export const SHOTGUN_HARM = 2
+export const BITE_HARM = 12
+export const BITE_BLEED = 3
+const BLEED_MOST = 12
+export const HEADSHOT_P = 0.3
+const HEADSHOT: Partial<Record<number, number>> = { [A.Soldier]: 0.5, [A.Civ]: 0.2 }
+// The starving lose health a point every so many ticks (all of it by the time the belly is empty), and the whole and
+// fed get one back every so many.
+const STARVE_EVERY = STARVING / HEALTH
+const MEND_EVERY = 60
 // Not in the spec: a fire of this many cells shows over the roofs, and can be filmed from where it cannot be seen into.
 export const WATCH_FLAMES = 6
 // Not in the spec: the hour the services' canteens are filled.
@@ -107,7 +121,7 @@ export function createSim(city: City, { hour = START_HOUR, police = POLICE, medi
     tired: new Uint16Array(cap), night: isNight(hour), act: new Uint8Array(cap), crop: new Uint8Array(W * H), fields: new Int32Array(0),
     parks: ofKind(K.Park), cafes: ofKind(K.Cafe), kitchens: [], dining: [], kitchen: new Int32Array(city.buildings.length).fill(NONE),
     cup: new Uint16Array(cap), tended: new Int32Array(rooms),
-    cure: new Float32Array(cap), burn: new Uint8Array(cap), hurt: new Uint8Array(cap), builder: new Uint8Array(cap),
+    cure: new Float32Array(cap), burn: new Uint8Array(cap), hurt: new Uint8Array(cap), harm: new Uint16Array(cap), bleed: new Uint8Array(cap), builder: new Uint8Array(cap),
     squad: new Uint8Array(cap), dread: new Uint8Array(cap), soldiers: 0, army: 0, trust: true, convoy: [],
     grace: new Int32Array(MAX_SQUADS), swept: new Int32Array(rooms),
     fire: new Uint8Array(W * H), charred: new Uint8Array(W * H), soil: new Uint8Array(W * H), broken: new Uint8Array(W * H), hose: new Uint8Array(W * H),
@@ -524,6 +538,8 @@ export function turn(sim: Sim, i: number): void {
   sim.target[i] = c
   sim.infect[i] = sim.aware[i] = sim.fright[i] = sim.cool[i] = sim.stuck[i] = sim.until[i] = sim.stay[i] = 0
   sim.trip[i] = sim.loot[i] = sim.haul[i] = sim.armed[i] = sim.quarry[i] = sim.crime[i] = 0
+  // Whatever was wrong with them is wrong no longer: the dead get up whole.
+  sim.harm[i] = sim.bleed[i] = 0
   sim.food[i] = ZOMBIE_FOOD
   sim.zed[c]++
   sim.outbreak = true
@@ -533,6 +549,39 @@ export function turn(sim: Sim, i: number): void {
     sim.restrained.push(i)
   } else sim.state[i] = S.Wander
   emit(sim, EV.Turned, i)
+}
+
+// Harm done to someone, of a cause. True when it is the end of them: dead of it, or, when it is of a bite, up again as one of the dead.
+export function harm(sim: Sim, i: number, amount: number, cause: number): boolean {
+  if (amount < healthOf(sim, i)) { sim.harm[i] += amount; return false }
+  if (cause === CAUSE.Eaten && sim.kind[i] !== A.Zombie && sim.state[i] !== S.Carried) turn(sim, i)
+  else die(sim, i, cause)
+  return true
+}
+
+// A wound: harm at once, and bleeding after (a zombie does not bleed). What it is of is kept, for if they bleed out.
+export function wound(sim: Sim, i: number, amount: number, bleeding: number, cause: number): boolean {
+  if (sim.kind[i] !== A.Zombie) { sim.bleed[i] = Math.min(BLEED_MOST, sim.bleed[i] + bleeding); sim.cause[i] = cause }
+  return harm(sim, i, amount, cause)
+}
+
+// A shot that has found its mark. One to the head kills, a zombie too, and how often it is one is the shooter's
+// training; anywhere else it wounds, and a zombie takes a few of those. A shotgun's is twice a bullet's. True when it killed.
+export function shot(sim: Sim, by: number, at: number, cause: number): boolean {
+  if (sim.rng() < (HEADSHOT[sim.kind[by]] ?? HEADSHOT_P)) { die(sim, at, cause); return true }
+  return wound(sim, at, sim.kind[by] !== A.Soldier && sim.gun[by] === GUN.Shotgun ? SHOT_HARM * SHOTGUN_HARM : SHOT_HARM, SHOT_BLEED, cause)
+}
+
+// Every tick, for the living and the dead who walk: wounds bleed and close, the starving waste, and the rest mend.
+// True when it has ended them.
+function ail(sim: Sim, i: number): boolean {
+  if (sim.kind[i] === A.Zombie) return false
+  const beat = sim.tick + i
+  if (sim.bleed[i] && beat % BLEED_EVERY === 0) return harm(sim, i, sim.bleed[i]--, sim.cause[i] || CAUSE.Shot)
+  const starving = sim.food[i] > 0 && sim.food[i] < STARVING
+  if (starving && beat % STARVE_EVERY === 0) return harm(sim, i, 1, CAUSE.Starved)
+  if (sim.harm[i] && !sim.bleed[i] && !starving && !sim.burn[i] && beat % MEND_EVERY === 0) sim.harm[i]--
+  return false
 }
 
 // The slot becomes a body that keeps its place and its name. A gun stays with it; one
@@ -552,6 +601,7 @@ export function die(sim: Sim, i: number, cause: number): void {
   sim.kind[i] = A.None
   sim.state[i] = S.Idle
   sim.cause[i] = cause
+  sim.harm[i] = sim.bleed[i] = 0
   sim.dead++
   sim.toll[cause]++
   sim.armed[i] = sim.armed[i] || kind === A.Police || kind === A.Guard || kind === A.Soldier ? ARMED_BODY : 0
@@ -870,7 +920,8 @@ export function step(sim: Sim): void {
   for (let i = 0; i < sim.n; i++) {
     const kind = sim.kind[i]
     if (kind === A.None) continue
-    // Fire first, for every kind: a slot alight may die of it, and a burning person only runs.
+    if ((sim.harm[i] || sim.bleed[i] || sim.food[i] < STARVING) && ail(sim, i)) continue
+    // Fire next, for every kind: a slot alight may die of it, and a burning person only runs.
     if (sim.burn[i] || sim.fire[sim.pos[i]]) {
       if (alight(sim, i)) continue
       if (sim.burn[i] && kind !== A.Zombie) { frenzy(sim, i); continue }

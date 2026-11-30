@@ -9,7 +9,7 @@ import type { Seeded } from './rng.ts'
 import type { Sim } from './state.ts'
 
 // ponytail: one number for the whole shape, bumped by hand when the simulation's state changes; a save of another version is dropped, not migrated.
-export const SAVE_VERSION = 2
+export const SAVE_VERSION = 3
 // Made again from the city, never saved: the routes do not change, and the generator is a function.
 const REMADE = ['city', 'route', 'rng'] as const
 

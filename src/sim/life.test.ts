@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { K, NONE, O, W, generate } from './city.ts'
 import { empty, put, run, stretch, until } from './kit.ts'
 import { rebuild } from './sense.ts'
-import { A, ACT, CAUSE, DAY_TICKS, EV, FOOD_FULL, HUNGRY, RANK_LOCKDOWN, S, SCARE_HOME, STARVING, TRIP, createSim, roomAt, spot, type Sim } from './sim.ts'
+import { A, ACT, CAUSE, DAY_TICKS, ZOMBIE_HEALTH, EV, FOOD_FULL, HUNGRY, RANK_LOCKDOWN, S, SCARE_HOME, STARVING, TRIP, createSim, roomAt, spot, type Sim } from './sim.ts'
 import { ARMS_PER_OFFICER, callUp, isMale } from './armory.ts'
 import { CIV_RANGE, DOLE, MEALS_A_HEAD, MEAL_PRICE, SCARE_LOOTING, SCARE_SHOOTING, WAGE, clockIn, dawnPay, scare, take } from './life.ts'
 import { DOWN_TICKS, collapse } from './medic.ts'
@@ -210,6 +210,8 @@ test('a guard shoots at the gate, and with the guards fallen the inmates walk ou
   const g = sim.kind.indexOf(A.Guard)
   const z = put(sim, A.Zombie, sim.pos[g], S.Wander)
   sim.cool[z] = 200
+  // (On its last legs, so that whichever shot finds it is the end of it.)
+  sim.harm[z] = ZOMBIE_HEALTH - 1
   assert.ok(until(sim, 20, () => sim.kind[z] === A.None), 'shot')
   for (let i = 0; i < sim.n; i++) if (sim.kind[i] === A.Guard) { sim.crowd[sim.pos[i]]--; sim.kind[i] = A.None }
   run(sim, 2)

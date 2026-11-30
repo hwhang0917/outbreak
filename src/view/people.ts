@@ -750,7 +750,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         }
         // Blood: down the front of a zombie (in its strain's colour) and of the dead, a wound on the bitten.
         if (zombie || (body && !burnt)) { put(mark, i, PIVOT.blood, SIZE.blood, 0); paint(mark, i, zombie ? strain : BLOOD) }
-        else if (sim.infect[i] > 0) { put(mark, i, PIVOT.wound, SIZE.wound, 0); paint(mark, i, BLOOD) }
+        else if (sim.infect[i] > 0 || sim.bleed[i] > 0) { put(mark, i, PIVOT.wound, SIZE.wound, 0); paint(mark, i, BLOOD) }
         else hide(mark, i)
         // What is carried: a rifle, a looter's sack, a firefighter's tank.
         // The broom is a model of its own too, held out in front and worked across the floor.

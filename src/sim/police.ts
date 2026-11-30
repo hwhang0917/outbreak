@@ -5,7 +5,7 @@ import { rota } from './duty.ts'
 import { isDoor, isOpenLot, K, NONE, O, T, W } from './city.ts'
 import { hash, int } from './rng.ts'
 import { horde, nearest, ray } from './sense.ts'
-import { CALL_EVERY, advance, die, emit, flee, go, moveTo, spot, turn } from './sim.ts'
+import { CALL_EVERY, advance, die, emit, flee, go, moveTo, shot, spot, turn } from './sim.ts'
 import { find } from './sense.ts'
 import { callUp } from './armory.ts'
 import { CRIME_MURDER } from './life.ts'
@@ -291,14 +291,14 @@ export function spread(sim: Sim, i: number, at: number): void {
     const z = nearest(sim, at, SPREAD_R, true)
     if (z === NONE || !ray(sim, sim.pos[i], sim.pos[z], false)) return
     sim.flashes.push(sim.pos[i], sim.pos[z], sim.tick)
-    die(sim, z, CAUSE.Shot)
+    shot(sim, i, z, CAUSE.Shot)
   }
 }
 function shoot(sim: Sim, i: number, z: number): void {
   const at = sim.pos[z]
   sim.flashes.push(sim.pos[i], at, sim.tick)
   sim.cool[i] = Math.round(SHOT_COOL * wait(sim, i))
-  die(sim, z, CAUSE.Shot)
+  shot(sim, i, z, CAUSE.Shot)
   spread(sim, i, at)
   emit(sim, EV.Shot, i)
 }

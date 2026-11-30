@@ -3,7 +3,7 @@
 
 import { H, K, NONE, O, PALETTE, PEOPLE, T, W, generate } from './sim/city.ts'
 import {
-  A, ACT, AWARE_TICKS, CAUSE, GUN, DAY_TICKS, FOOD_FULL, HUNGRY, MAX_POLICE, POLICE, S, SCARE_MAX, STARVING,
+  A, ACT, AWARE_TICKS, CAUSE, GUN, DAY_TICKS, FOOD_FULL, HEALTH, HUNGRY, MAX_POLICE, ZOMBIE_HEALTH, healthOf, POLICE, S, SCARE_MAX, STARVING,
   START_HOUR, TICKS_PER_HOUR, TICK_HZ, TIRED, TIRED_MAX, HIT, asleep, createSim, dayOf, demolish, hourOf, roomAt, step, turn as zombify, type Sim,
 } from './sim/sim.ts'
 import { MAX_SQUADS, SQUAD, SQUADS, dispatchArmy } from './sim/army.ts'
@@ -97,6 +97,9 @@ const STARS = 5
 const COINS_FULL = 60
 // A headline is dimmed when it is this many hours old.
 const NEWS_OLD_HOURS = 3
+// A card's health bar: its colour, and the share of health under which someone is badly hurt.
+const HEALTH_COLOUR = '#e0524a'
+const HEALTH_BAD = 0.4
 // What the people window's bars for the wards and the fires are full at.
 const WARD_BAR = 100
 const FIRE_BAR = 200
@@ -906,6 +909,12 @@ async function start(asked: Start): Promise<void> {
 
     // The bars: a name, a word for it, and how full.
     const bars: [string, string, number, string][] = []
+    // Health heads them, for whoever is alive (or walks): how much is left, and whether it is running out.
+    if (sim.kind[i] !== A.None) {
+      const zombie = sim.kind[i] === A.Zombie, left = healthOf(sim, i) / (zombie ? ZOMBIE_HEALTH : HEALTH)
+      const word = sim.burn[i] ? 'burning' : sim.bleed[i] ? 'bleeding' : left >= 1 ? 'whole' : left > HEALTH_BAD ? 'hurt' : 'badly hurt'
+      bars.push(['health', `${t(word)} · ${Math.ceil(left * 100)}%`, left, zombie ? PALETTE.zombie : HEALTH_COLOUR])
+    }
     if (sim.kind[i] === A.Zombie) bars.push(['hunger', `${Math.round(sim.food[i] / TICKS_PER_HOUR)} ${t('h to starve')}`, sim.food[i] / DAY_TICKS, PALETTE.zombie])
     else if (civ) {
       const care = home !== NONE && sim.city.rooms[home].kind === K.Senior

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { K, NONE, T, W, generate } from './city.ts'
 import { city1, empty, put, run, stretch } from './kit.ts'
 import { nearest, ray, rebuild } from './sense.ts'
-import { A, AWARE_TICKS, CAUSE, DAY_TICKS, DOOR_HP, FLEE_NEAR, S, SCAN, SCARE_MAX, SIGHT, ZOMBIE_FOOD, createSim, step } from './sim.ts'
+import { A, AWARE_TICKS, BLEED_EVERY, CAUSE, DAY_TICKS, DOOR_HP, FLEE_NEAR, HEALTH, S, SCAN, SCARE_MAX, SHOT_HARM, SIGHT, ZOMBIE_FOOD, ZOMBIE_HEALTH, createSim, healthOf, shot, step } from './sim.ts'
 import { DANGER_Z, RANGE, RESPOND_LINGER, SHOT_COOL } from './police.ts'
 import { BITE_COOL, INFECT, SHAMBLE_EVERY, STARVE_FAST, WINDOW_HP, bite, place, seedOutbreak } from './zombie.ts'
 
@@ -147,6 +147,8 @@ test('an officer shoots a zombie in range on a clear line, and holds fire with a
   sim.until[cop] = sim.tick + DAY_TICKS
   const z = put(sim, A.Zombie, a + RANGE - 2, S.Wander)
   sim.target[z] = a + RANGE - 2
+  // (On its last legs: this is about the line of fire, and what a zombie can take is tested apart.)
+  sim.harm[z] = ZOMBIE_HEALTH - 1
   const between = put(sim, A.Civ, a + 3, S.Idle)
   assert.ok(!ray(sim, a, sim.pos[z], true), 'no shot past a person')
   assert.ok(ray(sim, a, a, true), 'point blank is clear')
@@ -161,6 +163,7 @@ test('an officer shoots a zombie in range on a clear line, and holds fire with a
   // Point blank: a zombie on the officer's own cell.
   sim.cool[cop] = 0
   const close = put(sim, A.Zombie, sim.pos[cop], S.Wander)
+  sim.harm[close] = ZOMBIE_HEALTH - 1
   run(sim, 4)
   assert.equal(sim.kind[close], A.None)
 })
@@ -262,7 +265,7 @@ test('a shotgun reaches less far than a pistol and takes the zombies beside its 
     const cop = put(sim, A.Police, a, S.Hold)
     sim.gun[cop] = gun
     // Two zombies one behind the other, `far` cells up the street, too slow to close in the time given.
-    for (const z of [far, far + 1]) put(sim, A.Zombie, a + z, S.Wander)
+    for (const z of [far, far + 1]) sim.harm[put(sim, A.Zombie, a + z, S.Wander)] = ZOMBIE_HEALTH - 1
     run(sim, 4)
     rebuild(sim)
     return sim.zombies
@@ -298,4 +301,35 @@ test('a zombie in the fire station: the firefighters call the police, who are se
   assert.ok(sim.tally[EV.Called] >= 1, 'nobody called the police')
   // And an officer is on the way to it.
   assert.ok([...Array(sim.n).keys()].some(i => sim.kind[i] === A.Police && sim.state[i] === S.Respond), 'no officer answers')
+})
+
+test('health: a zombie takes a few body shots or one to the head, the shot bleed, and the turned get up whole', () => {
+  const sim = empty()
+  const a = stretch(sim.city, 20)
+  const cop = put(sim, A.Police, a, S.Hold), z = put(sim, A.Zombie, a + 5, S.Wander)
+  // No shot to the head while the dice say so: the body takes them, one after another.
+  sim.rng = () => 0.999
+  assert.ok(!shot(sim, cop, z, CAUSE.Shot) && sim.kind[z] === A.Zombie, 'one is not enough')
+  assert.equal(healthOf(sim, z), ZOMBIE_HEALTH - SHOT_HARM)
+  let shots = 1
+  while (!shot(sim, cop, z, CAUSE.Shot)) shots++
+  assert.equal(shots + 1, Math.ceil(ZOMBIE_HEALTH / SHOT_HARM))
+  const fresh = put(sim, A.Zombie, a + 6, S.Wander)
+  sim.rng = () => 0
+  assert.ok(shot(sim, cop, fresh, CAUSE.Shot), 'a headshot kills at once')
+
+  // Someone shot is wounded, not dead, and bleeds: down a little more each time, the wound closing as it goes.
+  sim.rng = () => 0.999
+  const v = put(sim, A.Civ, a + 8, S.Idle)
+  assert.ok(!shot(sim, cop, v, CAUSE.Murdered))
+  const after = healthOf(sim, v)
+  assert.equal(after, HEALTH - SHOT_HARM)
+  run(sim, BLEED_EVERY)
+  assert.ok(healthOf(sim, v) < after && sim.kind[v] === A.Civ, 'bleeding')
+  // Bitten to the end of their health they turn, and a zombie is whole.
+  const bitten = put(sim, A.Civ, a + 10, S.Idle)
+  sim.harm[bitten] = HEALTH - 1
+  bite(sim, put(sim, A.Zombie, a + 10, S.Wander), bitten)
+  assert.equal(sim.kind[bitten], A.Zombie)
+  assert.equal(healthOf(sim, bitten), ZOMBIE_HEALTH)
 })
