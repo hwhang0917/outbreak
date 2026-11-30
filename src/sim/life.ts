@@ -16,7 +16,7 @@ export const SHOP_STOCK = 200
 export const SHOP_CAP = 2000
 export const MEAL_PRICE = 3
 // A day's wage by the kind of workplace (K); the force is outside the economy.
-export const WAGE = [0, 12, 10, 10, 0, 0, 5, 10, 0, 0, 0, 0, 10, 10] as const
+export const WAGE = [0, 12, 10, 10, 0, 0, 5, 10, 0, 0, 0, 0, 10, 10, 12] as const
 export const PENSION = 4
 export const DOLE = 3
 // Not in the spec: money is neither made nor lost. The city's treasury starts with so much a resident and pays every

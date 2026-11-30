@@ -22,7 +22,7 @@ export const O = {
   // A rack of the armory's shotguns, beside its racks of pistols (Rack).
   RackShot: 21,
 } as const
-export const K = { Home: 0, Office: 1, Shop: 2, Farm: 3, Station: 4, Hospital: 5, College: 6, Senior: 7, Prison: 8, FireStation: 9, Park: 10, Hall: 11, Cafe: 12, Restaurant: 13 } as const
+export const K = { Home: 0, Office: 1, Shop: 2, Farm: 3, Station: 4, Hospital: 5, College: 6, Senior: 7, Prison: 8, FireStation: 9, Park: 10, Hall: 11, Cafe: 12, Restaurant: 13, Works: 14 } as const
 // A farm and a park are open lots: no walls, one room that is the whole lot, entered from the street beside it.
 export const isOpenLot = (kind: number): boolean => kind === K.Farm || kind === K.Park
 
@@ -39,7 +39,7 @@ export const MIN_LOT = 6
 export const SETBACK = [[0, 0], [2, 4], [2, 2]] as const
 export const SIDE_GAP = [0, 1, 1] as const
 export const HOUSE = [14, 22] as const
-export const ROOM_MAX = [5, 10, 12, 0, 12, 10, 12, 7, 10, 12, 0, 0, 12, 12] as const
+export const ROOM_MAX = [5, 10, 12, 0, 12, 10, 12, 7, 10, 12, 0, 0, 12, 12, 12] as const
 // Not in the spec, asked for since: a house wide enough is rooms off a hall. The hall runs
 // back from the street door, this wide, or a cell wider in a house at least HALL_WIDE across.
 export const HALL_W = 1
@@ -140,6 +140,7 @@ const FURNISH: Record<number, { one: number[]; many: Lay[] }> = {
   [K.Senior]: { one: [O.Fridge], many: [{ obj: O.Bed, on: SPARSE, beds: room => Math.floor(room.cells * SENIOR_FILL) }] },
   [K.Prison]: { one: [], many: [{ obj: O.Cell, on: BLOCK }] },
   [K.FireStation]: { one: [], many: [{ obj: O.Desk, on: SPARSE }] },
+  [K.Works]: { one: [], many: [{ obj: O.Desk, on: SPARSE }] },
 }
 // Odds of a district's kind, as [kind, weight] (spec §1.2 step 5).
 const KIND_ODDS = [
@@ -169,6 +170,7 @@ export const PALETTE = {
   starved: '#3b3538', flash: '#ffffff', call: '#3fe0d0', ring: '#ff3df5',
   // Not in the spec's list: the fire station needs a floor of its own to be recognised.
   fireStation: '#8c4a3c',
+  works: '#a8873f',
   // Nor these: the spec names fire, char and the firefighter without giving them colours.
   fire: '#ff7a1a', char: '#2a2624', firefighter: '#e0483a', spray: '#bfe6ff',
   soldier: '#7d8f3a', truck: '#4a5a2a', barricade: '#c8b23a',
@@ -250,7 +252,7 @@ const RESTAURANT_FLOOR = '#96705c'
 const HALL_FLOOR = '#77746d'
 const FLOOR_BY_KIND: Partial<Record<number, string>> = {
   [K.Station]: PALETTE.station, [K.Hospital]: PALETTE.hospital, [K.Senior]: PALETTE.senior,
-  [K.Prison]: PALETTE.prison, [K.FireStation]: PALETTE.fireStation, [K.Hall]: HALL_FLOOR,
+  [K.Prison]: PALETTE.prison, [K.FireStation]: PALETTE.fireStation, [K.Works]: PALETTE.works, [K.Hall]: HALL_FLOOR,
   [K.Cafe]: CAFE_FLOOR, [K.Restaurant]: RESTAURANT_FLOOR,
 }
 
@@ -403,12 +405,13 @@ function place(rng: Rng, lot: Lot): Rect | null {
   return alongX ? { x: a0, y: d0, w: a1 - a0, h: d1 - d0 } : { x: d0, y: a0, w: d1 - d0, h: a1 - a0 }
 }
 
+// (Not in the spec: and a fourth, the public works, where the city's builders are based.)
 // Civic buildings by size: the three biggest downtown, then the two biggest houses
 // outside it (spec §1.2 step 6).
 function civic(plans: Plan[]): void {
   const bySize = (a: Plan, b: Plan) => b.w * b.h - a.w * a.h
   const downtown = plans.filter(p => p.zone === Z.Downtown && !isOpenLot(p.kind)).sort(bySize)
-  const kinds = [K.Station, K.Hospital, K.FireStation]
+  const kinds = [K.Station, K.Hospital, K.FireStation, K.Works]
   for (let i = 0; i < kinds.length && i < downtown.length; i++) downtown[i].kind = kinds[i]
   // A city with no shop cannot feed itself: on a small map the districts' draw may leave none, and then the next biggest downtown building is one.
   if (!plans.some(p => p.kind === K.Shop) && downtown[kinds.length]) downtown[kinds.length].kind = K.Shop

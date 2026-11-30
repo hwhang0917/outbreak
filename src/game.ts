@@ -87,7 +87,7 @@ const POP_STEP = 100
 // What a building is called on the map, by its kind; a home has no name.
 const KIND_NAME: Partial<Record<number, string>> = {
   [K.Office]: 'Offices', [K.Shop]: 'Shop', [K.Farm]: 'Farm', [K.Station]: 'Police station', [K.Hospital]: 'Hospital', [K.College]: 'College',
-  [K.Senior]: 'Care home', [K.Prison]: 'Prison', [K.FireStation]: 'Fire station', [K.Park]: 'Park', [K.Cafe]: 'Cafe', [K.Restaurant]: 'Restaurant',
+  [K.Senior]: 'Care home', [K.Prison]: 'Prison', [K.FireStation]: 'Fire station', [K.Works]: 'Public works', [K.Park]: 'Park', [K.Cafe]: 'Cafe', [K.Restaurant]: 'Restaurant',
 }
 const SIZE_NAME: Record<MapSize, string> = { small: 'Small', medium: 'Medium', large: 'Large', xlarge: 'Extra large', huge: 'Huge' }
 // A window opens this far from the screen's edges, the bars and the other windows.
@@ -153,7 +153,7 @@ const LEGEND: [string, string][] = [
   [PALETTE.firefighter, 'firefighter'], [PALETTE.soldier, 'soldier'], [PALETTE.fire, 'fire, burning'], [PALETTE.char, 'burnt'],
   [PALETTE.stain, 'dead zombie'], [PALETTE.starved, 'dead'], [PALETTE.flash, 'shot'], [PALETTE.ring, 'chosen person'],
   [PALETTE.station, 'police station'], [PALETTE.hospital, 'hospital'], [PALETTE.senior, 'care home'], [PALETTE.prison, 'prison'],
-  [PALETTE.fireStation, 'fire station'], [PALETTE.field, 'farm'],
+  [PALETTE.fireStation, 'fire station'], [PALETTE.works, 'public works'], [PALETTE.field, 'farm'],
 ]
 const DEAD_COLOUR = '#8a8a92'
 // The well are most of every chart: a quiet green, where the map's off-white would blank it out.

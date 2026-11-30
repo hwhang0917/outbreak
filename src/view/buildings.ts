@@ -40,6 +40,7 @@ const ROOFTOP: Partial<Record<number, readonly (readonly [string, number?])[]>> 
   [K.Senior]: [['roof-vent', 60], ['roof-tank']],
   [K.Station]: [['roof-vent', 60], ['roof-pipes']],
   [K.FireStation]: [['roof-tank'], ['roof-vent', 60]],
+  [K.Works]: [['roof-vent', 60], ['roof-pipes', 60], ['roof-tank']],
   [K.Prison]: [['roof-vent', 60], ['roof-pipes', 100]],
 }
 const ROOFTOP_SALT = 31

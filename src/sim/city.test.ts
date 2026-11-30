@@ -87,7 +87,7 @@ test('every room has the furniture of its kind, on floor cells, and the station 
   const needs: Record<number, number[]> = {
     [K.Home]: [O.Bed, O.Fridge], [K.Office]: [O.Desk], [K.Shop]: [O.Counter, O.Shelf], [K.Farm]: [],
     [K.Station]: [], [K.Hall]: [], [K.Cafe]: [O.Counter, O.Table], [K.Restaurant]: [], [K.Hospital]: [], [K.College]: [O.Desk],
-    [K.Senior]: [O.Bed, O.Fridge], [K.Prison]: [O.Cell], [K.FireStation]: [], [K.Park]: [],
+    [K.Senior]: [O.Bed, O.Fridge], [K.Prison]: [O.Cell], [K.FireStation]: [], [K.Park]: [], [K.Works]: [O.Desk],
   }
   for (const seed of SEEDS) {
     const city = generate(seed)

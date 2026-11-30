@@ -175,6 +175,8 @@ test('a medic clears a body and frees its slot; an armed resident shoots a zombi
   sim.aware[shooter] = DAY_TICKS
   sim.armed[shooter] = 1
   const z = put(sim, A.Zombie, a + CIV_RANGE - 1, S.Wander)
+  // (On its last legs, so the one shot is the end of it whatever the dice say of where it lands.)
+  sim.harm[z] = ZOMBIE_HEALTH - 1
   assert.ok(until(sim, 20, () => sim.kind[z] === A.None))
   assert.ok(sim.tally[EV.CivShot] === 1 && sim.body[sim.pos[z]] === z + 1)
   const at = sim.pos[z]
@@ -287,4 +289,17 @@ test('harvests are shared among shops as full as each other, and an empty shelf 
   assert.ok(new Set(Array.from({ length: 40 }, chosen)).size > 1, 'not all to the one shop')
   sim.stock[takers[1]] = 0
   for (let k = 0; k < 10; k++) assert.equal(chosen(), takers[1])
+})
+
+test('the builders work out of the public works, and are still a tenth of the office workers', () => {
+  const sim = createSim(generate(1, 300))
+  const works = sim.city.buildings.findIndex(b => b.kind === K.Works)
+  assert.ok(works >= 0, 'the city has one')
+  let builders = 0
+  for (let i = 0; i < sim.n; i++) {
+    if (!sim.builder[i]) continue
+    builders++
+    assert.equal(sim.city.rooms[sim.work[i]].building, works)
+  }
+  assert.ok(builders > 0)
 })

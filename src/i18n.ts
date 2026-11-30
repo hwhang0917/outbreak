@@ -217,7 +217,7 @@ const KO: Record<string, string> = {
   'person': '사람', 'person, scared': '겁먹은 사람', 'person, bitten': '물린 사람', 'criminal, with loot': '약탈품을 든 범죄자', 'zombie': '좀비',
   'runner strain': '러너 변이', 'instant strain': '즉시 감염 변이', 'swarm strain': '군집 변이', 'police line': '경찰 통제선', 'medic': '의료진',
   'fire, burning': '화재', 'burnt': '불탄 자리', 'dead zombie': '죽은 좀비', 'shot': '총격', 'chosen person': '선택한 사람',
-  'police station': '경찰서', 'hospital': '병원', 'care home': '요양원', 'prison': '교도소', 'fire station': '소방서', 'farm': '농장',
+  'police station': '경찰서', 'hospital': '병원', 'care home': '요양원', 'prison': '교도소', 'fire station': '소방서', 'public works': '시설관리소', 'farm': '농장',
   'Offices': '사무실', 'Shop': '상점', 'Cafe': '카페', 'Restaurant': '식당', 'Kitchen': '주방', 'cook': '요리사', 'waiter': '종업원', 'meals in the larder': '식료품 저장고의 식량',
   'the cook is in': '요리사가 있음', 'no cook in the kitchen': '주방에 요리사가 없음', 'someone is at the counter': '계산대에 사람이 있음', 'Drinking a coffee.': '커피를 마시는 중.', 'Eating out.': '외식 중.', 'Cooking.': '요리 중.', 'Waiting at table.': '서빙 중.', 'Farm': '농장', 'Police station': '경찰서', 'Hospital': '병원', 'College': '대학', 'Care home': '요양원', 'Prison': '교도소',
   // The feed's lines and where they are said, then the news desk's headlines (src/sim/feed.ts, src/sim/news.ts).
@@ -650,7 +650,7 @@ const KO: Record<string, string> = {
   'By midday forty people had joined. Nobody at the front could say what it was for.': '정오까지 40명이 합류했습니다. 맨 앞사람도 무슨 줄인지 몰랐습니다.',
   'Expert confirms it is "a bit chilly for the time of year"': '전문가 "이맘때치고는 좀 쌀쌀하다" 확인',
   'The finding is based on standing outside briefly.': '이 결론은 잠깐 밖에 서 있어 본 결과에 근거합니다.',
-  'Fire station': '소방서', 'Park': '공원', 'Day': '일차', 'am': '오전', 'pm': '오후',
+  'Fire station': '소방서', 'Public works': '시설관리소', 'Park': '공원', 'Day': '일차', 'am': '오전', 'pm': '오후',
 }
 
 export const setLanguage = (to: Language): void => {

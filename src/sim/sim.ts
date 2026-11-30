@@ -87,7 +87,7 @@ const WORK_ODDS = [
 // The furniture a worker goes to stand on, by the kind of room (spec §1.4).
 const SEAT: Partial<Record<number, number>> = {
   [K.Office]: O.Desk, [K.Shop]: O.Counter, [K.Station]: O.Desk, [K.Hospital]: O.Ward, [K.College]: O.Desk, [K.Senior]: O.Bed,
-  [K.Cafe]: O.Counter,
+  [K.Cafe]: O.Counter, [K.Works]: O.Desk,
 }
 // Draws at a stroll for a street cell near the shop before its gate will do.
 const STROLL_TRIES = 8
@@ -156,7 +156,13 @@ export function createSim(city: City, { hour = START_HOUR, police = POLICE, medi
   staff(sim, medics, guards)
   enlistBrigade(sim, firefighters)
   lodge(sim)
-  for (let i = 0; i < sim.n; i++) sim.builder[i] = +isBuilder(sim, i)
+  // The builders are the city's own: drawn from the office workers as ever, they work out of the public works, shared
+  // among its rooms, where it has one (a city too small for one leaves them at their office desks).
+  const works = ofKind(K.Works)
+  for (let i = 0, k = 0; i < sim.n; i++) {
+    sim.builder[i] = +isBuilder(sim, i)
+    if (sim.builder[i] && works.length) sim.work[i] = works[k++ % works.length]
+  }
   sim.start = sim.n
   rebuild(sim)
   return sim
