@@ -217,6 +217,9 @@
     #stars svg.on { fill: var(--hot); color: var(--hot); }
     #status:hover { filter: brightness(1.15); }
     #status:focus-visible { outline: 2px solid var(--hot); }
+    /* The day and the hour over the stars: on a phone only, where the clock's own bar is folded away. */
+    #wanted-clock { display: none; color: var(--ink); font-size: 14px; font-variant-numeric: tabular-nums; }
+    :root[data-mobile] #wanted-clock { display: block; }
     #danger { color: var(--hot); letter-spacing: 1px; font-size: 15px; font-weight: 600; text-transform: uppercase; }
     #ticker { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: center; justify-content: center; padding: 2px 12px; overflow: hidden; }
     /* Which it is, before the words: a newspaper for the news desk's headline, a phone for a post. */
@@ -545,7 +548,7 @@
       <button id="legend-open" class="btn raised" type="button" title="Legend (L)" data-i18n-title aria-label="Legend"><i data-lucide="circle-question-mark"></i><kbd>L</kbd></button>
     </div>
   </header>
-  <div id="wanted" role="status"><span id="stars"></span><span id="danger"></span></div>
+  <div id="wanted" role="status"><span id="wanted-clock"></span><span id="stars"></span><span id="danger"></span></div>
   <div id="menu" class="raised" role="menu" hidden>
     <button id="menu-new" type="button" role="menuitem"><img src="/icons/new.svg" alt=""><span data-i18n>New game</span><kbd>N</kbd></button>
     <button id="menu-options" type="button" role="menuitem"><img src="/icons/options.svg" alt=""><span data-i18n>Options</span><kbd>O</kbd></button>

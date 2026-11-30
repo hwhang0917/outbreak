@@ -757,6 +757,7 @@ async function start(asked: Start): Promise<void> {
     $('army-open').setAttribute('aria-disabled', String(armyBar() !== ''))
     $('dna-open').setAttribute('aria-disabled', String(!sim.outbreak))
     say($('clock'), clock(sim.tick))
+    say($('wanted-clock'), clock(sim.tick))
     // The phone tells the hour as phones do: the twenty-four hours, no day.
     const hour = hourOf(sim.tick)
     say($('phone-time'), `${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.floor(hour % 1 * 60)).padStart(2, '0')}`)
