@@ -124,10 +124,14 @@ const GLOW_PX = 64
 // glow of an ordinary room under it as well, a ward's pale floor was a glare, and blue.
 const NIGHT_DUTY = new Set<number>([K.Hospital, K.Station, K.FireStation, K.Prison])
 const LED_LIGHT = '#ffffff'
-const LED_GLOW = [0, 0.08, 0.1, 0.1] as const
+const LED_GLOW = [0, 0.04, 0.05, 0.05] as const
+// What shows them to be lights: each throws a pool on the floor before it, bright at the wall and gone this far out.
+const LED_POOL_R = 1.5
+const LED_POOL_IN = 0.9
+const LED_POOL = [0, 0.2, 0.26, 0.26] as const
 // A light every so many cells along a wall: this long, tall and deep, at this height, standing this far off the wall.
 const LED_EVERY = 3
-const LED_SIZE = [0.5, 0.07, 0.05] as const
+const LED_SIZE = [0.6, 0.1, 0.06] as const
 const LED_Y = 0.62
 const LED_OFF = 0.04
 // The height a building's name floats at: just over its roof.
@@ -298,21 +302,25 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
   const duty = city.rooms.flatMap((r, k) => NIGHT_DUTY.has(r.kind) ? [k] : [])
   // Each room's lights: where each is, and whether it runs along x (on a wall across the room) or along z.
   const fittings = duty.map(k => {
-    const r = city.rooms[k], out: [number, number, boolean][] = []
+    // (And which way is into the room from it.)
+    const r = city.rooms[k], out: [number, number, boolean, number, number][] = []
     const wall = (x: number, y: number): boolean => city.tile[y * W + x] === T.Wall
     for (let x = r.x + (LED_EVERY >> 1); x < r.x + r.w; x += LED_EVERY) {
-      if (wall(x, r.y - 1)) out.push([x + 0.5, r.y + LED_OFF, true])
-      if (wall(x, r.y + r.h)) out.push([x + 0.5, r.y + r.h - LED_OFF, true])
+      if (wall(x, r.y - 1)) out.push([x + 0.5, r.y + LED_OFF, true, 0, 1])
+      if (wall(x, r.y + r.h)) out.push([x + 0.5, r.y + r.h - LED_OFF, true, 0, -1])
     }
     for (let y = r.y + (LED_EVERY >> 1); y < r.y + r.h; y += LED_EVERY) {
-      if (wall(r.x - 1, y)) out.push([r.x + LED_OFF, y + 0.5, false])
-      if (wall(r.x + r.w, y)) out.push([r.x + r.w - LED_OFF, y + 0.5, false])
+      if (wall(r.x - 1, y)) out.push([r.x + LED_OFF, y + 0.5, false, 1, 0])
+      if (wall(r.x + r.w, y)) out.push([r.x + r.w - LED_OFF, y + 0.5, false, -1, 0])
     }
     return out
   })
   const ledLight = new MeshBasicMaterial({ color: LED_LIGHT, transparent: true, blending: AdditiveBlending, depthWrite: false })
   const ledPools = new InstancedMesh(rooms.geometry, ledLight, duty.length)
   const tubes = new InstancedMesh(box, new MeshBasicMaterial({ color: LED_LIGHT }), fittings.reduce((sum, list) => sum + list.length, 0))
+  const haloLight = new MeshBasicMaterial({ map: glowMap, color: LED_LIGHT, transparent: true, blending: AdditiveBlending, depthWrite: false })
+  const halos = new InstancedMesh(new CircleGeometry(LED_POOL_R, 20).rotateX(-Math.PI / 2), haloLight, tubes.count)
+  halos.frustumCulled = false
   const tubeStart = fittings.map((_, k) => fittings.slice(0, k).reduce((sum, list) => sum + list.length, 0))
   const led = (k: number, on: boolean): void => {
     const r = city.rooms[duty[k]]
@@ -320,13 +328,17 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
     at.scale.set(on ? r.w : 0, 1, r.h)
     at.updateMatrix()
     ledPools.setMatrixAt(k, at.matrix)
-    fittings[k].forEach(([x, z, alongX], n) => {
+    fittings[k].forEach(([x, z, alongX, nx, nz], n) => {
       at.position.set(x, LED_Y, z)
       at.scale.set(on ? (alongX ? LED_SIZE[0] : LED_SIZE[2]) : 0, LED_SIZE[1], alongX ? LED_SIZE[2] : LED_SIZE[0])
       at.updateMatrix()
       tubes.setMatrixAt(tubeStart[k] + n, at.matrix)
+      at.position.set(x + nx * LED_POOL_IN, 0.06, z + nz * LED_POOL_IN)
+      at.scale.setScalar(on ? 1 : 0)
+      at.updateMatrix()
+      halos.setMatrixAt(tubeStart[k] + n, at.matrix)
     })
-    ledPools.instanceMatrix.needsUpdate = tubes.instanceMatrix.needsUpdate = true
+    ledPools.instanceMatrix.needsUpdate = tubes.instanceMatrix.needsUpdate = halos.instanceMatrix.needsUpdate = true
   }
   duty.forEach((_, k) => led(k, true))
   const ledAt = new Map(duty.map((r, k) => [r, k]))
@@ -397,7 +409,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
     barricade.setMatrixAt(k, at.matrix)
   })
   at.rotation.set(0, 0, 0)
-  scene.add(ledPools, tubes)
+  scene.add(ledPools, tubes, halos)
   scene.add(land, sky, sun, outdoors.group, walls, windows, doors, ...cracks, rubble, wrecks, roofs, beams, spots, burners, steam, furniture, lamps, folk.group, shots.mesh, rooms, pools, heads, sparks, fireGlow, flames, embers, smoke, mist, trucks, tanks, choppers, rotors, muzzles, barricade)
 
   let roofed = true
@@ -782,8 +794,9 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       rooms.visible = ROOM_GLOW[level] > 0 && !roofs.visible && quality.lights
       roomLight.opacity = ROOM_GLOW[level]
       // The wall lights come on at dusk, before a house's, and stay on.
-      ledPools.visible = tubes.visible = LED_GLOW[level] > 0 && !roofs.visible && quality.lights
+      ledPools.visible = tubes.visible = halos.visible = LED_GLOW[level] > 0 && !roofs.visible && quality.lights
       ledLight.opacity = LED_GLOW[level]
+      haloLight.opacity = LED_POOL[level]
       const day = 1 - NIGHT_WASH[level]
       land.material.color.setScalar(day)
       sky.intensity = SKY_LIGHT * day
