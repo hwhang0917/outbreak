@@ -3,6 +3,7 @@
 
 import { rota } from './duty.ts'
 import { K, NONE, O, T, W } from './city.ts'
+import { hop } from './route.ts'
 import { int } from './rng.ts'
 import { find, nearest, ray, horde } from './sense.ts'
 import { advance, die, emit, moveTo, roomAt, spot, turn } from './sim.ts'
@@ -155,6 +156,16 @@ function evacuate(sim: Sim, i: number): void {
   sim.until[i] = sim.tick + MEDIC_WAIT
 }
 
+// Not in the spec: a medic does not walk into fire. A cell alight, or any floor of a building that burns.
+const hot = (sim: Sim, c: number): boolean => sim.fire[c] > 0 || (sim.city.tile[c] === T.Floor && ablaze(sim, sim.city.id[c]))
+
+// A step on the way, but never the one into the fire: there the medic stands, for as long as it burns, and goes on
+// when the way is clear. (Standing so is not being stuck: nothing is given up for it.)
+function approach(sim: Sim, i: number): void {
+  if (sim.blaze.length && !hot(sim, sim.pos[i]) && hot(sim, hop(sim.route, sim.crowd, sim.pos[i], sim.target[i]))) { sim.stuck[i] = 0; return }
+  advance(sim, i)
+}
+
 // The scan: what a medic not carrying anyone turns to next.
 function decide(sim: Sim, i: number): void {
   const { rooms } = sim.city
@@ -271,8 +282,13 @@ export function medic(sim: Sim, i: number): void {
   }
   // The patient may have turned on the medic's back.
   if (sim.carry[i] && sim.state[sim.carry[i] - 1] !== S.Carried) { sim.carry[i] = 0; toBase(sim, i) }
-  // Out of a burning hospital, when standing by in it.
-  if (sim.blaze.length && sim.state[i] === S.Standby && sim.city.tile[c] === T.Floor && ablaze(sim, sim.city.id[c])) toBase(sim, i)
+  // Out of a building that burns, whatever brought them in (but for a patient already lifted): the collapsed they
+  // were going to is back on the city's list, for when the fire is out.
+  if (sim.blaze.length && sim.state[i] !== S.Carry && sim.city.tile[c] === T.Floor && ablaze(sim, sim.city.id[c]) && hot(sim, sim.target[i])) {
+    const q = sim.quarry[i] - 1
+    if (sim.state[i] === S.Collect && sim.state[q] === S.Down) sim.downs.push(q)
+    toBase(sim, i, MEDIC_WAIT)
+  }
   if ((sim.tick + i) % SCAN === 0 && sim.state[i] !== S.Carry) decide(sim, i)
   // Running from a zombie seen close, till it has been out of reach a while. (A clock at nought has seen none.)
   // Cornered indoors, with nowhere further to run to, they make for the street instead.
@@ -291,10 +307,10 @@ export function medic(sim: Sim, i: number): void {
     else if (sim.stuck[i] >= GIVE_UP) {
       if (sim.state[q] === S.Down) sim.downs.push(q)
       toBase(sim, i)
-    } else advance(sim, i)
+    } else approach(sim, i)
   } else if (state === S.Carry) {
     if (c === t || sim.stuck[i] >= BLOCKED_REPLAN) setDown(sim, i)
-    else advance(sim, i)
+    else approach(sim, i)
   } else if (state === S.Respond) {
     if (apart(c, t) <= RESPOND_NEAR || sim.stuck[i] >= BLOCKED_REPLAN) {
       sim.state[i] = S.Patrol
@@ -303,15 +319,15 @@ export function medic(sim: Sim, i: number): void {
       sim.target[i] = b < 0 ? c : spot(sim, sim.city.buildings[b].rooms[Math.floor(sim.rng() * sim.city.buildings[b].rooms.length)], O.None)
       sim.stuck[i] = 0
       sim.until[i] = sim.tick + RESPOND_LINGER
-    } else advance(sim, i)
+    } else approach(sim, i)
   } else if (state === S.Patrol) {
-    if (c !== t && sim.stuck[i] < BLOCKED_REPLAN) { advance(sim, i); return }
+    if (c !== t && sim.stuck[i] < BLOCKED_REPLAN) { approach(sim, i); return }
     if (sim.tick < sim.until[i]) return
     if (c === t || sim.stuck[i] >= BLOCKED_REPLAN) toBase(sim, i)
-    else advance(sim, i)
+    else approach(sim, i)
   } else if (state === S.Going) {
     if (c === t || sim.stuck[i] >= BLOCKED_REPLAN) { sim.state[i] = S.Standby; sim.stuck[i] = 0 }
-    else advance(sim, i)
+    else approach(sim, i)
   }
 }
 

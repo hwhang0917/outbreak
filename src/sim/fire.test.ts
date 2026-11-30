@@ -215,3 +215,24 @@ test('a builder puts a burnt park right: the turf round where they work is green
   assert.equal(sim.tally[EV.Rebuilt], 1, 'in one visit')
   for (const c of burnt) assert.equal(city.base[c], sim.ground[c])
 })
+
+test('a medic waits outside a building that burns, and goes in for the collapsed when it is out', () => {
+  const sim = empty()
+  sim.rng = NEVER
+  const { city } = sim
+  const home = city.buildings.find(b => b.kind === K.Home && b.rooms.length > 1)!
+  const lit = spot(sim, home.rooms[0], O.None), lain = spot(sim, home.rooms[1], O.None)
+  const down = put(sim, A.Civ, lain, S.Down)
+  sim.until[down] = sim.tick + 100 * DOWN_TICKS
+  const medic = put(sim, A.Medic, home.anchor, S.Collect)
+  sim.quarry[medic] = down + 1
+  ignite(sim, lit)
+  let inside = 0
+  assert.ok(until(sim, 20 * FIRE_EVERY * FUEL_WALL, () => {
+    if (sim.blaze.length && city.tile[sim.pos[medic]] === T.Floor) inside++
+    return sim.blaze.length === 0
+  }), 'it burns out')
+  assert.equal(inside, 0, 'never in while it burnt')
+  assert.equal(sim.state[medic], S.Collect, 'and still there for them')
+  assert.ok(until(sim, 400, () => sim.state[down] !== S.Down), 'reached once it is out')
+})
