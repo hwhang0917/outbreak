@@ -306,6 +306,13 @@
     .tile i { float: right; font-style: normal; font-size: 11px; color: var(--c); }
     #history { width: 100%; height: 120px; display: block; margin-top: 8px; border-radius: var(--round-small); background: rgb(0 0 0 / 0.35); }
     #history text { fill: var(--ink); opacity: 0.55; font-size: 9px; }
+    #population .seg { margin-bottom: 10px; }
+    #jobs-share { display: flex; height: 18px; border-radius: 4px; overflow: hidden; background: rgb(0 0 0 / 0.35); }
+    #jobs-share i { background: var(--c); min-width: 1px; transition: flex-grow 0.3s; }
+    #jobs-key { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 11px; font-variant-numeric: tabular-nums; }
+    #jobs-key span::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; background: var(--c); }
+    #jobs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; margin-top: 10px; }
+    @media (max-width: 560px) { #jobs { grid-template-columns: 1fr; } }
     #counts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
     #counts .well:first-child { grid-row: span 2; }
     @media (max-width: 560px) { #counts, #makeup { grid-template-columns: 1fr; } #ring { margin: auto; } #tiles { grid-template-columns: 1fr 1fr; } }
@@ -580,11 +587,21 @@
   <dialog id="population" class="win raised" style="left: 8px; bottom: 72px">
     <div class="title"><span data-i18n>The people</span><button type="button" data-close aria-label="Close">✕</button></div>
     <div class="body">
+      <div class="seg" role="group" aria-label="The people">
+        <button type="button" data-tab="people-overview" aria-pressed="true" data-i18n>Overview</button>
+        <button type="button" data-tab="people-jobs" aria-pressed="false" data-i18n>Jobs</button>
+      </div>
+      <div id="people-overview">
       <div class="well">
         <div id="makeup"><div id="ring"><div><b id="ring-pct"></b><small data-i18n>alive</small></div></div><div id="tiles"></div></div>
         <svg id="history" viewBox="0 0 600 120" preserveAspectRatio="none" role="img" aria-label="Alive, bitten, zombies and dead by the hour"></svg>
       </div>
       <div id="counts"></div><div id="seed-label"></div>
+      </div>
+      <div id="people-jobs" hidden>
+        <div class="well"><div id="jobs-share"></div><div id="jobs-key"></div></div>
+        <div id="jobs"></div>
+      </div>
     </div>
   </dialog>
   <dialog id="dna" class="win raised" style="right: 8px; top: 50px">

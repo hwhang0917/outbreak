@@ -97,6 +97,18 @@ const STARS = 5
 const COINS_FULL = 60
 // A headline is dimmed when it is this many hours old.
 const NEWS_OLD_HOURS = 3
+// The jobs tab of the people window: the lines of work, each with its colour and the job titles that are of it (as
+// the simulation names them), and how many ticks pass between one count and the next.
+const JOB_LINES: [string, string, string[]][] = [
+  ['Offices', '#6f9bd8', ['accountant', 'clerk', 'analyst', 'manager', 'designer']],
+  ['Shops', PALETTE.stock, ['shopkeeper', 'baker', 'cashier']],
+  ['Food and drink', '#d98a4a', ['barista', 'cook', 'waiter']],
+  ['Farms', '#c9b24a', ['farmer', 'farmhand', 'grower']],
+  ['Care and study', PALETTE.senior, ['care nurse', 'student']],
+  ['Public services', PALETTE.police, ['police officer', 'paramedic', 'prison guard', 'firefighter', 'soldier', 'builder']],
+  ['Not working', '#8a8a92', ['homemaker', 'writer', 'between jobs', 'retired']],
+]
+const JOBS_EVERY = 30
 // A card's health bar: its colour, and the share of health under which someone is badly hurt.
 const HEALTH_COLOUR = '#e0524a'
 const HEALTH_BAD = 0.4
@@ -552,9 +564,12 @@ async function start(asked: Start): Promise<void> {
   // On a phone the top bar's buttons are entries in the menu: each presses the button it stands for.
   for (const item of menu.querySelectorAll<HTMLElement>('[data-for]')) item.onclick = () => { showMenu(false); $(item.dataset.for!).click() }
   $('about-license').textContent = license
-  const tabs = document.querySelectorAll<HTMLElement>('#about [data-tab]')
-  for (const tab of tabs) tab.onclick = () => {
-    for (const each of tabs) { each.setAttribute('aria-pressed', String(each === tab)); $(each.dataset.tab!).hidden = each !== tab }
+  for (const win of ['about', 'population']) {
+    const tabs = document.querySelectorAll<HTMLElement>(`#${win} [data-tab]`)
+    for (const tab of tabs) tab.onclick = () => {
+      for (const each of tabs) { each.setAttribute('aria-pressed', String(each === tab)); $(each.dataset.tab!).hidden = each !== tab }
+      if (win === 'population') hud()
+    }
   }
   // Pause and resume: back to the speed it ran at.
   let resumeAt = SPEED_START
@@ -780,6 +795,7 @@ async function start(asked: Start): Promise<void> {
       say(tiles.children[k].children[0], `${Math.round(count / whole * 100)}%`)
     })
     history()
+    jobs()
     const groups: [string, [string, number, number, string][]][] = [
       ['Services', [
         ['police', sim.police, opened.police, PALETTE.police], ['medics', sim.medics, opened.medics, PALETTE.medic],
@@ -815,6 +831,51 @@ async function start(asked: Start): Promise<void> {
     $('news').classList.toggle('old', sim.tick - headlineAt > NEWS_OLD_HOURS * TICKS_PER_HOUR)
     stockCard()
     card()
+  }
+  // The jobs tab: who does what among the living, as one bar shared out by line of work, and a bar a job under
+  // each. Counted again only every so often, and only while the tab is the one shown.
+  let jobsAt = -JOBS_EVERY
+  const jobs = (): void => {
+    if ($('people-jobs').hidden || (sim.tick - jobsAt < JOBS_EVERY && sim.tick >= jobsAt)) return
+    jobsAt = sim.tick
+    const held = new Map<string, number>()
+    for (let i = 0; i < sim.n; i++) {
+      if (sim.kind[i] === A.None || sim.kind[i] === A.Zombie) continue
+      const title = jobTitle(sim, i)
+      held.set(title, (held.get(title) ?? 0) + 1)
+    }
+    // Each line of work with its jobs, most held first; a job no line names goes with the last.
+    const lines = JOB_LINES.map(([name, colour, titles]) => ({ name, colour, rows: titles.filter(title => held.has(title)).map(title => [title, held.get(title)!] as [string, number]) }))
+    const named = new Set(JOB_LINES.flatMap(([, , titles]) => titles))
+    for (const [title, count] of held) if (!named.has(title)) lines[lines.length - 1].rows.push([title, count])
+    let all = 0, most = 1
+    for (const line of lines) for (const [, count] of line.rows) { all += count; most = Math.max(most, count) }
+    const sum = (rows: [string, number][]): number => rows.reduce((total, [, count]) => total + count, 0)
+    const shown = lines.filter(line => line.rows.length)
+    $('jobs-share').replaceChildren(...shown.map(line => {
+      const part = make('i')
+      part.style.setProperty('--c', line.colour)
+      part.style.flexGrow = String(sum(line.rows))
+      part.title = `${t(line.name)}: ${sum(line.rows).toLocaleString()}`
+      return part
+    }))
+    $('jobs-key').replaceChildren(...shown.map(line => {
+      const key = make('span', `${t(line.name)} ${Math.round(sum(line.rows) / Math.max(1, all) * 100)}%`)
+      key.style.setProperty('--c', line.colour)
+      return key
+    }))
+    $('jobs').replaceChildren(...shown.map(line => {
+      const well = make('div', '', 'well')
+      well.append(make('h3', `${t(line.name)} · ${sum(line.rows).toLocaleString()}`), ...line.rows.sort((a, b) => b[1] - a[1]).map(([title, count]) => {
+        const row = make('div', '', 'stat'), track = make('div', '', 'track'), fill = make('div', '', 'fill')
+        row.style.setProperty('--c', line.colour)
+        fill.style.width = `${count / most * 100}%`
+        track.append(fill)
+        row.append(make('span', t(title), 'name'), make('span', count.toLocaleString(), 'val'), track)
+        return row
+      }))
+      return well
+    }))
   }
   // The hours so far as four bands stacked to the city's first head count, redrawn when an hour is added.
   let drawn = -1

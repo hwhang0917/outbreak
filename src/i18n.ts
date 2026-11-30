@@ -158,7 +158,7 @@ const KO: Record<string, string> = {
   'About': '정보', 'A zombie outbreak in a living city.': '살아 움직이는 도시에 퍼지는 좀비 사태.', 'License': '라이선스', 'Open source': '오픈소스',
   '3D rendering': '3D 렌더링', 'Icons': '아이콘', 'Feed avatars': '피드 프로필 이미지', 'Font': '글꼴', 'Korean font': '한글 글꼴', 'Models made with': '모델 제작 도구', 'Build tool': '빌드 도구',
   // Windows.
-  'The people': '인구 현황', 'Strains': '변이', 'News': '뉴스', 'Residents': '주민', 'Services': '공공 인력', 'Right now': '현재 상황',
+  'The people': '인구 현황', 'Overview': '개요', 'Jobs': '직업', 'Shops': '상점', 'Food and drink': '요식업', 'Farms': '농업', 'Care and study': '돌봄·학업', 'Public services': '공공 인력', 'Not working': '비근로', 'Strains': '변이', 'News': '뉴스', 'Residents': '주민', 'Services': '공공 인력', 'Right now': '현재 상황',
   'alive': '생존', 'bitten': '감염', 'zombies': '좀비', 'dead': '사망', 'police': '경찰', 'medics': '의료진', 'guards': '교도관', 'firefighters': '소방관',
   'soldiers': '군인', 'open calls': '접수된 신고', 'strapped in the wards': '병동에 결박', 'fires burning': '화재',
   'seed': '시드',
