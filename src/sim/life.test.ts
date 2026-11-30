@@ -5,7 +5,7 @@ import { empty, put, run, stretch, until } from './kit.ts'
 import { rebuild } from './sense.ts'
 import { A, ACT, CAUSE, DAY_TICKS, ZOMBIE_HEALTH, EV, FOOD_FULL, HUNGRY, RANK_LOCKDOWN, S, SCARE_HOME, STARVING, TRIP, createSim, roomAt, spot, type Sim } from './sim.ts'
 import { ARMS_PER_OFFICER, callUp, isMale } from './armory.ts'
-import { CIV_RANGE, DOLE, MEALS_A_HEAD, MEAL_PRICE, SCARE_LOOTING, SCARE_SHOOTING, WAGE, clockIn, dawnPay, scare, take } from './life.ts'
+import { CIV_RANGE, DOLE, MEALS_A_HEAD, MEAL_PRICE, SCARE_LOOTING, SCARE_SHOOTING, SHOP_CAP, WAGE, clockIn, dawnPay, deliver, scare, take } from './life.ts'
 import { DOWN_TICKS, collapse } from './medic.ts'
 import { JAIL_TICKS, rank } from './police.ts'
 
@@ -275,4 +275,16 @@ test('a diner whose table is taken on the way sits at another, not just inside t
   assert.ok(until(sim, 400, () => sim.act[diner] === ACT.Dine), 'sits down to eat')
   assert.equal(city.obj[sim.pos[diner]], O.Table, 'at a table')
   assert.notEqual(sim.pos[diner], tables[0], 'and not the one that was taken')
+})
+
+test('harvests are shared among shops as full as each other, and an empty shelf is filled first', () => {
+  const sim = createSim(generate(1, 300), { police: 0, medics: 0, guards: 0 })
+  const takers = [...sim.shops, ...sim.kitchens]
+  assert.ok(takers.length > 1)
+  for (const r of takers) sim.stock[r] = SHOP_CAP - 10
+  const from = sim.city.buildings[0].anchor
+  const chosen = (): number => { const i = put(sim, A.Civ, from, S.Idle); assert.ok(deliver(sim, i)); return roomAt(sim.city, sim.target[i]) }
+  assert.ok(new Set(Array.from({ length: 40 }, chosen)).size > 1, 'not all to the one shop')
+  sim.stock[takers[1]] = 0
+  for (let k = 0; k < 10; k++) assert.equal(chosen(), takers[1])
 })

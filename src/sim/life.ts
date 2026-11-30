@@ -79,6 +79,9 @@ export const START_MONEY = [10, 40] as const
 // Not in the spec: how much of that a poor, a middling and a rich home's people start with.
 export const WEALTH_MONEY = [0.5, 1, 2] as const
 export const FARM_YIELD = 40
+// Choosing a shop for a harvest: what a cell of the walk counts as in stock, and how much the dice can add.
+const DELIVER_FAR = 1
+const DELIVER_SHARE = SHOP_CAP / 4
 export const MEALS_A_HEAD = 2
 export const CROOK_P = 0.1
 export const BORN_CROOK_P = 0.003
@@ -244,18 +247,19 @@ export function clockIn(sim: Sim, i: number): void {
   if (kind === K.Farm) sim.haul[i] = FARM_YIELD
 }
 
-// The shop for the harvest: the nearest under half full, else the emptiest anywhere.
+// The shop for the harvest: the one that wants it most, an emptier shelf weighed against a longer walk (a cell of the
+// way as so much stock), with a throw of the dice a farmer so that a morning's harvests are shared among the shops
+// about as empty as each other, and do not all go to whichever is a tin short of the rest.
 export function deliver(sim: Sim, i: number): boolean {
   const { rooms } = sim.city
   const c = sim.pos[i]
-  let near = NONE, least = Infinity, emptiest = NONE
+  let shop = NONE, least = Infinity
   // A restaurant's kitchen takes a harvest as a shop does.
   for (const r of [...sim.shops, ...sim.kitchens]) {
-    if (emptiest === NONE || sim.stock[r] < sim.stock[emptiest]) emptiest = r
     const far = Math.abs(rooms[r].x - c % W) + Math.abs(rooms[r].y - Math.floor(c / W))
-    if (sim.stock[r] < SHOP_CAP / 2 && far < least) { least = far; near = r }
+    const want = sim.stock[r] + far * DELIVER_FAR + sim.rng() * DELIVER_SHARE
+    if (want < least) { least = want; shop = r }
   }
-  const shop = near === NONE ? emptiest : near
   if (shop === NONE) { sim.haul[i] = 0; return false }
   // The shop is chosen once and kept: no poll changes it on the way.
   sim.trip[i] = TRIP.Deliver
