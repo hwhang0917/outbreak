@@ -2,7 +2,7 @@
 // furniture standing on it, under an isometric camera.
 
 import { AdditiveBlending, BoxGeometry, CanvasTexture, Group, CircleGeometry, ConeGeometry, IcosahedronGeometry, PlaneGeometry, BufferAttribute, BufferGeometry, DataTexture, DirectionalLight, HemisphereLight, InstancedMesh, Color, LineBasicMaterial, LineSegments, Mesh, MeshLambertMaterial, Object3D, Points, PointsMaterial, RingGeometry, Vector3, MeshBasicMaterial, LinearFilter, NearestFilter, OrthographicCamera, RGBAFormat, SRGBColorSpace, Scene, WebGLRenderer, EdgesGeometry, Matrix4 } from 'three'
-import { H, O, PALETTE, T, W, isDoor, isOpenLot, type City } from '../sim/city.ts'
+import { H, K, O, PALETTE, T, W, isDoor, isOpenLot, type City } from '../sim/city.ts'
 import { CONVOY_N, VEHICLE } from '../sim/army.ts'
 import { A, ACT, CAUSE, WALL_HP, hourOf, lightLevel, type Sim } from '../sim/sim.ts'
 import { GATE_HP, WINDOW_HP } from '../sim/zombie.ts'
@@ -119,6 +119,15 @@ const LAMP_HEAD = [0, 1.68, 0.32, 0.2] as const
 const ROOM_LIGHT = '#cfe0ff'
 const ROOM_GLOW = [0, 0, 0.22, 0.28] as const
 const GLOW_PX = 64
+// Where someone is on duty all night the lights are on all night, and they are strip lights: a hard blue-white
+// from dusk, brighter than a house's lamps, with the tubes themselves in rows under where the ceiling would be.
+const NIGHT_DUTY = new Set<number>([K.Hospital, K.Station, K.FireStation, K.Prison, K.Senior])
+const LED_LIGHT = '#cfe6ff'
+const LED_GLOW = [0, 0.16, 0.14, 0.14] as const
+// A tube every so many cells each way, this long, wide and thick, at this height.
+const LED_EVERY = 3
+const LED_SIZE = [1.5, 0.05, 0.1] as const
+const LED_Y = 0.9
 // The height a building's name floats at: just over its roof.
 const ROOF_Y = 1.4
 // How much lighter or darker than its colour a ground cell may be drawn, and the number that scatters it.
@@ -283,6 +292,31 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
     rooms.instanceMatrix.needsUpdate = true
   }
   lit.forEach((_, k) => light(k, true))
+  // The strip lights of the places that never shut: a pool of their light on each room's floor and the tubes over it.
+  const duty = city.rooms.flatMap((r, k) => NIGHT_DUTY.has(r.kind) ? [k] : [])
+  const tubesOf = duty.map(k => { const r = city.rooms[k]; return Math.ceil(r.w / LED_EVERY) * Math.ceil(r.h / LED_EVERY) })
+  const ledLight = new MeshBasicMaterial({ color: LED_LIGHT, transparent: true, blending: AdditiveBlending, depthWrite: false })
+  const ledPools = new InstancedMesh(rooms.geometry, ledLight, duty.length)
+  const tubes = new InstancedMesh(box, new MeshBasicMaterial({ color: LED_LIGHT }), tubesOf.reduce((sum, n) => sum + n, 0))
+  const tubeStart = tubesOf.map((_, k) => tubesOf.slice(0, k).reduce((sum, n) => sum + n, 0))
+  const led = (k: number, on: boolean): void => {
+    const r = city.rooms[duty[k]]
+    at.position.set(r.x + r.w / 2, 0.05, r.y + r.h / 2)
+    at.scale.set(on ? r.w : 0, 1, r.h)
+    at.updateMatrix()
+    ledPools.setMatrixAt(k, at.matrix)
+    let n = tubeStart[k]
+    for (let y = 0; y < r.h; y += LED_EVERY) for (let x = 0; x < r.w; x += LED_EVERY) {
+      at.position.set(r.x + Math.min(x + LED_EVERY / 2, r.w - 0.5), LED_Y, r.y + Math.min(y + LED_EVERY / 2, r.h - 0.5))
+      at.scale.set(on ? Math.min(LED_SIZE[0], r.w - 0.4) : 0, LED_SIZE[1], LED_SIZE[2])
+      at.updateMatrix()
+      tubes.setMatrixAt(n++, at.matrix)
+    }
+    ledPools.instanceMatrix.needsUpdate = tubes.instanceMatrix.needsUpdate = true
+  }
+  duty.forEach((_, k) => led(k, true))
+  const ledAt = new Map(duty.map((r, k) => [r, k]))
+  ledPools.frustumCulled = tubes.frustumCulled = false
   // A ruined building (a hole, a broken door, a burnt floor) is dark, till its walls and floors are mended.
   const dark = new Uint8Array(city.buildings.length)
   const litAt = new Map(lit.map((r, k) => [r, k]))
@@ -299,7 +333,10 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
     } else if (!ruined) return
     if (+ruined === dark[b]) return
     dark[b] = +ruined
-    for (const r of city.buildings[b].rooms) if (litAt.has(r)) light(litAt.get(r)!, !ruined)
+    for (const r of city.buildings[b].rooms) {
+      if (litAt.has(r)) light(litAt.get(r)!, !ruined)
+      if (ledAt.has(r)) led(ledAt.get(r)!, !ruined)
+    }
   }
   // The army's vehicles, from Blender: trucks that drive the ring and park, a tank by each
   // parked truck, helicopters with turning rotors, and barbed wire round the map.
@@ -346,6 +383,7 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
     barricade.setMatrixAt(k, at.matrix)
   })
   at.rotation.set(0, 0, 0)
+  scene.add(ledPools, tubes)
   scene.add(land, sky, sun, outdoors.group, walls, windows, doors, ...cracks, rubble, wrecks, roofs, beams, spots, burners, steam, furniture, lamps, folk.group, shots.mesh, rooms, pools, heads, sparks, fireGlow, flames, embers, smoke, mist, trucks, tanks, choppers, rotors, muzzles, barricade)
 
   let roofed = true
@@ -729,6 +767,9 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       // Indoors the lights are on from the evening, where there is a floor to see them on.
       rooms.visible = ROOM_GLOW[level] > 0 && !roofs.visible && quality.lights
       roomLight.opacity = ROOM_GLOW[level]
+      // The strip lights come on at dusk, before a house's, and stay on.
+      ledPools.visible = tubes.visible = LED_GLOW[level] > 0 && !roofs.visible && quality.lights
+      ledLight.opacity = LED_GLOW[level]
       const day = 1 - NIGHT_WASH[level]
       land.material.color.setScalar(day)
       sky.intensity = SKY_LIGHT * day
