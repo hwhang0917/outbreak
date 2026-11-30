@@ -688,7 +688,9 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         // The job shows in the clothes of those with no uniform, by where they work (a builder's is the hard hat).
         const work = sim.work[i], trade = uniform || work === NONE || sim.builder[i] ? NONE : sim.city.rooms[work].kind
         const cooking = trade === K.Restaurant && isCook(sim, i)
-        const builder = !uniform && sim.builder[i] === 1
+        // A builder is in the hard hat and the jacket on duty only: on a job or on the way to one, or in at the works. Off it they dress as anyone.
+        const builder = !uniform && sim.builder[i] === 1 && (state === S.Build || sim.quarry[i] > 0
+          || (work !== NONE && tile[c] === T.Floor && sim.city.rooms[sim.city.id[c]].building === sim.city.rooms[work].building))
         const worn = uniform ? uniform[0] : builder ? HI_VIS : trade === K.Office ? OFFICE_SHIRT[i % OFFICE_SHIRT.length] : trade === K.Shop ? SHOP_COLOUR[work % SHOP_COLOUR.length]
           : trade === K.Senior ? SCRUBS : trade === K.Restaurant ? WAITER_SHIRT : SHIRT[i * 7 % SHIRT.length]
         // A zombie put down is a zombie still: its body keeps the dead skin and the drab clothes it walked in.
@@ -699,7 +701,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         const dressed = detail && !undead && !body && !burnt && !inmate && !lying
         let hat: Worn | undefined, hatTint: readonly number[] = WHITE
         if (dressed) {
-          if (builder || state === S.Build) { hat = helmet; hatTint = HARD_HAT }
+          if (builder) { hat = helmet; hatTint = HARD_HAT }
           else if (uniform) { if (role !== A.Medic) { hat = role === A.Fire || role === A.Soldier ? helmet : cap; hatTint = uniform[2] } }
           else if (trade === K.Farm) hat = straw
           else if (trade === K.Shop) { hat = cap; hatTint = worn }
