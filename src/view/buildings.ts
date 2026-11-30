@@ -5,7 +5,8 @@
 import { BoxGeometry, Color, InstancedMesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, SRGBColorSpace, type BufferGeometry, type Material, type Matrix4 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { H, T, W, cell, isOpenLot, type City } from '../sim/city.ts'
+import { H, K, T, W, cell, isOpenLot, type City } from '../sim/city.ts'
+import { hash } from '../sim/rng.ts'
 import { block, model } from './props.ts'
 
 export const WALL_H = 1
@@ -15,6 +16,38 @@ const DOOR_H = 0.8
 // A door swings a quarter turn open, this much of it a paint.
 const DOOR_SWING = 0.2
 const ROOF_T = 0.3
+// A roof is more than a slab. A house's steps up to a ridge, each step so much in from the last and so high;
+// any other roof is flat, with a low wall round its edge, a little darker than the roof.
+const ROOF_STEPS = 2
+const ROOF_STEP_IN = 0.7
+const ROOF_STEP_H = 0.2
+const PARAPET_H = 0.16
+const PARAPET_W = 0.22
+const PARAPET_SHADE = 0.8
+// The most boxes a roof is made of: the slab and a parapet's four sides.
+const ROOF_BOXES = 5
+// What stands on a roof, by the kind of building: each a model and how many cells of roof there are to one of it
+// (none: just the one). A house has its chimney, a kitchen its extractor, the big blocks their ventilation, pipes and tanks.
+const ROOFTOP: Partial<Record<number, readonly (readonly [string, number?])[]>> = {
+  [K.Home]: [['roof-chimney']],
+  [K.Shop]: [['roof-vent']],
+  [K.Cafe]: [['roof-duct']],
+  [K.Restaurant]: [['roof-duct'], ['roof-vent']],
+  [K.Office]: [['roof-vent', 40], ['roof-pipes', 90]],
+  [K.Hall]: [['roof-vent', 40], ['roof-pipes', 90]],
+  [K.College]: [['roof-vent', 50], ['roof-tank']],
+  [K.Hospital]: [['roof-vent', 35], ['roof-pipes', 70], ['roof-tank']],
+  [K.Senior]: [['roof-vent', 60], ['roof-tank']],
+  [K.Station]: [['roof-vent', 60], ['roof-pipes']],
+  [K.FireStation]: [['roof-tank'], ['roof-vent', 60]],
+  [K.Prison]: [['roof-vent', 60], ['roof-pipes', 100]],
+}
+const ROOFTOP_SALT = 31
+// How far in from a roof's edge its things stand, where the roof is big enough, and how often a place is tried for one.
+const ROOFTOP_IN = 2
+const ROOFTOP_TRIES = 8
+// Drawn bigger than life, as the figures are: a roof is only seen from far off, where a thing a cell across is a speck.
+const ROOFTOP_SCALE = 1.8
 // Each wall block is drawn a little lighter or darker than the next, by its cell, so a wall is not one flat slab.
 const WALL_SHADES = [0.9, 0.97, 1.04, 1.1] as const
 const SHADE_MIX = 0x9e3779b1
@@ -117,18 +150,70 @@ export async function buildings(city: City): Promise<Buildings> {
   }
 
   const built = city.buildings.filter(b => !isOpenLot(b.kind))
-  const roofs = new InstancedMesh(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new MeshLambertMaterial(), built.length)
+  const roofs = new InstancedMesh(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new MeshLambertMaterial(), built.length * ROOF_BOXES)
   const colour = new Color()
-  built.forEach((b, i) => {
-    at.position.set(b.x + b.w / 2, WALL_H, b.y + b.h / 2)
-    at.scale.set(b.w, ROOF_T, b.h)
+  let boxes = 0
+  const slab = (x: number, y: number, z: number, w: number, tall: number, h: number, shade: number): void => {
+    at.position.set(x, y, z)
+    at.rotation.set(0, 0, 0)
+    at.scale.set(w, tall, h)
     at.updateMatrix()
-    roofs.setMatrixAt(i, at.matrix)
+    roofs.setMatrixAt(boxes, at.matrix)
+    roofs.setColorAt(boxes++, shaded.copy(colour).multiplyScalar(shade))
+  }
+  const shaded = new Color()
+  // What stands on the roofs: where each model goes, gathered before the meshes are made.
+  const tops = new Map<string, Matrix4[]>()
+  built.forEach((b, i) => {
     // The roof takes the floor's colour, which is what tells a station from a house.
     const room = city.rooms[b.rooms[0]]
     const rgba = city.base[cell(room.x, room.y)]
-    roofs.setColorAt(i, colour.setRGB((rgba & 0xff) / 255, (rgba >> 8 & 0xff) / 255, (rgba >> 16 & 0xff) / 255, SRGBColorSpace))
+    colour.setRGB((rgba & 0xff) / 255, (rgba >> 8 & 0xff) / 255, (rgba >> 16 & 0xff) / 255, SRGBColorSpace)
+    const mx = b.x + b.w / 2, mz = b.y + b.h / 2, top = WALL_H + ROOF_T
+    slab(mx, WALL_H, mz, b.w, ROOF_T, b.h, 1)
+    if (b.kind === K.Home) {
+      for (let k = 1; k <= ROOF_STEPS; k++) {
+        const w = b.w - 2 * k * ROOF_STEP_IN, h = b.h - 2 * k * ROOF_STEP_IN
+        if (w > 0 && h > 0) slab(mx, top + (k - 1) * ROOF_STEP_H, mz, w, ROOF_STEP_H, h, 1 + k * (1 - PARAPET_SHADE) / ROOF_STEPS)
+      }
+    } else {
+      for (const side of [-1, 1]) {
+        slab(mx, top, mz + side * (b.h - PARAPET_W) / 2, b.w, PARAPET_H, PARAPET_W, PARAPET_SHADE)
+        slab(mx + side * (b.w - PARAPET_W) / 2, top, mz, PARAPET_W, PARAPET_H, b.h - 2 * PARAPET_W, PARAPET_SHADE)
+      }
+    }
+    // Each thing on a patch of the roof to itself (two cells by two, for the size they are drawn), picked and turned by the building, so a city is the same every time.
+    const inX = b.w > 2 * ROOFTOP_IN + 1 ? ROOFTOP_IN : 0, inZ = b.h > 2 * ROOFTOP_IN + 1 ? ROOFTOP_IN : 0
+    const taken = new Set<number>()
+    let dice = 0
+    const roll = (): number => hash(city.seed, i * ROOFTOP_TRIES * ROOF_BOXES + dice++, ROOFTOP_SALT)
+    for (const [name, every] of ROOFTOP[b.kind] ?? []) {
+      for (let n = every ? Math.max(1, Math.floor(b.w * b.h / every)) : 1; n > 0; n--) {
+        for (let tries = 0; tries < ROOFTOP_TRIES; tries++) {
+          const x = b.x + inX + Math.floor(roll() * (b.w - 2 * inX)), z = b.y + inZ + Math.floor(roll() * (b.h - 2 * inZ))
+          if (taken.has(cell(x >> 1, z >> 1))) continue
+          taken.add(cell(x >> 1, z >> 1))
+          at.position.set(x + 0.5, top, z + 0.5)
+          at.rotation.set(0, Math.floor(roll() * 4) * Math.PI / 2, 0)
+          at.scale.setScalar(ROOFTOP_SCALE)
+          at.updateMatrix()
+          if (!tops.has(name)) tops.set(name, [])
+          tops.get(name)!.push(at.matrix.clone())
+          break
+        }
+      }
+    }
   })
+  roofs.count = boxes
+  at.rotation.set(0, 0, 0)
+  at.scale.set(1, 1, 1)
+  // They are the roofs' children: seen when the roofs are, and gone with them when the view comes close.
+  for (const [name, places] of tops) {
+    const mesh = new InstancedMesh(await model(loader, name), material, places.length)
+    places.forEach((m, k) => mesh.setMatrixAt(k, m))
+    mesh.frustumCulled = false
+    roofs.add(mesh)
+  }
 
   // Walls: a block a cell; holed through, the block goes and its rubble lies there instead.
   // The windows are the city's: a wall block that is one is drawn as one, its glass along its wall.
