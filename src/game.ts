@@ -31,10 +31,10 @@ import { groundAt, pan, rotate, zoomAt, type View } from './view/iso.ts'
 const SEED_MAX = 1e6
 // Wheel travel that doubles or halves the zoom.
 const WHEEL_DOUBLE = 300
-// At 1x the city runs at a quarter of real time: a day in eight minutes. (The spec's 1x was
-// twice that; its half speed is this page's 1x, as asked for.)
-const PACE = 0.25
-const SPEEDS = [0, 1, 2, 4, 8, 16, 32] as const
+// At 1x the city runs at an eighth of real time: a day in sixteen minutes. (The spec's 1x was four times that; it has
+// twice been asked to be halved, a slower speed put in under the rest and all of them named one up, so this page's 4x is the spec's 1x.)
+const PACE = 0.125
+const SPEEDS = [0, 1, 2, 4, 8, 16, 32, 64] as const
 // The speeds with a button and a digit key of their own (after the pause); the rest are in the row's menu.
 const SPEEDS_SHOWN = 4
 const SPEED_START = 1
