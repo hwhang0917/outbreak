@@ -99,3 +99,21 @@ test('the quiet-day stories come in an order of the city\'s own, none twice befo
   }
   assert.ok(firsts.size > FILLER.length / 2, `only ${firsts.size} different openers over 40 cities`)
 })
+
+test('every street has a name, a post from the road says which, and only a street\'s name reads as one', async () => {
+  const { streetAt, streetNames } = await import('./streets.ts')
+  const { streetText } = await import('../i18n.ts')
+  const sim = createSim(generate(1, 300))
+  const names = streetNames(sim.city)
+  assert.equal(names.length, sim.city.segs.length)
+  assert.equal(new Set(names).size, names.length, 'no two alike')
+  const walker = Array.from({ length: sim.n }, (_, i) => i).find(i => sim.kind[i] === A.Civ)!
+  const road = sim.city.buildings[0].anchor
+  sim.crowd[sim.pos[walker]]--
+  sim.pos[walker] = road
+  sim.crowd[road]++
+  const post = postFor(sim, EV.Scared, walker, () => 0)!
+  assert.equal(post.where, `on ${streetAt(sim.city, road)}`)
+  assert.equal(streetText(names[0]), names[0])
+  assert.equal(streetText('at home'), null)
+})

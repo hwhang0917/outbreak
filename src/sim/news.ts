@@ -2,7 +2,9 @@
 // issue one headline, the first that applies in the order below. It also keeps the hourly
 // counts the report draws.
 
-import { K, T } from './city.ts'
+import { K, NONE, T } from './city.ts'
+import { buildingOf } from './fire.ts'
+import { streetAt } from './streets.ts'
 import { DANGER_NAME } from './police.ts'
 import { hash } from './rng.ts'
 import { CAUSE, EV, TICKS_PER_HOUR, type Sim } from './state.ts'
@@ -44,7 +46,7 @@ const STORIES: [string[], string][] = [
   [['Fire claims a life: toll now {0}'], 'The brigade could not reach everyone in time. Leave a burning building at once.'],
   [['Park on fire: trees go up in flames', 'Fire sweeps the park; brigade called to the green'], 'The grass and the trees caught within minutes. Residents are asked to keep off the green until the brigade has it out.'],
   [['Fields ablaze: fire sweeps through a farm', 'Crop fire: smoke rises over the farmland'], 'The fire ran from row to row through the standing crop. Farm hands got out to the road; the field will have to be dug over and sown again.'],
-  [['Fire breaks out; brigade called', 'Blaze reported: engines on their way', 'Smoke over the rooftops as fire takes hold'], 'Firefighters are on their way. Neighbours have gathered outside to watch.'],
+  [['Fire breaks out; brigade called', 'Blaze reported: engines on their way', 'Smoke over the rooftops as fire takes hold', 'Fire on {0}; brigade called', 'Blaze on {0}: engines on their way', 'Smoke over {0} as fire takes hold'], 'Firefighters are on their way. Neighbours have gathered outside to watch.'],
   [['Police make {0} arrests in an hour'], 'The holding cells are filling up. Those caught face days in the prison.'],
   [['Looting spreads across the city', 'Shops stripped as looters roam', 'Break-ins reported in every district'], 'Unstaffed shops and empty homes are being emptied. Police say they cannot be everywhere.'],
   [['Police fire {0} shots in an hour'], 'Officers are shooting the infected on sight. Keep away from police lines.'],
@@ -194,7 +196,11 @@ export function look(desk: Desk, sim: Sim): string | null {
     // By where it still burns: a farm's crop and a park are stories of their own.
     const { tile, id, rooms } = sim.city
     const open = sim.blaze.find(c => tile[c] === T.Field)
-    text = open === undefined ? pick('Fire breaks out; brigade called', 'Blaze reported: engines on their way', 'Smoke over the rooftops as fire takes hold')
+    // A building's fire is told by the street it stands on, where it has one.
+    const b = open === undefined && sim.blaze.length ? buildingOf(sim.city, sim.blaze[0]) : NONE
+    const street = b === NONE ? null : streetAt(sim.city, sim.city.buildings[b].anchor)
+    text = open === undefined ? street ? set(pick('Fire on {0}; brigade called', 'Blaze on {0}: engines on their way', 'Smoke over {0} as fire takes hold'), street)
+      : pick('Fire breaks out; brigade called', 'Blaze reported: engines on their way', 'Smoke over the rooftops as fire takes hold')
       : rooms[id[open]].kind === K.Park ? pick('Park on fire: trees go up in flames', 'Fire sweeps the park; brigade called to the green')
         : pick('Fields ablaze: fire sweeps through a farm', 'Crop fire: smoke rises over the farmland')
   }

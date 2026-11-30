@@ -3,7 +3,8 @@
 // The feed's posts and the news desk's headlines are composed in the simulation in English;
 // each keeps its line and what filled it, and is said again here in Korean.
 
-import type { Post } from './sim/feed.ts'
+import { ON_STREET, type Post } from './sim/feed.ts'
+import { STREET_ROUNDS, STREET_WAYS, STREET_WORDS } from './sim/streets.ts'
 import { DETAIL, type Headline } from './sim/news.ts'
 
 export type Language = 'en' | 'ko'
@@ -20,6 +21,7 @@ const KO: Record<string, string> = {
   // The New Game window and the options.
   'Seed': '시드', 'Reroll': '다시 뽑기', 'Map size': '맵 크기', 'Population': '인구', 'Police': '경찰', 'Start': '시작', 'Cancel': '취소',
   'Small': '소형', 'Medium': '중형', 'Large': '대형', 'Extra large': '초대형', 'Huge': '거대',
+  'Name the streets on the map': '지도에 거리 이름 표시',
   'Name the buildings on the map': '지도에 건물 이름 표시', 'Language': '언어',
   'Building the city…': '도시를 짓는 중…', 'Loading the models…': '모델을 불러오는 중…', 'Opening the saved game…': '저장된 게임을 여는 중…',
   'Press': '', 'to resume': '키를 눌러 계속',
@@ -329,6 +331,9 @@ const KO: Record<string, string> = {
   'Heart attack toll reaches {0}': '심장마비 사망자 {0}명에 이르러',
   'Fire claims a life: toll now {0}': '화재로 인명 피해: 사망자 {0}명',
   'Fire breaks out; brigade called': '화재 발생, 소방대 출동',
+  'Fire on {0}; brigade called': '{0}에서 화재 발생, 소방대 출동',
+  'Blaze on {0}: engines on their way': '{0} 화재: 소방차 출동 중',
+  'Smoke over {0} as fire takes hold': '불길 번지며 {0} 위로 연기 자욱',
   'Police make {0} arrests in an hour': '경찰, 한 시간 동안 {0}명 체포',
   'Looting spreads across the city': '약탈이 도시 전역으로 번지다',
   'Police fire {0} shots in an hour': '경찰, 한 시간 동안 {0}발 발포',
@@ -659,17 +664,45 @@ export const t = (text: string): string => language === 'ko' ? KO[text] ?? text 
 export const hasKorean = (text: string): boolean => text in KO
 
 // A post in the language of the page. Shouting has no capitals in Korean: the marks alone carry it.
+// A street's name in the language of the page. In Korean the word comes first and the way it runs is its ending
+// (a Street a 길, an Avenue a 로), with what marks a second or third of the name before it. What is no street's name is null.
+const STREET_KO: Record<(typeof STREET_WORDS)[number], string> = {
+  Oak: '참나무', Elm: '느릅', Maple: '단풍', Pine: '소나무', Cedar: '삼나무', Birch: '자작', Willow: '버들', Cherry: '벚꽃', River: '강변', Hill: '언덕',
+  Lake: '호수', Mill: '방앗간', Church: '교회', Market: '시장', Bridge: '다리', Garden: '정원', Spring: '샘터', Meadow: '초원', Orchard: '과수원',
+  Harbour: '항구', King: '왕', Queen: '여왕', School: '학교', Chapel: '예배당', Forge: '대장간', Canal: '운하', Quarry: '채석장', Abbey: '수도원',
+  Sunset: '노을', Sunrise: '해돋이', Stone: '돌', Clay: '진흙', Amber: '호박', Silver: '은', Copper: '구리', Iron: '무쇠', Fox: '여우', Heron: '왜가리',
+  Lark: '종달새', Swan: '백조', Crane: '두루미', Otter: '수달', Rose: '장미', Ivy: '담쟁이', Hazel: '개암', Linden: '보리수', Ferry: '나루', Tanner: '무두장이',
+  Mulberry: '뽕나무', Poplar: '포플러', Aspen: '사시나무', Juniper: '향나무', Holly: '호랑가시', Laurel: '월계수', Chestnut: '밤나무', Walnut: '호두', Granite: '화강암',
+  Marble: '대리석', Falcon: '매', Robin: '울새', Badger: '오소리', Beacon: '등대', Windmill: '풍차', Lantern: '등불', Brook: '시내', Valley: '골짜기',
+  Ridge: '능선', Harvest: '추수', Baker: '빵집', Weaver: '직조', Cooper: '통장이', Miller: '방아꾼', Potter: '옹기', Mason: '석공', Fisher: '어부',
+  Shepherd: '양치기', Glass: '유리', Lime: '라임', Plum: '자두', Pear: '배나무', Apple: '사과',
+}
+const ROUND_KO = ['', '새', '옛'] as const
+const WAY_KO = ['길', '로'] as const
+const STREET = new RegExp(`^(${STREET_ROUNDS.join('|')})(${STREET_WORDS.join('|')}) (${STREET_WAYS.join('|')})$`)
+export function streetText(name: string): string | null {
+  const found = STREET.exec(name)
+  if (!found) return null
+  if (language === 'en') return name
+  return `${ROUND_KO[STREET_ROUNDS.indexOf(found[1] as (typeof STREET_ROUNDS)[number])]}${STREET_KO[found[2] as (typeof STREET_WORDS)[number]]}${WAY_KO[STREET_WAYS.indexOf(found[3] as (typeof STREET_WAYS)[number])]}`
+}
+// Where a post is from: a street by its name, anything else by its own words.
+const whereText = (where: string): string => {
+  const street = where.startsWith(ON_STREET) ? streetText(where.slice(ON_STREET.length)) : null
+  return street ? `${street}에서` : t(where)
+}
+
 export function postText(post: Post): string {
   if (language === 'en') return post.text
   const hour = `${t(post.hour < 12 ? 'am' : 'pm')} ${post.hour % 12 || 12}시`
-  const text = t(post.line).replace('{where}', t(post.where)).replace('{job}', t(post.job)).replace('{first}', post.first).replace('{hour}', hour)
+  const text = t(post.line).replace('{where}', whereText(post.where)).replace('{job}', t(post.job)).replace('{first}', post.first).replace('{hour}', hour)
   return `${post.shout ? `${text}!!!` : text}${post.emoji ? ` ${post.emoji}` : ''}`
 }
 // A headline in the language of the page, its figures put back where the line has them.
 // The story under a headline, in the language of the page.
 export const detailText = (h: Headline): string => t(DETAIL[h.line] ?? '')
 export const headlineText = (h: Headline): string =>
-  language === 'en' ? h.text : t(h.line).replace(/\{(\d)\}/g, (_, k) => t(String(h.values[Number(k)])))
+  language === 'en' ? h.text : t(h.line).replace(/\{(\d)\}/g, (_, k) => streetText(String(h.values[Number(k)])) ?? t(String(h.values[Number(k)])))
 
 // The page's fixed text: an element marked data-i18n shows its English text's translation,
 // and one marked data-i18n-title has its title and its label translated.

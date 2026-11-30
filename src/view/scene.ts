@@ -187,7 +187,7 @@ export type CityView = {
   // Where a slot's figure was last drawn, on the ground.
   where(slot: number): [number, number]
   // Where a point on the roofs (x, z on the ground) falls on the page, in CSS pixels, as of the last paint.
-  toScreen(x: number, z: number): [number, number]
+  toScreen(x: number, z: number, y?: number): [number, number]
 }
 
 export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<CityView> {
@@ -465,8 +465,8 @@ export async function createScene(canvas: HTMLCanvasElement, sim: Sim): Promise<
       camera.bottom = -height / 2 / TILE
     },
     where: slot => folk.where(slot),
-    toScreen(x, z) {
-      spot.set(x, ROOF_Y, z).project(camera)
+    toScreen(x, z, y = ROOF_Y) {
+      spot.set(x, y, z).project(camera)
       return [(spot.x + 1) / 2 * canvas.clientWidth, (1 - spot.y) / 2 * canvas.clientHeight]
     },
     setRoofs(on) { roofed = on },

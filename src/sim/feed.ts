@@ -4,6 +4,7 @@ import { H, K, NONE, T, W } from './city.ts'
 import { nearest, ray } from './sense.ts'
 import { firstName, jobTitle } from './identity.ts'
 import { roomAt } from './sim.ts'
+import { streetAt } from './streets.ts'
 import { A, CAUSE, EV, RANK_LOCKDOWN, hourOf, type Sim } from './state.ts'
 
 export const MAX_POSTS = 40
@@ -113,12 +114,17 @@ export const SEE_R = 6
 export const SEE_ZOMBIE_R = 10
 export const SEEN_P = 0.75
 
+// What a place in the road begins with, before the street's name.
+export const ON_STREET = 'on '
 export type Post = { slot: number; text: string; tick: number; line: string; where: string; job: string; first: string; hour: number; shout: boolean; emoji: string }
 
 function whereOf(sim: Sim, i: number): string {
   const { tile, rooms } = sim.city
   const c = sim.pos[i], r = roomAt(sim.city, c)
-  if (tile[c] === T.Street || tile[c] === T.Ground) return 'in the street'
+  // In the road, by its name: "on Oak Street".
+  const street = streetAt(sim.city, c)
+  if (street) return `${ON_STREET}${street}`
+  if (tile[c] === T.Ground) return 'in the street'
   if (r < 0) return 'at the door'
   if (r === sim.home[i]) return 'at home'
   const kind = rooms[r].kind

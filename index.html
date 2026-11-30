@@ -198,6 +198,8 @@
     #menu > button span { flex: 1; }
     #menu > button:hover, #menu > button:focus-visible { background: #3f5053; color: var(--hot); }
     #labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; user-select: none; -webkit-user-select: none; }
+    /* A street's name lies along its road, with no plate behind it: lettering on a map, not a sign. */
+    #labels span.street { padding: 0; background: none; font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: rgb(244 241 230 / 0.78); text-shadow: 0 1px 0 rgb(0 0 0 / 0.9), 0 0 3px rgb(0 0 0 / 0.8); }
     #labels span { position: absolute; left: 0; top: 0; padding: 1px 6px; border-radius: var(--round-small); background: rgb(12 12 16 / 0.72); font-size: 12px; white-space: nowrap; will-change: transform; }
     #pause svg { fill: currentColor; grid-area: 1 / 1; }
     #pause .icon-play, #pause[aria-pressed=true] .icon-pause { display: none; }
@@ -652,7 +654,8 @@
         <label><select id="opt-quality" aria-label="Quality"><option value="low">Low</option><option value="mid">Mid</option><option value="high">High</option><option value="ultra">Ultra</option></select></label>
         <label><input id="opt-roofs" type="checkbox"> <span data-i18n>Roof the buildings when zoomed out</span></label></section>
       <section class="well"><h3 data-i18n>HUD</h3>
-        <label><input id="opt-labels" type="checkbox"> <span data-i18n>Name the buildings on the map</span></label></section>
+        <label><input id="opt-labels" type="checkbox"> <span data-i18n>Name the buildings on the map</span></label>
+        <label><input id="opt-streets" type="checkbox"> <span data-i18n>Name the streets on the map</span></label></section>
       <section class="well"><h3 data-i18n>Language</h3>
         <label><select id="opt-language" aria-label="Language"><option value="en" lang="en">English</option><option value="ko" lang="ko">한국어</option></select></label></section>
     </div>

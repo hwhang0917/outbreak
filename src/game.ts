@@ -20,7 +20,8 @@ import { DEFAULT_SIZE, MAP_SIZES, type MapSize } from './sim/sizes.ts'
 import { pendingStart, requestStart, type Start } from './store.ts'
 import { dropGame, keepGame, keptGame, keptNote, loadOptions, saveOptions } from './store.ts'
 import { restore, snapshot, type Save } from './sim/save.ts'
-import { getLanguage, setLanguage, t, translatePage, type Language, detailText, headlineText, postText } from './i18n.ts'
+import { getLanguage, setLanguage, t, translatePage, type Language, detailText, headlineText, postText, streetText } from './i18n.ts'
+import { streetNames } from './sim/streets.ts'
 import license from '../LICENSE?raw'
 import { ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWide, Heart, BatteryMedium, ChevronLeft, ChevronRight, Circle, Signal, Wifi, CircleQuestionMark, Dna, FastForward, Ghost, Newspaper, Pause, Play, RefreshCw, Skull, Smartphone, Star, Swords, Users, createElement, createIcons } from 'lucide'
 import boring from 'boring-avatars-vanilla'
@@ -109,6 +110,9 @@ const JOB_LINES: [string, string, string[]][] = [
   ['Not working', '#8a8a92', ['homemaker', 'writer', 'between jobs', 'retired']],
 ]
 const JOBS_EVERY = 30
+// A street's name is written along it every so many cells, and only from this zoom in: further out the roads are too thin to letter.
+const STREET_NAME_EVERY = 60
+const STREET_NAME_ZOOM = 1.5
 // A card's health bar: its colour, and the share of health under which someone is badly hurt.
 const HEALTH_COLOUR = '#e0524a'
 const HEALTH_BAD = 0.4
@@ -1281,10 +1285,32 @@ async function start(asked: Start): Promise<void> {
   // The names of the buildings, floating over them at any zoom, when the option is on.
   const labelBox = $('labels')
   const named = sim.city.buildings.flatMap(b => KIND_NAME[b.kind] ? [{ b, el: make('span') }] : [])
-  labelBox.replaceChildren(...named.map(n => n.el))
+  // And the names of the streets, lying along them: one every so far down a long street, at the middle of its width.
+  const streets = streetNames(sim.city).flatMap((name, k) => {
+    const seg = sim.city.segs[k], along = seg.w >= seg.h, long = along ? seg.w : seg.h
+    const count = Math.max(1, Math.round(long / STREET_NAME_EVERY))
+    return Array.from({ length: count }, (_, n) => {
+      const at = (n + 0.5) / count * long
+      return { name, x: along ? seg.x + at : seg.x + seg.w / 2, z: along ? seg.y + seg.h / 2 : seg.y + at, dx: along ? 1 : 0, dz: along ? 0 : 1, el: make('span', '', 'street') }
+    })
+  })
+  labelBox.replaceChildren(...named.map(n => n.el), ...streets.map(s => s.el))
   const labels = (): void => {
-    const show = options.labels
-    labelBox.hidden = !show
+    const show = options.labels, lettered = options.streets && view.zoom >= STREET_NAME_ZOOM
+    labelBox.hidden = !show && !lettered
+    for (const { el } of named) el.hidden = !show
+    for (const s of streets) {
+      const [px, py] = lettered ? scene.toScreen(s.x, s.z, 0) : [-1, -1]
+      s.el.hidden = px < 0 || py < 0 || px > innerWidth || py > innerHeight
+      if (s.el.hidden) continue
+      // Turned to lie along the road as it is seen, and never upside down.
+      const [qx, qy] = scene.toScreen(s.x + s.dx, s.z + s.dz, 0)
+      let turn = Math.atan2(qy - py, qx - px)
+      if (turn > Math.PI / 2) turn -= Math.PI
+      else if (turn < -Math.PI / 2) turn += Math.PI
+      say(s.el, streetText(s.name) ?? s.name)
+      s.el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, -50%) rotate(${turn.toFixed(3)}rad)`
+    }
     if (!show) return
     for (const { b, el } of named) {
       const [px, py] = scene.toScreen(b.x + b.w / 2, b.y + b.h / 2)
@@ -1328,6 +1354,9 @@ async function start(asked: Start): Promise<void> {
   }
   labelsBox.checked = options.labels
   labelsBox.onchange = () => { options.labels = labelsBox.checked; saveOptions(options); paint() }
+  const streetsBox = $<HTMLInputElement>('opt-streets')
+  streetsBox.checked = options.streets
+  streetsBox.onchange = () => { options.streets = streetsBox.checked; saveOptions(options); paint() }
   relabelGame = relabel
   relabel()
 
