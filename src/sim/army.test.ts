@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { T, W } from './city.ts'
 import { empty, put, run, until } from './kit.ts'
 import { rebuild } from './sense.ts'
-import { A, AWARE_TICKS, CAUSE, DAY_TICKS, EV, S, SCAN } from './sim.ts'
+import { A, AWARE_TICKS, CAUSE, DAY_TICKS, EV, HEALTH, S, SCAN, ZOMBIE_HEALTH } from './sim.ts'
 import { CONVOY_GAP, GRACE, SQUAD, TRUCK_TICKS, dispatchArmy, entries } from './army.ts'
 
 test('once the soldiers have shot a person, the unarmed run from them and the armed go for them', () => {
@@ -60,6 +60,9 @@ test('a soldier shoots zombies through the grace, then a person: executed, and t
   sim.cool[z] = 200
   const person = put(sim, A.Civ, at + 6, S.Hide)
   sim.aware[person] = 2 * GRACE
+  // (Both on their last legs: this is about who is shot at and when, not how many shots it takes.)
+  sim.harm[z] = ZOMBIE_HEALTH - 1
+  sim.harm[person] = HEALTH - 1
   assert.ok(until(sim, 40, () => sim.kind[z] === A.None), 'the zombie is shot')
   assert.equal(sim.cause[z], CAUSE.Shot)
   run(sim, 100)

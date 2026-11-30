@@ -2,7 +2,7 @@
 // person's, is drawn from the seed and never stored: a word off the list, and by the way it runs a Street (east to
 // west) or an Avenue (north to south). With more streets than words the list goes round again as New and then Old.
 
-import { T, type City } from './city.ts'
+import { T, isLane, type City, type Rect } from './city.ts'
 import { hash } from './rng.ts'
 
 const STREET_SALT = 41
@@ -26,9 +26,16 @@ export function streetNames(city: City): string[] {
   if (names) return names
   // The words in an order of the seed's, dealt out to the streets in turn: no two alike till the list has gone round.
   const words = STREET_WORDS.map((word, k) => [hash(city.seed, k, STREET_SALT), word] as const).sort((a, b) => a[0] - b[0]).map(([, word]) => word)
-  names = city.segs.map((seg, k) => {
+  const all = city.segs.map((seg, k) => {
     const round = STREET_ROUNDS[Math.floor(k / words.length) % STREET_ROUNDS.length]
     return `${round}${words[k % words.length]} ${STREET_WAYS[seg.w >= seg.h ? 0 : 1]}`
+  })
+  // A cottage's lane has no name of its own: it is of the street it leaves (the stretch of road it touches).
+  const touch = (a: Rect, b: Rect): boolean => a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h
+  names = city.segs.map((seg, k) => {
+    if (!isLane(seg)) return all[k]
+    const main = city.segs.findIndex(other => !isLane(other) && touch(seg, other))
+    return main < 0 ? all[k] : all[main]
   })
   named.set(city, names)
   return names

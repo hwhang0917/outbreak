@@ -69,7 +69,8 @@ test('a quiet day: to work in the morning, home at night, through doors that shu
     // Only a late shopper is out at three: a stay at the shops can run twelve hours.
     // (or one whose stay has just run out, before their next poll).
     // Nor is someone standing in the street watching a fire, which a quiet night may have.
-    else if (sim.state[i] === S.Idle && sim.aware[i] === 0) { assert.ok(sim.until[i] + POLL > sim.tick); abroad++ }
+    // (A shopper who has this moment come to the shelves has no stay set till their next poll: they are in a shop, then.)
+    else if (sim.state[i] === S.Idle && sim.aware[i] === 0) { assert.ok(sim.until[i] + POLL > sim.tick || city.rooms[roomAt(sim, i)]?.kind === K.Shop); abroad++ }
   }
   // (The tired walk slower, so a few are still on the way at three, besides the late shoppers.)
   assert.ok(home > 0.93 * sim.n, `${home} of ${sim.n} home at three in the morning`)

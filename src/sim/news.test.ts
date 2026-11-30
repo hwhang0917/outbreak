@@ -106,7 +106,10 @@ test('every street has a name, a post from the road says which, and only a stree
   const sim = createSim(generate(1, 300))
   const names = streetNames(sim.city)
   assert.equal(names.length, sim.city.segs.length)
-  assert.equal(new Set(names).size, names.length, 'no two alike')
+  // (But for a cottage's lane, which is of the street it leaves.)
+  const { isLane } = await import('./city.ts')
+  const streets = names.filter((_, k) => !isLane(sim.city.segs[k]))
+  assert.equal(new Set(streets).size, streets.length, 'no two alike')
   const walker = Array.from({ length: sim.n }, (_, i) => i).find(i => sim.kind[i] === A.Civ)!
   const road = sim.city.buildings[0].anchor
   sim.crowd[sim.pos[walker]]--

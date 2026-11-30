@@ -1,7 +1,7 @@
 // The game's page: the New Game window, the clock and its speed, the tools, the feed and the news, the person
 // card and the reports, and a paint only when a tick ran or the view changed.
 
-import { H, K, NONE, O, PALETTE, PEOPLE, T, W, generate } from './sim/city.ts'
+import { H, K, NONE, O, PALETTE, PEOPLE, T, W, generate, isLane } from './sim/city.ts'
 import {
   A, ACT, AWARE_TICKS, CAUSE, GUN, DAY_TICKS, FOOD_FULL, HEALTH, HUNGRY, MAX_POLICE, ZOMBIE_HEALTH, healthOf, POLICE, S, SCARE_MAX, STARVING,
   START_HOUR, TICKS_PER_HOUR, TICK_HZ, TIRED, TIRED_MAX, HIT, asleep, createSim, dayOf, demolish, hourOf, roomAt, step, turn as zombify, type Sim,
@@ -1288,6 +1288,8 @@ async function start(asked: Start): Promise<void> {
   // And the names of the streets, lying along them: one every so far down a long street, at the middle of its width.
   const streets = streetNames(sim.city).flatMap((name, k) => {
     const seg = sim.city.segs[k], along = seg.w >= seg.h, long = along ? seg.w : seg.h
+    // (A cottage's lane is too short to letter, and has its street's name anyway.)
+    if (isLane(seg)) return []
     const count = Math.max(1, Math.round(long / STREET_NAME_EVERY))
     return Array.from({ length: count }, (_, n) => {
       const at = (n + 0.5) / count * long

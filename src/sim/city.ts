@@ -286,6 +286,7 @@ export function generate(seed: number, people: number = PEOPLE): City {
   const plans = plan(city, rng, blocks)
   civic(plans)
   for (const p of plans) build(city, rng, p)
+  cottages(city)
   city.wealth = new Uint8Array(city.rooms.length)
   secure(city)
   furnish(city)
@@ -579,6 +580,65 @@ function build(city: City, rng: Rng, p: Plan): void {
       const free = pool.filter(apart)
       if (!free.length) break
       street(draw(free))
+    }
+  }
+}
+
+// A lane is a stretch of road a cell wide: a cottage's own way to the street.
+export const isLane = (seg: Rect): boolean => seg.w === 1 || seg.h === 1
+
+// Not in the spec, asked for since: the open grass left over is not all left empty. A cottage here and there, a
+// house of one room for one household, each with a lane of its own from its door straight out to the nearest street.
+// One stands only where the ground is clear well round it and the way to the street is clear the width of its front,
+// and by dice of its own, so the city the seed draws is otherwise as it was.
+export const COTTAGE = 6
+const COTTAGE_CLEAR = 2
+const COTTAGE_LANE = [2, 70] as const
+const COTTAGE_P = 0.8
+const COTTAGE_STEP = 3
+const COTTAGE_SALT = 0x51ed270b
+function cottages(city: City): void {
+  const { tile, id } = city
+  const rng = seeded(city.seed ^ COTTAGE_SALT)
+  const ground = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < W && y < H && tile[cell(x, y)] === T.Ground
+  // How long a lane from the front of a cottage at (x, y) facing (fx, fy) would be: the cells of clear ground, the
+  // width of the rooms inside, between its wall and a street; 0 where there is no such way.
+  const lane = (x: number, y: number, fx: number, fy: number): number => {
+    for (let far = 1; far <= COTTAGE_LANE[1] + 1; far++) {
+      let roads = 0
+      for (let a = 1; a < COTTAGE - 1; a++) {
+        const cx = fx ? (fx > 0 ? x + COTTAGE - 1 + far : x - far) : x + a, cy = fy ? (fy > 0 ? y + COTTAGE - 1 + far : y - far) : y + a
+        if (cx < 0 || cy < 0 || cx >= W || cy >= H) return 0
+        const t = tile[cell(cx, cy)]
+        if (t === T.Street) roads++
+        else if (t !== T.Ground) return 0
+      }
+      if (roads === COTTAGE - 2) return far > COTTAGE_LANE[0] ? far - 1 : 0
+      if (roads) return 0
+    }
+    return 0
+  }
+  for (let y = RING_W + COTTAGE_CLEAR; y + COTTAGE + COTTAGE_CLEAR < H - RING_W; y += COTTAGE_STEP) {
+    for (let x = RING_W + COTTAGE_CLEAR; x + COTTAGE + COTTAGE_CLEAR < W - RING_W; x += COTTAGE_STEP) {
+      if (rng() >= COTTAGE_P) continue
+      let clear = true
+      for (let b = -COTTAGE_CLEAR; b < COTTAGE + COTTAGE_CLEAR && clear; b++) for (let a = -COTTAGE_CLEAR; a < COTTAGE + COTTAGE_CLEAR; a++) if (!ground(x + a, y + b)) { clear = false; break }
+      if (!clear) continue
+      // Facing whichever street is nearest by a clear way.
+      let fx = 0, fy = 0, least = Infinity
+      for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+        const far = lane(x, y, dx, dy)
+        if (far && far < least) { least = far; fx = dx; fy = dy }
+      }
+      if (!fx && !fy) continue
+      build(city, rng, { x, y, w: COTTAGE, h: COTTAGE, fx, fy, zone: zoneAt(city, x + COTTAGE / 2, y + COTTAGE / 2), kind: K.Home })
+      // The lane: road, a cell wide, from the doorstep to the street it meets. A stretch of road of its own, as
+      // the routes need it to be, though it is named for the street it leaves.
+      const made = city.buildings[city.buildings.length - 1], door = made.doors[0]
+      const dx = door % W + fx, dy = Math.floor(door / W) + fy
+      // (And the cottage's gate is the head of its lane, at the door, not where the lane comes out.)
+      made.gates[0] = made.anchor = cell(dx, dy)
+      street(city, { x: fx < 0 ? dx - least + 1 : dx, y: fy < 0 ? dy - least + 1 : dy, w: fx ? least : 1, h: fy ? least : 1 })
     }
   }
 }
