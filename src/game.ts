@@ -976,13 +976,16 @@ async function start(asked: Start): Promise<void> {
       const word = sim.burn[i] ? 'burning' : sim.bleed[i] ? 'bleeding' : left >= 1 ? 'whole' : left > HEALTH_BAD ? 'hurt' : 'badly hurt'
       bars.push(['health', `${t(word)} · ${Math.ceil(left * 100)}%`, left, zombie ? PALETTE.zombie : HEALTH_COLOUR])
     }
+    const belly = (): [string, string, number, string] => {
+      const word = sim.food[i] < STARVING ? 'starving' : sim.food[i] < HUNGRY ? 'hungry' : 'fed'
+      return ['belly', `${t(word)} · ${(sim.food[i] / DAY_TICKS).toFixed(1)} ${t('days')}`, sim.food[i] / FOOD_FULL, PALETTE.stock]
+    }
     if (sim.kind[i] === A.Zombie) bars.push(['hunger', `${Math.round(sim.food[i] / TICKS_PER_HOUR)} ${t('h to starve')}`, sim.food[i] / DAY_TICKS, PALETTE.zombie])
     else if (civ) {
       const care = home !== NONE && sim.city.rooms[home].kind === K.Senior
       const coins = care ? t('none of their own') : sim.ruin ? `${sim.money[i]}, ${t('worth nothing now')}` : sim.money[i] < MEAL_PRICE ? `${sim.money[i]}, ${t('broke')}` : String(sim.money[i])
       bars.push(['coins', coins, sim.money[i] / COINS_FULL, PALETTE.rack])
-      const belly = sim.food[i] < STARVING ? 'starving' : sim.food[i] < HUNGRY ? 'hungry' : 'fed'
-      bars.push(['belly', `${t(belly)} · ${(sim.food[i] / DAY_TICKS).toFixed(1)} ${t('days')}`, sim.food[i] / FOOD_FULL, PALETTE.stock])
+      bars.push(belly())
       const rest = 1 - sim.tired[i] / TIRED_MAX
       bars.push(['rest', asleep(sim, i) ? 'asleep' : sim.tired[i] >= TIRED_MAX * 0.9 ? 'exhausted' : sim.tired[i] >= TIRED ? 'tired' : 'rested', rest, PALETTE.fridge])
       // Their own fear is the fright of what they saw, or the alarm of what they heard (the screams that sent them
@@ -990,6 +993,8 @@ async function start(asked: Start): Promise<void> {
       const fear = Math.max(sim.fear, sim.fright[i] / SCARE_MAX, sim.aware[i] / AWARE_TICKS)
       bars.push(['fear', FEAR_WORD[Math.min(FEAR_WORD.length - 1, Math.floor(fear * FEAR_WORD.length))], fear, PALETTE.scared])
     }
+    // The services have no purse and no bed of their own, but they eat: at their canteen, while it keeps them (a clock at nought is one it does not).
+    else if (sim.kind[i] !== A.None && sim.food[i] > 0) bars.push(belly())
     const barBox = $('card-bars')
     if (barBox.childElementCount !== bars.length) barBox.replaceChildren(...bars.map(() => {
       const row = make('div', '', 'stat'), track = make('div', '', 'track')
