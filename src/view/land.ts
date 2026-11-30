@@ -4,7 +4,7 @@
 
 import { Color, Group, InstancedMesh, MeshLambertMaterial, Object3D, type BufferGeometry } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { H, K, T, W, Z, zoneAt } from '../sim/city.ts'
+import { H, K, T, W, Z, isDoor, zoneAt } from '../sim/city.ts'
 import { A, CROP_RIPE, S, SOIL, type Sim } from '../sim/sim.ts'
 import { scatter } from './buildings.ts'
 import { LOW_SUFFIX, block, model } from './props.ts'
@@ -13,9 +13,12 @@ import { LOW_SUFFIX, block, model } from './props.ts'
 const GRASS_EVERY = 3
 const TREE_EVERY = 9
 const BENCH_EVERY = 31
+// And one cell of open ground along a street in so many a street tree.
+const STREET_TREE_EVERY = 5
 // And one farm field cell in so many a scarecrow: a few to a field, none in most rows.
 const SCARECROW_EVERY = 157
 const MIX = 0x9e3779b1
+const SIDES = [1, -1, W, -W] as const
 // A tree or a bench that has stood in a fire is left black; one that has not is as it was modelled.
 const BURNT = new Color('#1c1917'), UNBURNT = new Color(1, 1, 1)
 const BARRICADES_MAX = 256
@@ -54,6 +57,9 @@ export async function land(sim: Sim): Promise<{ group: Group; update(near: boole
   for (let c = 0; c < W * H; c++) {
     const park = city.tile[c] === T.Field && city.rooms[city.id[c]].kind === K.Park
     if (city.tile[c] === T.Field && !park && lone(c) % SCARECROW_EVERY === 0) scarecrows.push(c)
+    // A street tree: on the verge, the open ground beside the road, and never on a doorstep.
+    const verge = city.tile[c] === T.Ground && SIDES.some(side => city.tile[c + side] === T.Street) && !SIDES.some(side => isDoor(city.tile[c + side]))
+    if (verge && lone(c) % STREET_TREE_EVERY === 0) { trees.push(c); continue }
     if (park && stir(c) % TREE_EVERY === 0) trees.push(c)
     else if (park && stir(c) % BENCH_EVERY === 0) benches.push(c)
     else if ((park || (city.tile[c] === T.Ground && zoneAt(city, c % W, Math.floor(c / W)) !== Z.Downtown)) && stir(c) % GRASS_EVERY === 0) lawn.push(c)
