@@ -7,9 +7,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { TILE } from './iso.ts'
 import { model } from './props.ts'
-import { H, O, PALETTE, T, W, isBunk, isDoor } from '../sim/city.ts'
+import { H, K, NONE, O, PALETTE, T, W, isBunk, isDoor } from '../sim/city.ts'
 import { ARMY_COOL, CONVOY_N, VEHICLE } from '../sim/army.ts'
-import { CIV_SHOT_COOL } from '../sim/life.ts'
+import { CIV_SHOT_COOL, isCook } from '../sim/life.ts'
 import { REPAIR_TICKS } from '../sim/fire.ts'
 import { SHOT_COOL } from '../sim/police.ts'
 import { A, ACT, CAUSE, FOOD_FULL, GUN, S, asleep, type Sim } from '../sim/sim.ts'
@@ -151,6 +151,14 @@ const UNIFORM: Partial<Record<number, [number, number, number][]>> = {
 }
 const WHOLE = [1, 1, 1] as const, WHITE = rgb('#ffffff')
 const BLOOD = rgb('#8f0f0f'), CHARCOAL = rgb(PALETTE.char), SACK = rgb(PALETTE.criminal), TANK = rgb('#e8c547'), HARD_HAT = rgb('#f2c200')
+// What a job is dressed in, for those with no uniform: an office's shirts and ties, a shop's colours (one to a shop, so
+// its staff match), a care nurse's scrubs, a farm's denim, a cafe's apron, and a waiter's black and white.
+const OFFICE_SHIRT = ['#f4f1e6', '#cfdcf0', '#e9d7dc'].map(rgb)
+const TIE = ['#8a2432', '#1f3a6b', '#2b2b2e', '#4f6b3a', '#7a4fa0'].map(rgb)
+const SHOP_COLOUR = ['#c8443a', '#2f7d6b', '#d98a2b', '#3d5fa8'].map(rgb)
+const SCRUBS = rgb('#7fc4c0'), DENIM = rgb('#3d5a8a'), CAFE_APRON = rgb('#5a3d2a'), WAITER_BLACK = rgb('#22232a'), WAITER_SHIRT = rgb('#f2f0ea')
+// The clothes' models, in the order they are taken up below.
+const WEAR = ['wear-apron', 'wear-tie', 'wear-coat', 'wear-bib', 'hat-helmet', 'hat-cap', 'wear-vest', 'wear-bands', 'wear-cross', 'wear-collar', 'wear-tag', 'hat-straw'] as const
 // A cup of coffee is held like a tool, though having one is no work; and where it is lifted to for a sip.
 const CUP = 100
 const SIP_Y = 0.3
@@ -191,6 +199,8 @@ const STRAIN = { runner: rgb(PALETTE.runner), instant: rgb(PALETTE.instant), swa
 // How people are drawn: a dot each; legs, body and head; or all of them, arms and hair and what they hold.
 export type Figures = 'dots' | 'plain' | 'full'
 type Part = { mesh: InstancedMesh; m: Float32Array; c: Float32Array }
+// A thing worn, and how many of it are on this paint.
+type Worn = Part & { n: number }
 
 // `where` is where a slot's figure was last drawn (x, z on the ground): the ring and the camera go by it.
 export async function people(sim: Sim): Promise<{ group: Group; update(alpha: number, zoom: number): void; where(slot: number): [number, number]; works: number[]; meshes: InstancedMesh[]; sizeDots(zoom: number): void; pick(slot: number, colour: string): void; setFigures(mode: Figures): void; dotted(zoom: number): boolean }> {
@@ -215,6 +225,10 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
   const legL = part(limb), legR = part(limb), torso = part(trunk), head = part(skull)
   const hair = part(crown), armL = part(limb), armR = part(limb), mark = part(stain), item = part(hang), gun = part(rifle), broom = part(besom), mallet = part(maul)
   const coarse = [legL, legR, torso, head], fine = [hair, armL, armR, mark, item, gun, broom, mallet]
+  // What is worn over the figure, drawn with the fine parts. Few wear any one thing, so each is counted out afresh
+  // every paint, to those wearing it, and not kept a place for every slot as the body's parts are.
+  const garb: Worn[] = (await Promise.all(WEAR.map(name => model(loader, name)))).map(geometry => ({ ...part(geometry), n: 0 }))
+  const [apron, tie, coat, bib, helmet, cap, vest, bands, cross, collar, tag, straw] = garb
   const pools = new InstancedMesh(splash(), new MeshLambertMaterial({ color: '#6b0c0c' }), POOLS_MAX)
   pools.frustumCulled = false
   // A phone's flash: a point of light drawn as a soft burst with four rays, always facing
@@ -298,6 +312,8 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
   }
   const hide = (p: Part, i: number): void => { p.m.fill(0, i * MATRIX, i * MATRIX + 11) }
   const paint = (p: Part, i: number, colour: readonly number[]): void => { p.c[i * 3] = colour[0]; p.c[i * 3 + 1] = colour[1]; p.c[i * 3 + 2] = colour[2] }
+  // A thing put on the figure being drawn: at its own size, where the torso stands or the head ends.
+  const don = (g: Worn, colour: readonly number[], pivot: readonly number[] = PIVOT.torso, pitch = 0): void => { put(g, g.n, pivot, WHOLE, pitch); paint(g, g.n++, colour) }
 
   return {
     group,
@@ -319,6 +335,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
       const far = figures === 'dots' || zoom < DOT_ZOOM
       for (const p of coarse) { p.mesh.count = n; p.mesh.visible = !far }
       for (const p of fine) { p.mesh.count = n; p.mesh.visible = detail }
+      for (const g of garb) { g.n = g.mesh.count = 0; g.mesh.visible = detail }
       dots.visible = far
       halo.visible = false
       pools.visible = flashes.visible = !far
@@ -668,11 +685,24 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         // In the cells everyone is in orange, and the prison's own in a darker orange the more dangerous they are.
         const inmate = !zombie && !body && state === S.Jailed
         const uniform = off ? undefined : inmate ? JUMPSUIT[sim.menace[i]] : UNIFORM[role]
-        const worn = uniform ? uniform[0] : SHIRT[i * 7 % SHIRT.length]
+        // The job shows in the clothes of those with no uniform, by where they work (a builder's is the hard hat).
+        const work = sim.work[i], trade = uniform || work === NONE || sim.builder[i] ? NONE : sim.city.rooms[work].kind
+        const cooking = trade === K.Restaurant && isCook(sim, i)
+        const worn = uniform ? uniform[0] : trade === K.Office ? OFFICE_SHIRT[i % OFFICE_SHIRT.length] : trade === K.Shop ? SHOP_COLOUR[work % SHOP_COLOUR.length]
+          : trade === K.Senior ? SCRUBS : trade === K.Restaurant ? WAITER_SHIRT : SHIRT[i * 7 % SHIRT.length]
         // A zombie put down is a zombie still: its body keeps the dead skin and the drab clothes it walked in.
         const undead = zombie || (body && sim.was[i] === A.Zombie)
         const shirt = burnt ? CHARCOAL : undead ? drab(worn, drabShirt) : worn
         const skin = burnt ? CHARCOAL : undead ? ZOMBIE_SKIN[i % ZOMBIE_SKIN.length] : SKIN[i % SKIN.length]
+        // What is on the head, for the living who are up: the force's caps and helmets, a hard hat, a farm's straw, a shop's cap.
+        const dressed = detail && !undead && !body && !burnt && !inmate && !lying
+        let hat: Worn | undefined, hatTint: readonly number[] = WHITE
+        if (dressed) {
+          if (state === S.Build) { hat = helmet; hatTint = HARD_HAT }
+          else if (uniform) { if (role !== A.Medic) { hat = role === A.Fire || role === A.Soldier ? helmet : cap; hatTint = uniform[2] } }
+          else if (trade === K.Farm) hat = straw
+          else if (trade === K.Shop) { hat = cap; hatTint = worn }
+        }
         put(legL, i, PIVOT.legL, SIZE.leg, legs)
         put(legR, i, PIVOT.legR, SIZE.leg, other)
         put(torso, i, PIVOT.torso, SIZE.torso, 0)
@@ -680,9 +710,13 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         const bodyC = c1, bodyS = s1
         if (look) { c1 = Math.cos(yaw[i] + look); s1 = Math.sin(yaw[i] + look) }
         put(head, i, PIVOT.head, SIZE.head, nod)
-        if (detail) put(hair, i, nod ? [0, PIVOT.head[1] + SIZE.head[1] * Math.cos(nod), SIZE.head[1] * Math.sin(nod)] : PIVOT.hair, SIZE.hair, nod)
+        if (detail) {
+          const crownAt = nod ? [0, PIVOT.head[1] + SIZE.head[1] * Math.cos(nod), SIZE.head[1] * Math.sin(nod)] : PIVOT.hair
+          put(hair, i, crownAt, SIZE.hair, nod)
+          if (hat) don(hat, hatTint, crownAt, nod)
+        }
         c1 = bodyC; s1 = bodyS
-        const legwear = uniform ? uniform[1] : TROUSERS[i * 3 % TROUSERS.length]
+        const legwear = uniform ? uniform[1] : trade === K.Farm ? DENIM : trade === K.Senior ? SCRUBS : trade === K.Restaurant && !cooking ? WAITER_BLACK : TROUSERS[i * 3 % TROUSERS.length]
         const trousers = burnt ? CHARCOAL : undead ? drab(legwear, drabTrousers) : legwear
         paint(legL, i, trousers)
         paint(legR, i, trousers)
@@ -690,12 +724,30 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
         paint(head, i, skin)
         if (!detail) continue
 
-        paint(hair, i, burnt ? CHARCOAL : state === S.Build && !zombie ? HARD_HAT : sim.act[i] === ACT.Cook && !zombie && !body ? WHITE : uniform && !inmate ? uniform[2] : HAIR[(i >> 2) % HAIR.length])
+        // (A cook's white is the cap pulled over the hair; every other hat is a thing of its own, put on above.)
+        paint(hair, i, burnt ? CHARCOAL : sim.act[i] === ACT.Cook && !zombie && !body ? WHITE : HAIR[(i >> 2) % HAIR.length])
         put(armL, i, PIVOT.armL, SIZE.arm, left)
         put(armR, i, PIVOT.armR, SIZE.arm, right)
-        // Sleeves on the force, bare arms on the rest; a zombie's sleeves are torn away, its green arms held out.
-        paint(armL, i, uniform && !burnt && !undead ? shirt : skin)
-        paint(armR, i, uniform && !burnt && !undead ? shirt : skin)
+        // Sleeves on the force, in an office and on a waiter, bare arms on the rest; a zombie's sleeves are torn away, its green arms held out.
+        const sleeved = (uniform || trade === K.Office || trade === K.Restaurant) && !burnt && !undead
+        paint(armL, i, sleeved ? shirt : skin)
+        paint(armR, i, sleeved ? shirt : skin)
+        if (dressed) {
+          if (uniform) {
+            // Some of the police are in armour (those with the shotguns), the rest in collar and tie; a guard and a
+            // soldier in armour too; the brigade in long coats with bands that catch the light; a medic in a long coat with the cross.
+            if (role === A.Police && sim.gun[i] !== GUN.Shotgun) { don(collar, WHITE); don(tie, uniform[1]) }
+            else if (role === A.Fire) { don(coat, shirt); don(bands, WHITE) }
+            else if (role === A.Medic) { don(coat, shirt); don(cross, WHITE) }
+            else don(vest, WHITE)
+          }
+          else if (trade === K.Office) { don(collar, WHITE); don(tie, TIE[(i >> 1) % TIE.length]) }
+          else if (trade === K.Shop) { don(collar, WHITE); don(tag, WHITE) }
+          else if (trade === K.Senior) don(tag, WHITE)
+          else if (trade === K.Cafe) don(apron, CAFE_APRON)
+          else if (trade === K.Restaurant) don(apron, cooking ? WHITE : WAITER_BLACK)
+          else if (trade === K.Farm) don(bib, DENIM)
+        }
         // Blood: down the front of a zombie (in its strain's colour) and of the dead, a wound on the bitten.
         if (zombie || (body && !burnt)) { put(mark, i, PIVOT.blood, SIZE.blood, 0); paint(mark, i, zombie ? strain : BLOOD) }
         else if (sim.infect[i] > 0) { put(mark, i, PIVOT.wound, SIZE.wound, 0); paint(mark, i, BLOOD) }
@@ -726,6 +778,7 @@ export async function people(sim: Sim): Promise<{ group: Group; update(alpha: nu
       }
       for (const p of coarse) { p.mesh.instanceMatrix.needsUpdate = true; p.mesh.instanceColor!.needsUpdate = true }
       if (detail) for (const p of fine) { p.mesh.instanceMatrix.needsUpdate = true; p.mesh.instanceColor!.needsUpdate = true }
+      if (detail) for (const g of garb) { g.mesh.count = g.n; g.mesh.instanceMatrix.needsUpdate = true; g.mesh.instanceColor!.needsUpdate = true }
 
       // A pool of blood under every body.
       const pm = pools.instanceMatrix.array as Float32Array
