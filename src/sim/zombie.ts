@@ -253,13 +253,14 @@ export function place(sim: Sim, cell: number): boolean {
     for (let y = -r; y <= r && at === NONE; y++) for (let x = -r; x <= r; x++) {
       const nx = cell % W + x, ny = Math.floor(cell / W) + y, n = ny * W + nx
       if (Math.max(Math.abs(x), Math.abs(y)) !== r || !inMap(nx, ny)) continue
-      if (tile[n] !== T.Wall && tile[n] !== T.DoorClosed && !sim.crowd[n]) { at = n; break }
+      // (Never on a burning cell: set down beside a fire, it was put in it and went up at once.)
+      if (tile[n] !== T.Wall && tile[n] !== T.DoorClosed && !sim.crowd[n] && !sim.fire[n]) { at = n; break }
     }
   }
   if (at === NONE) return false
   // A slot a medic freed, before a new one.
   const i = sim.free.pop() ?? sim.n++
-  sim.bites[i] = 0
+  sim.bites[i] = sim.burn[i] = 0
   sim.home[i] = sim.work[i] = NONE
   sim.pos[i] = at
   sim.age[i] = int(sim.rng, FORCE_AGE)

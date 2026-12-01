@@ -609,7 +609,8 @@ export function die(sim: Sim, i: number, cause: number): void {
   sim.kind[i] = A.None
   sim.state[i] = S.Idle
   sim.cause[i] = cause
-  sim.harm[i] = sim.bleed[i] = 0
+  // (The fire on them is out with them: a body does not burn on, nor does whoever is given its slot start alight.)
+  sim.harm[i] = sim.bleed[i] = sim.burn[i] = 0
   sim.dead++
   sim.toll[cause]++
   sim.armed[i] = sim.armed[i] || kind === A.Police || kind === A.Guard || kind === A.Soldier ? ARMED_BODY : 0

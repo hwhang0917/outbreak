@@ -333,3 +333,19 @@ test('health: a zombie takes a few body shots or one to the head, the shot bleed
   assert.equal(sim.kind[bitten], A.Zombie)
   assert.equal(healthOf(sim, bitten), ZOMBIE_HEALTH)
 })
+
+test('a zombie set down by a fire is not put in it, and nobody dead goes on burning', async () => {
+  const { ignite, catchFire } = await import('./fire.ts')
+  const sim = empty()
+  const home = sim.city.buildings.find(b => b.kind === K.Home)!
+  const room = sim.city.rooms[home.rooms[0]], lit = room.y * W + room.x
+  assert.ok(ignite(sim, lit))
+  assert.ok(place(sim, lit))
+  const z = sim.kind.indexOf(A.Zombie)
+  assert.ok(sim.pos[z] !== lit && !sim.burn[z], 'beside the fire, and not alight')
+  const v = put(sim, A.Civ, stretch(sim.city, 20), S.Idle)
+  catchFire(sim, v)
+  sim.harm[v] = HEALTH - 1
+  run(sim, 3)
+  assert.ok(sim.kind[v] === A.None && sim.burn[v] === 0, 'dead, and out')
+})
